@@ -38,7 +38,7 @@ name = "mattpocock"
 repo = "mattpocock/skills"
 role = "input"
 license = "MIT"
-pin = "c55ee46073ed923f86ce59a5eb3b6d895095d1b7"
+pin = "5863806dd4e15c63174bee4e7515a4256792ecfa"
 
 [source.feeds]
 "skills/engineering/to-spec" = ["spec"]
@@ -57,6 +57,8 @@ pin = "c55ee46073ed923f86ce59a5eb3b6d895095d1b7"
 "skills/engineering/improve-codebase-architecture" = ["deepen"]
 "skills/engineering/implement" = ["implement"]
 "skills/in-progress/implement-spec" = ["implement"]
+"skills/engineering/implement-spec" = ["implement"]
+"skills/engineering/pr" = ["finish"]
 "skills/productivity/handoff" = ["pause"]
 "skills/engineering/retro" = ["retro", "review", "canon"]
 "skills/productivity/wait-what" = ["wait-what"]
@@ -66,7 +68,7 @@ name = "superpowers"
 repo = "obra/superpowers"
 role = "input"
 license = "MIT"
-pin = "5bf4e78011075bcfc0dc295f0724994cd123ee71"
+pin = "22f0b463e7a5e579904dd6211a520321035526f7"
 
 [source.feeds]
 "skills/brainstorming" = ["spec"]
@@ -79,13 +81,15 @@ pin = "5bf4e78011075bcfc0dc295f0724994cd123ee71"
 "skills/systematic-debugging" = ["diagnose"]
 "skills/subagent-driven-development" = ["implement"]
 "skills/executing-plans" = ["implement"]
+"skills/requesting-code-review" = ["review"]
+"skills/writing-skills" = ["skill-drift"]
 
 [[source]]
 name = "pstack"
 repo = "cursor/plugins"
 role = "input"
 license = "MIT"
-pin = "12d587dfb20741cafc376c42c696c5f6e2a64487"
+pin = "3dbd22ff12742fb28c9700b9760baa29ed41dc13"
 
 [source.feeds]
 "pstack/skills/blast-radius" = ["verify"]
@@ -105,6 +109,11 @@ pin = "12d587dfb20741cafc376c42c696c5f6e2a64487"
 "pstack/skills/arena" = ["fan-out"]
 "pstack/skills/swarm" = ["fan-out"]
 "pstack/skills/correct" = ["review", "canon"]
+"pstack/skills/interrogate" = ["review"]
+"pstack/skills/benchmark-checklist" = ["diagnose"]
+"pstack/skills/principle-explain-the-number" = ["diagnose"]
+"pstack/skills/poteto-mode/playbooks/perf-issue.md" = ["diagnose"]
+"pstack/skills/poteto-mode/playbooks/babysit.md" = ["finish"]
 
 [[source]]
 name = "blueprint"

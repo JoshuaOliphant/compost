@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.35.1] - 2026-11-13
+
+### Changed
+
+- `pile.toml` pins for mattpocock (c55ee46 to 5863806), superpowers (5bf4e78 to 22f0b46), and pstack (12d587d to 3dbd22f) move past a turn that ruled on every change since the old pins; adopt, adapt, and add rulings are filed as `upstream` issues. New `feeds` entries map `engineering/implement-spec` and `engineering/pr` to implement and finish, `requesting-code-review` to review, `writing-skills` to skill-drift, and pstack's `interrogate`, `benchmark-checklist`, `principle-explain-the-number`, `perf-issue`, and `babysit` to review, diagnose, and finish.
+
 ## [0.35.0] - 2026-11-13
 
 ### Added
