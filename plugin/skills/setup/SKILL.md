@@ -45,18 +45,19 @@ edits the user made by hand.
    settled it. On a rerun, show what would change against the existing files instead.
 
 3. **Issue tracker.** Recommend GitHub when a remote points there, GitLab when one points there,
-   and otherwise offer GitHub, GitLab, local markdown under `.scratch/`, or other (Jira, Linear:
+   and otherwise offer GitHub, GitLab, Linear (through its connector), local markdown under `.scratch/`, or other (Jira:
    the user describes the workflow in a paragraph and you record it as prose). Before recording GitHub or GitLab, confirm the tracker has issues turned on:
    GitLab,
    `glab api projects/:id` reports `issues_enabled: true`; GitHub, `gh api repos/{owner}/{repo}`
-   reports `has_issues: true`. When issues are off, record nothing and create no labels yet; ask
-   whether to enable them (GitLab: Settings > General > Visibility, project features and
-   permissions; GitHub: Settings > General > Features) or pick another tracker. When the check
+   reports `has_issues: true`, after the template's fork check so it reads origin, not upstream.
+   When issues are off, record nothing and create no labels yet; ask whether to enable them
+   (GitLab: Settings > General > Visibility, project features and permissions; GitHub: Settings >
+   General > Features) or pick another tracker. When the check
    can't run (no auth, host unreachable), say so and ask; don't record on a guess. Otherwise the
    disabled tracker only surfaces when `compost:spec` fails to post. Write
    `docs/agents/issue-tracker.md` from the matching template:
    [GitHub](references/issue-tracker-github.md), [GitLab](references/issue-tracker-gitlab.md),
-   or [local](references/issue-tracker-local.md). Each carries the label vocabulary compost uses;
+   [Linear](references/issue-tracker-linear.md), or [local](references/issue-tracker-local.md). Each carries the label vocabulary compost uses;
    if the tracker already has labels for the same roles, map them in the table rather than
    creating duplicates. For GitHub or GitLab, list the tracker's labels
    (`gh api repos/{owner}/{repo}/labels --paginate --jq '.[].name'` / `glab label list`) and create
@@ -79,6 +80,11 @@ edits the user made by hand.
    keeping into names, types, tests, and comments, and delete the rest. Offer it as the next move
    after setup; pruning is its own change, never part of this commit
    ([core docs](../../canon/core-docs.md)).
+
+   If the repo root has no `REVIEW.md`, say that compost's review then uses its defaults (what
+   counts as a failure, at most five minor findings, what to skip) and offer to write them out as
+   a `REVIEW.md` from [review-md](references/review-md.md), so the repo can tune them. Write it only
+   on a yes; unattended, don't write it and say so in the report.
 
 6. **Test convention and gates.** Work out the convention with the detection ladder in
    [testing](references/testing.md): adopt the pattern already in use, default by stack when there

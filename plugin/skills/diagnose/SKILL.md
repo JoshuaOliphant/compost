@@ -33,13 +33,14 @@ comes first, the theory second, and the fix last, at the root. The why is in
    - **Red-capable**: it drives the real code path and asserts the user's exact symptom, so it can
      catch this bug. "Runs without erroring" does not qualify.
    - **Deterministic**: same verdict every run. For a flaky bug, a pinned, high reproduction rate.
-   - **Fast**: seconds, not minutes.
+   - **Fast**: seconds, not minutes. An agent eval, where the bug is what an agent did, is slow
+     and flaky by nature: iterate on single trials, and judge cuts and the fix by its rate over N.
    - **Agent-runnable**: it runs unattended. A human in the loop only through
      [`scripts/hitl-loop.sh`](scripts/hitl-loop.sh).
 
    Work down the ladder in [references/feedback-loops.md](references/feedback-loops.md) (failing
    test, HTTP script, telemetry query, CLI diff, browser script, trace replay, harness, fuzz,
-   bisection, differential, human-driven script), then tighten it: faster, sharper assertion, more deterministic. If you catch
+   bisection, differential, agent eval, human-driven script), then tighten it: faster, sharper assertion, more deterministic. If you catch
    yourself forming a theory before this command exists, stop and go back to building it.
 
    **Show the red before the first edit.** Run the command and put its failing output where the user
@@ -60,7 +61,7 @@ comes first, the theory second, and the fix last, at the root. The why is in
 3. **Reproduce and minimise.** Run the loop and watch it go red. Confirm it is the failure the user
    described and not a neighbouring one; the wrong bug gets the wrong fix. Record the exact symptom.
    Then shrink the scenario: cut inputs, callers, config, data, and steps one at a time, re-running
-   after each cut, until every remaining element is load-bearing. The minimal repro narrows the
+   after each cut (a flaky loop by its rate over the same N trials), until every remaining element is load-bearing. The minimal repro narrows the
    hypotheses and becomes the regression test.
 
 4. **Trace to the origin.** Where the error surfaces is rarely where it starts.
@@ -112,9 +113,12 @@ comes first, the theory second, and the fix last, at the root. The why is in
    the test it names. Exit 3 means Jev is unavailable: grep the suite for the code under the fix.
    Fix the pattern, not the instance: search for the same mistake elsewhere and fix those too.
 
-   Don't silence a symptom with a guard. A null check that stops a crash leaves the bad value in
-   flight. Validation belongs at the system boundary ([boundary discipline](../../canon/boundary-discipline.md)),
-   so the fix goes where the bad value is born. Layered validation at every hop is for critical paths
+   Ask whether the state that triggered the symptom is legitimate. If the system may be in it (an
+   empty cart, a user with no email), the code that broke on it is the root cause, and handling the
+   state there is the fix. If it should never exist, a guard where it broke silences the symptom
+   and leaves the bad value in flight: find what produced the state. Validation belongs at the
+   system boundary ([boundary discipline](../../canon/boundary-discipline.md)), so the fix goes
+   where the bad value is born. Layered validation at every hop is for critical paths
    the user has named (payments, data deletion, auth, and the like); see
    [references/critical-paths.md](references/critical-paths.md).
 
@@ -131,6 +135,8 @@ comes first, the theory second, and the fix last, at the root. The why is in
    - `grep` for your debug prefix returns nothing; throwaway harnesses are deleted.
    - The confirmed hypothesis goes in the commit message, and on the issue when there is one, so the
      next person debugging here learns from it.
+   - If the deciding fact took a deep dig, propose the cheap, always-on signal (a log field, a span
+     attribute, a sharper error message) that would have shown it at first look.
 
    If the investigation shows the cause is truly environmental or external (a timing dependency on
    another service, a platform quirk), record what you ruled out, handle it at the boundary with a

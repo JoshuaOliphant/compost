@@ -1,11 +1,21 @@
 # Issue tracker: GitHub
 
 Specs, slices, and maps for this repo live as GitHub issues. Use `gh api` (GitHub's REST API) for
-every operation. Run inside a clone, it fills `{owner}/{repo}` from `git remote -v`. The porcelain
-commands (`gh issue view`, `list`, `create`, `comment`, `edit`, `close`; `gh pr create`, `edit`,
-`view`, `ready`, `merge`, `close`; `gh repo view`) go through GraphQL, which Claude Code cloud sessions block with an HTTP 403; REST works there and locally.
+every operation. Run inside a clone, it fills `{owner}/{repo}` from the clone's remotes. The
+porcelain commands (`gh issue view`, `list`, `create`, `comment`, `edit`, `close`; `gh pr create`,
+`edit`, `view`, `ready`, `merge`, `close`; `gh repo view`) go through GraphQL, which Claude Code
+cloud sessions block with an HTTP 403; REST works there and locally.
 
 ## Commands
+
+In a fork, `{owner}/{repo}` can name the upstream parent: `gh api` takes the first remote ranked
+`upstream`, then `github`, then `origin`, ignores `gh repo set-default`, and yields only to
+`GH_REPO`. Before the first `gh` call of a session or subagent, read or write, compare
+`gh api repos/{owner}/{repo} --jq .full_name` with the `owner/name` in `git remote get-url origin`,
+ignoring case (a renamed repo answers with its new name and passes too). When they differ, prefix
+every `gh` call with `GH_REPO=<that owner/name>` (an `export` dies with its Bash call), so nothing
+is read from or filed in someone else's repo. `frontier.py` reads origin's repo by name on its
+own, and says so when gh would read another.
 
 - **Create:** `gh api repos/{owner}/{repo}/issues -f title="..." -f "labels[]=..." -F body=@-` with
   a heredoc body on stdin. It prints the new issue's JSON; `--jq .number` keeps just the number.
@@ -45,6 +55,20 @@ Used by `compost:finish`. `{owner}/{repo}` fills in as above; `<n>` is the pull 
 - **Merge (merge commit):** `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge -f merge_method=merge`.
   Never `squash` or `rebase` unless the user asks.
 - **Close without merging:** `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -f state=closed`.
+- **Merge state:** `gh api repos/{owner}/{repo}/pulls/<n> --jq '{mergeable, mergeable_state, sha: .head.sha}'`.
+  `mergeable` is `null` while GitHub is still computing it; read it again.
+- **Checks:** `gh api --paginate repos/{owner}/{repo}/commits/<sha>/check-runs --jq '.check_runs[] | {id, name, status, conclusion}'`,
+  plus `gh api repos/{owner}/{repo}/commits/<sha>/status --jq '.statuses[] | {context, state}'` for CI
+  that reports commit statuses.
+- **Failed log:** `gh api repos/{owner}/{repo}/actions/jobs/<check run id>/logs` (an Actions check
+  run's id is its job id).
+- **Rerun failed jobs:** `gh api -X POST repos/{owner}/{repo}/actions/runs/<run id>/rerun-failed-jobs`,
+  the run id from `gh api repos/{owner}/{repo}/actions/jobs/<check run id> --jq .run_id`.
+- **Review threads:** `gh api --paginate repos/{owner}/{repo}/pulls/<n>/comments --jq '.[] | {id, in_reply_to_id, user: .user.login, path, line, body}'`
+  and `gh api --paginate repos/{owner}/{repo}/pulls/<n>/reviews --jq '.[] | {user: .user.login, state, body}'`.
+  REST can't see whether a thread is resolved, so a thread is open until it has a reply that
+  settles it.
+- **Reply to a thread:** `gh api repos/{owner}/{repo}/pulls/<n>/comments/<id>/replies -f body=...`.
 
 ## Labels
 

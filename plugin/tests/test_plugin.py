@@ -1,5 +1,6 @@
 # ABOUTME: Checks the plugin as shipped: frontmatter, links, compost:<name> and ${CLAUDE_PLUGIN_ROOT} references,
-# ABOUTME: pile.toml feeds and NOTICE, the lane-routing table's values, implement's stop list against the Stop hook's,
+# ABOUTME: pile.toml feeds and NOTICE, the tracker-doc fork-check fallback, the lane-routing table's values,
+# ABOUTME: implement's stop list against the Stop hook's, that branching skills update the default branch first,
 # ABOUTME: and that git tracks every shipped file. Runs on the real files.
 import itertools
 import os
@@ -37,8 +38,12 @@ WORKFLOW_NAME = re.compile(r"export const meta = \{\s*name: '([^']+)'")
 
 
 def frontmatter(skill_dir):
-    text = (skill_dir / "SKILL.md").read_text()
-    assert text.startswith("---\n"), f"{skill_dir.name}: SKILL.md must open with frontmatter"
+    return file_frontmatter(skill_dir / "SKILL.md")
+
+
+def file_frontmatter(path):
+    text = path.read_text()
+    assert text.startswith("---\n"), f"{path}: must open with frontmatter"
     return yaml.safe_load(text[4 : text.index("\n---", 4)])
 
 
@@ -54,6 +59,13 @@ def test_skill_frontmatter_names_its_directory_and_says_when_to_use_it(skill_dir
     assert fields["name"] == skill_dir.name
     assert re.search(r"\bUse (when|before|once|after)\b", fields["description"])
     assert len(fields["description"]) <= 1024
+
+
+@pytest.mark.parametrize("agent", ["scope", "skeptic"])
+def test_workflow_helper_agents_are_lean(agent):
+    fields = file_frontmatter(PLUGIN_ROOT / "agents" / f"{agent}.md")
+    assert fields["name"] == agent
+    assert [tool.strip() for tool in fields["tools"].split(",")] == ["Read", "Grep", "Glob", "Bash"]
 
 
 @pytest.mark.parametrize("document", MARKDOWN, ids=lambda path: str(path.relative_to(PLUGIN_ROOT)))
@@ -143,3 +155,52 @@ def test_implements_stop_list_opens_each_item_with_the_stop_hooks_allowed_stop_i
     assert len(items) == len(meta.ALLOWED_STOPS)
     for item, stop in zip(items, meta.ALLOWED_STOPS, strict=True):
         assert item.startswith(stop), f"{item!r} should open with {stop!r}"
+
+
+@pytest.mark.parametrize(
+    ("skill", "step", "keeps", "rules"),
+    [
+        ("implement", "Set up the feature branch.", "keep the local commits", "rule on it"),
+        ("build", "Isolate the work.", "unpushed commits alone", "post a ruling"),
+    ],
+)
+def test_branching_skills_fast_forward_the_default_branch_and_rule_when_it_cannot(skill, step, keeps, rules):
+    text = " ".join((PLUGIN_ROOT / "skills" / skill / "SKILL.md").read_text().split())
+    rule = re.split(r" \d+\. \*\*", text.split(f"**{step}**", 1)[1], maxsplit=1)[0]
+    for phrase in (
+        "git fetch origin",
+        "git rev-list --count origin/<default>..",
+        "git merge --ff-only origin/<default>",
+        "branch from `origin/<default>`",
+        "when uncommitted changes block",
+        keeps,
+        rules,
+    ):
+        assert phrase in rule, f"{skill}'s {step!r} step lacks {phrase!r}"
+
+
+def test_stop_guard_reference_keeps_the_rules_step_9_points_to():
+    text = " ".join((PLUGIN_ROOT / "skills" / "implement" / "references" / "stop-guard.md").read_text().split())
+    for phrase in (
+        "stop only for the list",
+        "resuming loads implement again, which starts a new run",
+        "or the rest of the run is unguarded",
+        "keeping to the list is still on you",
+    ):
+        assert phrase in text, f"stop-guard.md lost {phrase!r}"
+    step9 = " ".join((PLUGIN_ROOT / "skills" / "implement" / "SKILL.md").read_text().split())
+    assert "(references/stop-guard.md)" in step9.split("**Decide, log, proceed.**", 1)[1].split("**Close out.**")[0]
+
+
+def test_every_skill_and_agent_reading_the_tracker_doc_falls_back_to_setups_fork_check():
+    readers = [
+        path
+        for path in [*(skill / "SKILL.md" for skill in SKILLS), *sorted((PLUGIN_ROOT / "agents").glob("*.md"))]
+        if path.parent.name != "setup" and "docs/agents/issue-tracker.md" in path.read_text()
+    ]
+    assert len(readers) >= 8
+    for path in readers:
+        text = " ".join(path.read_text().split())
+        assert "fork check" in text and "setup/references/issue-tracker-github.md" in text, (
+            f"{path.relative_to(PLUGIN_ROOT)} reads the tracker doc but has no fallback for one without the fork check"
+        )

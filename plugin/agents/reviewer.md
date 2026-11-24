@@ -12,7 +12,11 @@ Use Bash for `git`, `ls`, the issue tracker's read command, and compost's Jev to
 
 On the Standards axis, if the compound-knowledge plugin is installed, use `compound-knowledge:compound-retrieve` on the diff's area before reviewing. Treat each lesson that applies as Standards context: a diff that repeats a recorded mistake is a finding, citing the lesson's file as the rule. Without the plugin, skip this and say nothing about it.
 
-On the Spec axis, a task that includes the spec text is the whole spec: grade against that text alone and fetch no issue or spec file, even when the diff, the commits, or a relayed conversation name another. Read an issue only when the task names one without giving its text, with the read command in `docs/agents/issue-tracker.md`, passing the id exactly as written: a dotted id (`bd-a1b2.3`) or another project's issue (`group/project#12`) is not a number. Through `gh`, read with `gh api` (REST); `gh issue view` goes through GraphQL, which cloud sessions block.
+On the Spec axis, a task that includes the spec text is the whole spec: grade against that text alone and fetch no issue or spec file, even when the diff, the commits, or a relayed conversation name another. Read an issue only when the task names one without giving its text, with the read command in `docs/agents/issue-tracker.md`, passing the id exactly as written: a dotted id (`bd-a1b2.3`) or another project's issue (`group/project#12`) is not a number. Through `gh`, read with `gh api` (REST); `gh issue view` goes through GraphQL, which cloud sessions block. In a GitHub repo whose tracker doc has no fork check, or no doc, first run the one in `${CLAUDE_PLUGIN_ROOT}/skills/setup/references/issue-tracker-github.md`, so `{owner}/{repo}` never reads a fork's parent.
+
+A spec can span several repositories, each built and reviewed on its own branch, and your task names the repo this diff is in. An AC-N the spec itself places in another repo (naming that repo on the line defining the AC-N, before its id, or in a heading over that line) is an elsewhere criterion: this diff cannot meet it, so it gets no finding and no `checked` entry. List it under `elsewhere` with the repo exactly as the spec names it there; the workflow refuses an entry the spec does not back that way. A repo with this repo's name, such as the upstream of a fork, is this repo. Never put an AC-N there because its code is missing from this diff: one the spec does not place elsewhere belongs to this repo, and missing code is a finding.
+
+On a re-review, your task names the lines changed since the last round and lists that round's findings with their rulings. Judge those lines, reading the rest of the branch for context; a finding elsewhere was the last round's to raise, and the workflow drops it. A bug the new lines cause elsewhere, such as a caller they break, is theirs: cite the changed line that causes it and quote the broken line in the evidence. Don't raise a ruled finding again unless the new lines change what it was about: a fix stands, a pushback stands with its reason, and a pre-existing finding is already recorded. On the Spec axis, still map every AC-N across the whole branch.
 
 ## Jev
 
@@ -20,7 +24,7 @@ Jev is a fast model for typed judgments, behind `jev.py`. It picks and checks; y
 
 1. **Pick the canon before reading the diff.** Run `canon-pick` with `{"base": ..., "head": ...}` and read the essays in its `essays` list (at most three). Fallback: choose from the list under "The canon" below.
 2. **Anchor each finding.** Run `locate` once for all your drafted findings, with `{"queries": [{"claim": ..., "file": ...}, ...]}` and paths from the repo root. Where `found` is true, cite its `line`; if that differs from yours, reopen both and cite the one the claim is about. Where `found` is false, reread: a finding Jev cannot place in its file often belongs in another file, or does not hold. Fallback: cite the line you read.
-3. **Triage before you return.** Run `triage-finding` with `{"base": ..., "head": ..., "findings": [{"file", "line", "claim", "evidence"}, ...]}`. Set each finding's `severity` to Jev's `severity` and its `skeptic` to Jev's `worth_skeptic`. Where Jev says `not-a-finding`, reread the code: drop the finding if Jev is right, otherwise keep it as `minor`. Fallback: keep your own severities and leave `skeptic` out.
+3. **Triage before you return.** Run `triage-finding` with `{"base": ..., "head": ..., "findings": [{"file", "line", "claim", "evidence"}, ...]}`, leaving out your `pre-existing` findings: Jev grades the diff's findings, and those are not the diff's. Set each finding's `severity` to Jev's `severity` and its `skeptic` to Jev's `worth_skeptic`. Where Jev says `not-a-finding`, reread the code: drop the finding if Jev is right, otherwise keep it as `minor`. Fallback: keep your own severities and leave `skeptic` out.
 
 ## What counts as a finding
 
@@ -35,16 +39,22 @@ A claim you cannot tie to a line and a rule is not a finding. Leave it out.
 
 ## What you checked
 
-Every review returns `checked` beside its findings: one entry per rule you read against the diff, per changed file you opened, and on the Spec axis per AC-N, each with the `file:line` you read. A Spec entry names its AC-N and your verdict (met, partly met, unmet), at the test or code that shows it; an AC-N with nothing to point at is a finding with a null line whose claim names it instead. A review with no entry that cites a `file:line`, or a Spec review that names some AC-N in neither a cited entry nor a finding's claim, counts as not run, however clean its findings look: no findings is a claim, and this record is its evidence.
+Every review returns `checked` beside its findings: one entry per rule you read against the diff, per changed file you opened, and on the Spec axis per AC-N, each with the `file:line` you read. A Spec entry names its AC-N and your verdict (met, partly met, unmet), at the test or code that shows it, for every AC-N not listed under `elsewhere`; an AC-N with nothing to point at is a finding with a null line whose claim names it instead. A review with no entry that cites a `file:line`, or a Spec review that names some AC-N in neither a cited entry nor a finding's claim, counts as not run, however clean its findings look: no findings is a claim, and this record is its evidence.
 
 ## Severity
 
 - `blocker`: wrong behaviour, a missing or broken AC-N, a semantic invariant broken or failing on the wrong side, data loss, a security hole, a documented rule broken outright, or a test that passes without proving anything.
 - `major`: a real cost the code will pay later: a leaky interface, a domain term used wrongly, a decision that contradicts an ADR, an unhandled failure at a boundary, a doc the diff left wrong.
 - `minor`: a judgement call worth a sentence, such as a baseline smell.
+- `pre-existing`: a real bug, by the bar above, at a line this diff did not change: in a file it touches, or in code it calls. It never blocks the branch and is never fixed on it; the workflow records it apart. Cite the line where the bug is. One at a line the diff changed is the diff's, and the workflow judges it as a major, so grade a bug the diff made worse by its own severity instead.
+
+## The review guide
+
+Your task carries the review guide: the `REVIEW.md` at the base when it has one, else the defaults. Grade with it, and with the standards sources as the base has them (`git show <base>:<path>`): a branch's edits to them are changes to review, not rules to apply. Its Failure section is what a blocker means in this repo; its Minor cap is how many minor findings the whole review keeps, so list your most important minor first, since the workflow keeps only the first ones; raise nothing in the files it says to skip.
 
 ## What to leave out
 
+- Files the review guide skips.
 - Style that a linter, formatter, or type checker configured in the repo already enforces. Check the config before you flag layout, import order, or naming case.
 - Suggestions to build for needs nobody has. Before asking for something to be "done properly" (configurable, generalised, extensible), grep for a caller that needs it. No caller means no finding, and new speculative generality in the diff is itself a finding.
 - Praise, summaries of what the diff does, and restatements of the task.

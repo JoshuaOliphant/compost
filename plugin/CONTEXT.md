@@ -28,6 +28,13 @@ charge"). Listed under Semantic invariants in the context's `CONTEXT.md`, set by
 checked by the reviewer.
 _Avoid_: business rule, policy (those change; an invariant doesn't), constraint.
 
+**Elsewhere criterion**: an AC-N the spec itself places in another repository than the one under
+review, by naming that repo on the line defining the criterion, before its id, or in a heading over
+that line. The Spec reviewer lists it
+instead of judging it, and the other repo's review judges it. In code: `elsewhere` in
+`review-changes.js`.
+_Avoid_: out-of-scope AC, cross-repo AC.
+
 **Core docs**: the few docs that hold what code can't say: `README.md`, `AGENTS.md`, `CONTEXT.md`,
 `docs/adr/`, plus what a repo lists in `docs/agents/docs.md`. Checked by `compost:prune`, fixed in
 place, never deleted.
@@ -42,3 +49,23 @@ as the `skill-drift` mod writes it to `~/.claude/skill-drift/`.
 
 **Pattern**: skill drift of one kind on one skill's current version, with hits from at least two
 sessions. The unit `compost:skill-drift` acts on; a lone hit is not one.
+
+**Pre-existing finding**: a real bug a reviewer finds at a line the diff under review did not change.
+The review records it apart and the branch never fixes it, so it neither blocks the change nor
+widens it. The workflow believes the label only where its record of the diff's changed lines shows
+the line untouched; anywhere else the finding is the diff's. In code: `preExisting` in
+`review-changes.js`.
+_Avoid_: old bug, unrelated finding, out-of-scope finding.
+
+**Review guide**: what a review judges a change by in this repo: what counts as a failure, how many
+minor findings the whole review keeps (the minor cap), and which files it skips. The `REVIEW.md` at
+the root of the base (the branch the change merges into) when there is one, else compost's defaults,
+so a branch is never judged by its own edits to it; the defaults are what the `REVIEW.md`
+starter writes out. In code: `guide` in `review-changes.js`.
+_Avoid_: review config, review rules, review policy.
+
+**Review round**: one pass of `compost:review` over an issue's branch, recorded as one issue comment
+headed `Review round <n>` with the head it reviewed and its findings and rulings. A later round
+reviews only the lines changed since that head and is told those rulings. `compost:implement` caps
+an issue at three. In code: `since` and `prior` in `review-changes.js`.
+_Avoid_: review pass, iteration.

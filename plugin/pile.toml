@@ -38,7 +38,7 @@ name = "mattpocock"
 repo = "mattpocock/skills"
 role = "input"
 license = "MIT"
-pin = "5863806dd4e15c63174bee4e7515a4256792ecfa"
+pin = "abeeaf95660ba9e8b7c753eb38f441ca707a8823"
 
 [source.feeds]
 "skills/engineering/to-spec" = ["spec"]
@@ -57,8 +57,6 @@ pin = "5863806dd4e15c63174bee4e7515a4256792ecfa"
 "skills/engineering/improve-codebase-architecture" = ["deepen"]
 "skills/engineering/implement" = ["implement"]
 "skills/in-progress/implement-spec" = ["implement"]
-"skills/engineering/implement-spec" = ["implement"]
-"skills/engineering/pr" = ["finish"]
 "skills/productivity/handoff" = ["pause"]
 "skills/engineering/retro" = ["retro", "review", "canon"]
 "skills/productivity/wait-what" = ["wait-what"]
@@ -81,15 +79,13 @@ pin = "22f0b463e7a5e579904dd6211a520321035526f7"
 "skills/systematic-debugging" = ["diagnose"]
 "skills/subagent-driven-development" = ["implement"]
 "skills/executing-plans" = ["implement"]
-"skills/requesting-code-review" = ["review"]
-"skills/writing-skills" = ["skill-drift"]
 
 [[source]]
 name = "pstack"
 repo = "cursor/plugins"
 role = "input"
 license = "MIT"
-pin = "3dbd22ff12742fb28c9700b9760baa29ed41dc13"
+pin = "792440e8a560a4a3f63748cdee70491ecd412982"
 
 [source.feeds]
 "pstack/skills/blast-radius" = ["verify"]
@@ -109,11 +105,6 @@ pin = "3dbd22ff12742fb28c9700b9760baa29ed41dc13"
 "pstack/skills/arena" = ["fan-out"]
 "pstack/skills/swarm" = ["fan-out"]
 "pstack/skills/correct" = ["review", "canon"]
-"pstack/skills/interrogate" = ["review"]
-"pstack/skills/benchmark-checklist" = ["diagnose"]
-"pstack/skills/principle-explain-the-number" = ["diagnose"]
-"pstack/skills/poteto-mode/playbooks/perf-issue.md" = ["diagnose"]
-"pstack/skills/poteto-mode/playbooks/babysit.md" = ["finish"]
 
 [[source]]
 name = "blueprint"
@@ -150,19 +141,31 @@ name = "code-guardian"
 repo = "imbue-ai/code-guardian"
 role = "reference"
 license = "none published"
-pin = "22eb50fa3843dd1f3b1111ede621565c1d40584e"
-note = "No license, so compost takes only the idea behind verify-architecture (judge approach fit from the problem alone), written independently in skills/review/references/approach-fit.md."
+pin = "2c8df4794928e59fe1766eeea188b11d7573a025"
+note = "No license, so compost takes only ideas, written independently: verify-architecture's (judge approach fit from the problem alone) in skills/review/references/approach-fit.md, and its cheap-check-first Stop hook in scripts/stop_guard.py (OLI-78)."
 
 [[source]]
 name = "anthropic-skills"
 repo = "anthropics/skills"
 role = "reference"
 license = "per skill"
-pin = "34040c9c568585f6929bedeaad110ad08f079624"
+pin = "e4bb5d960d87126ff3b3a8af1a104b7db67560ba"
+note = "compost takes only an idea, written independently: the harness checks in skills/claude-api/shared/evals/eval-audit.md became the agent-eval rung's checks in skills/diagnose/references/feedback-loops.md (OLI-79)."
 
 [[source]]
 name = "vercel-skills"
 repo = "vercel-labs/skills"
 role = "reference"
 license = "MIT"
-pin = "7407f3893ad4dceab546ac002c3ef806e4000c73"
+pin = "57217cf86ba38148a57af9e90d14a4c049558330"
+
+[[source]]
+name = "swyx-skills"
+repo = "swyxio/skills"
+role = "input"
+license = "MIT"
+pin = "cbf8d25809b73c723dd0c0d22df50997b13de1fa"
+note = "make-evals fed diagnose's agent-eval rung and skill-drift's eval case (OLI-15). skill-cutter's acceptance-force classes are an adapt candidate against skill-drift, not yet filed. The rest are covered by review, thin, spec, and retro, or specific to swyx's tooling."
+
+[source.feeds]
+"make-evals" = ["diagnose", "skill-drift"]

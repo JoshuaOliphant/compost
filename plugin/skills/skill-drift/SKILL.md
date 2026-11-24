@@ -63,18 +63,37 @@ so a skill already fixed stops producing patterns from its old text.
      edit, unless the step lacks the reason that would make it stick: then add the reason.
    - **A false flag.** The evidence does not show drift. Note it; enough of these on one kind
      mean the mod's threshold needs raising.
-4. **Act by owner.**
+4. **Act by owner.** Whoever owns it, write the fix in the form that matches how the agent
+   failed; the form that fixes one kind of failure makes another worse:
+
+   | The agent | Write | Not |
+   |---|---|---|
+   | skips or breaks a rule it knows, under pressure | a prohibition, with the reason and the excuses it closes | soft guidance ("prefer", "consider") |
+   | follows the step, but the output has the wrong shape | a recipe: what the output is, its parts in order | a list of don'ts |
+   | leaves out an element of something it already produces | a required slot in the template it fills | a reminder near the template |
+   | should act only in some cases | a condition on something observable ("when the brief exists") | a rule with an exemption clause |
+
+   Leave out nuance clauses ("unless it matters"): they reopen the rule. An exemption clause does
+   not scope ("this limit doesn't apply to code blocks" still suppresses code blocks); put a real
+   exception in a condition of its own.
    - `repo`, fault in the skill, with a pull request from `claude/skill-drift-<skill>` still
      open: the fix is in flight, and the new hits are on the text it replaces until it merges and
      installs. Don't branch again. Read the hits against the open fix; when it already covers
      them, comment their prompts and evidence on that pull request, and when it doesn't, push the
      extra edit to its branch. The ruling is "fix in flight", with the link.
-   - `repo`, fault in the skill, nothing open: branch `claude/skill-drift-<skill>` from the default branch,
-     edit the skill file, and when the skill is compost's run the regression checks in
-     [turn's "Check compost's own text after a change"](../turn/SKILL.md#check-composts-own-text-after-a-change). Bump the plugin's version as `AGENTS.md` says, run the
-     repo checks, commit (`fix(<plugin>): <what the skill now says>`), push, and open one draft
-     pull request per skill whose body carries the ruling and each hit's prompt and evidence. It
-     stays a draft for the user to merge.
+   - `repo`, fault in the skill, nothing open: branch `claude/skill-drift-<skill>` from the default
+     branch. Before you edit, turn the clearest hit into an eval case by
+     [diagnose's agent-eval rung](../diagnose/references/feedback-loops.md) (its prompt, the setup
+     the agent decided in, and the action the skill wants, asserted on the agent's tool calls) and
+     run it once on the current skill text. Edit the skill file, run the case once more on the
+     edit, and when the skill is compost's run the regression checks in
+     [turn's "Check compost's own text after a change"](../turn/SKILL.md#check-composts-own-text-after-a-change).
+     Bump the plugin's version as `AGENTS.md` says, run the repo checks, commit
+     (`fix(<plugin>): <what the skill now says>`), push, and open one draft pull request per skill
+     whose body carries the ruling, each hit's prompt and evidence, and the eval case with both
+     results as counts ("failed 1 of 1, then 0 of 1"): one trial each shows the edit can move the
+     behaviour, not a rate. When the case passes on the current text, report it as not observed;
+     the edit then rests on the hits alone. It stays a draft for the user to merge.
    - Everything else (`personal` and `third-party` skills, instruction-file conflicts): write the
      proposed change, as exact text, in the digest. Never edit files outside the checkout, and
      never edit `CLAUDE.md` or `AGENTS.md` from a scheduled run.

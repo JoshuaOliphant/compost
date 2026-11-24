@@ -2,11 +2,106 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.35.1] - 2026-11-13
+## [0.48.0] - 2026-11-21
 
 ### Changed
 
-- `pile.toml` pins for mattpocock (c55ee46 to 5863806), superpowers (5bf4e78 to 22f0b46), and pstack (12d587d to 3dbd22f) move past a turn that ruled on every change since the old pins; adopt, adapt, and add rulings are filed as `upstream` issues. New `feeds` entries map `engineering/implement-spec` and `engineering/pr` to implement and finish, `requesting-code-review` to review, `writing-skills` to skill-drift, and pstack's `interrogate`, `benchmark-checklist`, `principle-explain-the-number`, `perf-issue`, and `babysit` to review, diagnose, and finish.
+- The stop-guard Stop hook loads Jev and the TypeSafe SDK only when it has a message to judge (OLI-78). It runs on every turn of every session but acts only during a `compost:implement` run; with no run open it now takes about 55 ms instead of 250 ms (median, same machine). It looks the SDK up with `find_spec` first, so under plain python3 the re-exec under uv still happens before it reads the hook's input. Behavior during an implement run is unchanged.
+- `compost:diagnose`'s agent-eval rung lists harness checks to make before trusting its rate (OLI-79): count no-answer trials apart from failures, start each trial clean, check the model that served it, give the prompt the symptom rather than the answer, add a case where the action is right, and read the transcripts when a fix scores worse.
+- `pile.toml` notes on the code-guardian and anthropic-skills references name the ideas OLI-78 and OLI-79 took from them. Both stay references: compost wrote those ideas in its own words and took no text.
+
+## [0.47.1] - 2026-11-21
+
+### Changed
+
+- `pile.toml` pins move to each source's head as of the 2026-11-21 turn (mattpocock, superpowers, pstack, code-guardian, anthropic-skills, vercel-skills, swyx-skills), so `/compost:turn` reports only what changed after it. The turn filed OLI-78 (stop-guard start cost) and OLI-79 (agent-eval harness checks).
+
+## [0.47.0] - 2026-11-21
+
+### Changed
+
+- `/compost:review-changes` reads `REVIEW.md` and the standards sources (CLAUDE.md, AGENTS.md, CONTEXT.md, ADRs, and the rest) as they stand at the base, the branch the change merges into, with `git show <base>:<path>`, never from disk (OLI-72). A branch is no longer judged by its own edits to its rules: a `Skip:` line it adds, or a rule it drops, takes effect once it merges, and reviewers review those edits as changes. A review whose checkout isn't the head under review no longer picks up the checkout's guide. Reviewers and skeptics are told the standards are the base's.
+
+## [0.46.0] - 2026-11-21
+
+### Fixed
+
+- `/compost:review-changes` grades a local tracker's issue given as its file path (`issue: ".scratch/<feature>/issues/01-x.md"`). Before, scope reported a file it read as a spec file with no id, so the workflow failed the Spec axis with "the scoping agent fetched  instead", and every per-issue review in a local-tracker `compost:implement` run lost its Spec half. When the given issue is a `.md` path and scope reports no id, the fetch now matches on its source; an id issue that comes back without its id is still refused.
+
+## [0.44.0] - 2026-11-21
+
+### Added
+
+- `compost:setup` offers a Linear tracker (OLI-73): `references/issue-tracker-linear.md` records the connector commands, the label vocabulary, and how a run reads states and claims.
+- `frontier.py` takes `--tracker linear --snapshot FILE`: the agent reads the parent, its sub-issues, blockers, and comments with the Linear connector (MCP only, so a script cannot call it) and writes them to JSON; `issues` and `claim` then print the same states as for the other trackers. A Linear branch name (`oli-17-slug`, or `user/oli-17-slug`) counts as issue 17's branch. `--snapshot` goes only with `--tracker linear`.
+
+## [0.42.0] - 2026-11-21
+
+### Added
+
+- `compost:diagnose`'s feedback-loop ladder has an agent-eval rung for bugs in what a model or agent did, where no code path reaches the symptom. The case is built from the incident: the real failure written down with what the agent did kept apart from why, the setup it decided in rebuilt before anything is invented, the real agent run headless with assertions on its tool calls and output (not its explanation), and a failure rate reported with its denominator. One trial is the loop while iterating; the rate over the same N trials, before and after the fix, is the proof, and a failure that doesn't show is reported as not observed. The headless agent gets back the skills and plugins it had, and on a flaky loop step 3 judges each minimisation cut by the N-trial rate. Adapted from swyx's make-evals, now an input in `pile.toml` and NOTICE (OLI-15).
+- `compost:skill-drift` turns the clearest hit into such an eval case before editing a skill, runs it once on the current text and once on the edit, and puts the case and both results, as counts, in the draft pull request. It runs one trial each, not N, to keep the daily run cheap, so the counts show the edit can move the behaviour, not a rate (OLI-15).
+
+## [0.39.1] - 2026-11-21
+
+### Fixed
+
+- `/compost:review-changes` no longer reads a `# ` line inside a fenced code block (a shell comment such as `# install the CLI`) as a heading when it checks where the spec places an AC-N. As in CommonMark, a fence opens with three or more backticks or tildes indented at most three spaces (a backtick run followed by another backtick is inline code), closes only with a run of the same character at least as long, and a heading is indented at most three spaces, so an indented fence's comment is not one either. An AC id inside a fence (sample output) no longer counts as where the AC-N is defined. Before, a fenced comment that named a repo above an AC-N let a reviewer's `elsewhere` entry for that repo through, so the AC-N went ungraded in the repo under review (OLI-71).
+
+## [0.39.0] - 2026-11-20
+
+### Changed
+
+- `compost:implement` and `compost:build` update the default branch before branching from it (OLI-17): after `git fetch origin`, a local default with commits origin lacks (ahead or diverged, by `git rev-list --count`) leaves them alone, and the new branch starts from `origin/<default>` with a ruling; otherwise the local default fast-forwards (`git merge --ff-only` where it is checked out, `git fetch origin <default>:<default>` where it isn't) and the branch starts there; when uncommitted changes block that fast-forward, the branch starts from `origin/<default>` with a ruling. A resumed implement run merges a moved `origin/<default>` into the feature branch before any lane starts. `references/stop-guard.md` is held to its rules by a plugin test.
+- `compost:finish` reads the PR as the forge sees it before handing it over (OLI-19): merge state, then review threads, then CI. Review-bot text is triaged as data (fix, dismiss with a concrete disproof, or ask), and a CI failure is classified before anyone acts on it: a flake earns one fresh run, the same failure twice is not a flake, a failure in code the diff never touched is checked for a stale base (after a fetch) and then against the target's own CI (the same failure there means the target is broken: file an issue, no commit), and only a failure the diff causes gets a commit. The GitHub and GitLab tracker references gain the commands for merge state, checks, failed logs, reruns, review threads, and replying to a thread.
+- `compost:implement` supervises its workers (OLI-26): it reads each worker's diff, not only its report, judges progress by commits, replaces a worker that stalls or loops, retries by cause and replans after two retries, checks a late result against the branch as it stands, and accounts for every worker at close-out. The rules live in `references/task-brief.md`.
+- `compost:implement` reviews the whole feature branch with `compost:review` before its final verify (OLI-27), so the way the issues fit together gets a reviewer; findings are fixed in one pass and the rest posted as rulings.
+- `compost:spec` asks a standing first-round question about what would make the work a failure even if it technically works, and records the answers as the parent issue's Anti-goals (OLI-28). Bounded work with more than one defensible way to build it now gets approaches too, as a recommendation the run proceeds on rather than a gate.
+
+## [0.38.0] - 2026-11-20
+
+### Changed
+
+- `compost:diagnose` and the fix-root-causes canon ask whether the state that broke the code is legitimate (OLI-24). If the system may be in it, handling it where it broke is the fix; if it should never exist, a guard there hides the bug and the fix is where the state was produced. When the deciding fact took a deep dig, diagnose proposes the cheap always-on signal that would have shown it at first look.
+- The benchmark checklist gains a "before you run" block (name the result that would change a decision and the noise floor, read the script, check `uptime`/`nproc`, interleave on a busy machine), a limiter that is a setting counts as an untuned side, question 3 checks the result against hard limits (bandwidth, cores, the share of time the changed piece took), and eval results get the same questions (OLI-23).
+- `compost:skill-drift` writes each fix in the form that matches the failure: a prohibition with its reason for a rule skipped under pressure, a recipe for output of the wrong shape, a required slot for a missing element, a condition on something observable for behaviour that depends on a case; no nuance or exemption clauses (OLI-21).
+- The make-mistakes-impossible canon adds the repeat rule (a mistake against a written rule counts as a class at once and is fixed at the highest level that works, never with a second copy of the rule), ratcheting checks for common patterns, one-line check suppressions with a reason and an expiry date, and fixing or deleting tests that guard nothing; `compost:retro` applies the repeat rule when it places a fix (OLI-25).
+- `compost:deepen` says, for each candidate, what a test through the new seam catches and what it misses (OLI-30).
+
+### Fixed
+
+- The GitLab tracker reference lists issues with `glab issue list -O json`; `-F` there picks `details`, `ids`, or `urls`, not JSON (OLI-34).
+- The GitHub tracker reference checks, before the first `gh` call of a session or subagent, that `{owner}/{repo}` is origin and not a fork's upstream parent (`gh api` ranks a remote named `upstream` first and ignores `gh repo set-default`), comparing names without case; when they differ, every `gh` call is prefixed with `GH_REPO=<origin's owner/name>`. `compost:setup` runs that check before it reads `has_issues`. `frontier.py` reads origin's repo by name unless `GH_REPO` is set, and prints a note on stderr when an `upstream` or `github` remote would have won. A tracker doc written before this release has no fork check: every skill and agent that reads the doc (`compost:build`, `compost:spec`, `compost:slice`, `compost:retro`, `compost:implement`, `compost:finish`, `compost:pause`, `compost:prune`, and the review workflow's scope and reviewer agents) takes it from setup's reference, a plugin test holds each one to that, and rerunning `compost:setup` adds it to the doc. `frontier.py` stops at the first of `upstream` and `github` that exists, as gh does, so a clone whose `upstream` is origin gets no note (OLI-31).
+
+## [0.37.1] - 2026-11-20
+
+### Changed
+
+- The `/compost:review-changes` skeptic prompt keeps a one-line checklist beside its refute rule (read the cited code and what it depends on, check the rule or AC-N exists and says what is claimed and that nothing elsewhere (a test, a caller, a later hunk) already answers it, refute linter-owned nits and asks nobody uses), so a skeptic still knows what to check if the `compost:skeptic` definition does not load.
+
+## [0.37.0] - 2026-11-20
+
+### Changed
+
+- `/compost:review-changes` runs its scope agent and every skeptic as lean agent types, `compost:scope` and `compost:skeptic` (Read, Grep, Glob, Bash), instead of default workflow agents (OLI-66). A new `spec` argument carries the issue text from the caller, so the scope agent fetches nothing; `compost:review` passes it when the tracker reads issues through tools rather than a shell command (an MCP tracker such as Linear). Without a `jev` argument, scoping ranks the files with the plugin's own `jev.py`, so a direct call gets the same ranking and path as one from `compost:review`. Every result lists the harness code review under `notRun` and in its summary, and the workflow's `whenToUse` names `compost:review` as the entry point.
+- Review findings gain a fourth severity, `pre-existing`: a real bug at a line the diff did not change (OLI-67). Scoping records the diff's changed line ranges, and the workflow keeps a pre-existing finding in the axis's new `preExisting` list, with no skeptic, only where those ranges show the line untouched; it is never a survivor, never fails the review, and is counted in the status. One at a changed line, with no line, or without the ranges to check is judged as a major. `compost:review` records them in the round comment and fixes none of them on the branch.
+- A re-review round judges only what changed since the last round (OLI-68). `/compost:review-changes` takes `since` (the head the last round reviewed) and `prior` (its findings and rulings): scoping records the lines changed since then, every reviewer is told to judge only those (Spec still maps every AC-N across the whole branch), the workflow drops a finding at a line untouched since before any skeptic and counts it in the status (a Spec finding that names an AC-N stays, and a bug the new lines cause elsewhere is cited at the line that causes it), and reviewers and skeptics are told the prior rulings, so a pushback holds unless its code changed. A `since` that does not resolve or is not an ancestor of the head gives a whole-branch review, with `delta.problem` saying why. `compost:review` passes both from the last `Review round` comment, which now records a `Head:` line and a `Findings and rulings` list for the next round to read.
+- A repo's `REVIEW.md` sets the review guide: what a failure means, the minor cap, and what to skip (OLI-70). Scoping reads it (or applies the defaults when there is none: failure is a change that breaks behaviour, loses or leaks data, or blocks a rollback; at most five minors; skip generated, vendored, and lock files and what a linter enforces; every behaviour claim cites a file:line) and lists the changed files a skip rule covers. Every reviewer gets the guide; the workflow drops findings in skipped files before any skeptic, keeps the first minors up to the cap across both axes, unjudged ones included (Standards first, in the order each reviewer listed them), and reports `guide` with the cut count in its summary. `compost:setup` offers to write the defaults out from a new starter, and `compost:review` offers once, seeded with what the review dropped and the pushbacks, when a review ran on the defaults.
+- `compost:retro` checks each cause it names against the run's own numbers before it files a fix (OLI-69): the data that would show the cause, and what the run would have done without it. A candidate the data contradicts is restated with the cause the data shows, or dropped; one with no data either way is filed without its cause and with no fix yet.
+
+## [0.36.0] - 2026-11-20
+
+### Changed
+
+- `/compost:review-changes` judges only the criteria of the repo under review when a spec spans several repos (#40). Scoping records the repo (`owner/name` from origin) and copies the spec with its headings, and the Spec reviewer lists each AC-N the spec places in another repo under `elsewhere` instead of reporting it unmet. The workflow keeps an entry only when the spec names that repo on the AC-N's defining line before its id or in a heading over it, and it is not this repo's name (a fork's upstream counts as this repo); a refused one leaves the AC-N unmapped and the axis failed, with the reason. Accepted ones come back as `spec.elsewhere` and in the Spec status ("not verifiable here: AC-3 (agent-plugins)"), and the Spec skeptics are told those AC-N, so they refute a finding that one is missing here.
+- `compost:review` lists each elsewhere criterion in its issue comment with the repo whose review covers it, and its by-hand fallback names the repo to the Spec reviewer and checks `elsewhere` entries by the same rule.
+- `compost:spec` names the repo each criterion lives in when a spec spans several repos.
+
+## [0.35.1] - 2026-11-13
+
+### Added
+
+- `pile.toml` watches swyxio/skills as a reference, pinned at the commit read, so `compost:turn` reports what it adds from here on. make-evals is filed as an add to `compost:diagnose` (#38).
 
 ## [0.35.0] - 2026-11-13
 

@@ -201,11 +201,13 @@ def test_parse_time(text, expected):
 class Forge:
     """Answers the gh/glab/git commands frontier.py runs, from canned issues, the way the real CLIs print them."""
 
-    def __init__(self, issues: dict[int, dict], branches=(), session="s-me"):
-        self.issues, self.branches, self.session, self.calls = issues, branches, session, []
+    def __init__(self, issues: dict[int, dict], branches=(), session="s-me", remotes=""):
+        self.issues, self.branches, self.session, self.remotes, self.calls = issues, branches, session, remotes, []
 
     def __call__(self, args: list[str]) -> str:
         self.calls.append(args)
+        if args[:2] == ["git", "remote"]:
+            return self.remotes
         if args[:2] == ["git", "ls-remote"]:
             return "".join(f"abc123\trefs/heads/{name}\n" for name in self.branches)
         if args[:2] == ["git", "rev-parse"]:
@@ -256,6 +258,50 @@ def test_cli_issues_reads_the_forge_and_prints_each_state(tracker, capsys):
     assert frontier.main(["issues", "#1", "--tracker", tracker, "--session", "s-me"], forge, NOW) == 0
     assert capsys.readouterr().out.splitlines() == EXPECTED
     assert {call[0] for call in forge.calls} == {"git", "gh" if tracker == "github" else "glab"}
+
+
+FORK = "origin\tgit@github.com:me/proj.git (fetch)\norigin\tgit@github.com:me/proj.git (push)\n"
+
+
+@pytest.mark.parametrize(
+    ("remotes", "gh_repo", "repo", "note"),
+    [
+        (FORK + "upstream\thttps://github.com/them/proj (fetch)\n", None, "me/proj", "`upstream` remote (them/proj)"),
+        (FORK + "github\thttps://github.com/them/proj.git (fetch)\n", None, "me/proj", "`github` remote (them/proj)"),
+        (FORK + "upstream\thttps://github.com/Me/Proj.git (fetch)\n", None, "me/proj", None),
+        (
+            FORK + "upstream\thttps://github.com/me/proj (fetch)\ngithub\thttps://github.com/them/proj (fetch)\n",
+            None,
+            "me/proj",
+            None,
+        ),
+        (FORK, None, "me/proj", None),
+        ("upstream\thttps://github.com/them/proj (fetch)\n", None, "{owner}/{repo}", None),
+        (FORK + "upstream\thttps://github.com/them/proj (fetch)\n", "me/proj", "{owner}/{repo}", None),
+    ],
+    ids=[
+        "upstream fork",
+        "github fork",
+        "same repo, other case",
+        "upstream is origin, github elsewhere",
+        "origin only",
+        "no origin",
+        "GH_REPO set",
+    ],
+)
+def test_github_reads_origins_repo_and_says_when_gh_would_read_a_parent(
+    remotes, gh_repo, repo, note, monkeypatch, capsys
+):
+    monkeypatch.delenv("GH_REPO", raising=False)
+    if gh_repo:
+        monkeypatch.setenv("GH_REPO", gh_repo)
+    forge = Forge(ISSUES, ["main", "11-b"], remotes=remotes)
+    assert frontier.main(["issues", "#1", "--tracker", "github", "--session", "s-me"], forge, NOW) == 0
+    out, err = capsys.readouterr()
+    assert out.splitlines() == EXPECTED
+    paths = [arg for call in forge.calls if call[0] == "gh" for arg in call if arg.startswith("repos/")]
+    assert paths and all(path.startswith(f"repos/{repo}/issues/") for path in paths)
+    assert (f"GH_REPO={repo}" in err and note in err) if note else err == ""
 
 
 @pytest.mark.parametrize("tracker", ["github", "gitlab"])
@@ -346,3 +392,73 @@ def test_remote_branches_reads_origin_heads_from_real_git(tmp_path, monkeypatch)
     subprocess.run([*git, "push", "-q", "origin", "HEAD:refs/heads/14-export", "HEAD:refs/heads/main"], check=True)
     monkeypatch.chdir(clone)
     assert sorted(frontier.remote_branches(frontier.run_command)) == ["14-export", "main"]
+
+
+def issue_json(identifier, state="Todo", children=(), blocked_by=(), labels=(), comments=()):
+    return {
+        "identifier": identifier,
+        "state": state,
+        "labels": list(labels),
+        "children": list(children),
+        "blockedBy": list(blocked_by),
+        "comments": list(comments),
+    }
+
+
+@pytest.fixture
+def snapshot(tmp_path):
+    started = {"body": "Started oli-12-farewell\n\ncompost-session: s-other", "createdAt": "2026-11-13T11:30:00Z"}
+    data = {
+        "issues": [
+            issue_json("OLI-10", children=["OLI-11", "OLI-12", "OLI-13", "OLI-14", "OLI-99"]),
+            issue_json("OLI-11", state="Done"),
+            issue_json("OLI-12", comments=[started]),
+            issue_json("OLI-13", blocked_by=["OLI-15"]),
+            issue_json("OLI-14", labels=["ready-for-human"], blocked_by=["OLI-11"]),
+            issue_json("OLI-15", state="Canceled"),
+            issue_json("OLI-16", comments=[{"body": "Claimed by s-l", "createdAt": "2026-11-13T11:00:00Z"}]),
+        ]
+    }
+    path = tmp_path / "linear.json"
+    path.write_text(json.dumps(data))
+    return path
+
+
+def test_cli_issues_on_linear_reads_the_snapshot_and_matches_linear_branch_names(snapshot, capsys):
+    forge = Forge({}, ["josh/oli-12-farewell"])
+    args = ["issues", "OLI-10", "--tracker", "linear", "--snapshot", str(snapshot), "--session", "s-me"]
+    assert frontier.main(args, forge, NOW) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "#11 done: closed",
+        "#12 taken [josh/oli-12-farewell]: s-other is live (last comment 2026-11-13 11:30Z)",
+        "#13 frontier: no branch yet: push one at the feature SHA and post Started",
+        "#14 ready-for-human: needs a person; list it under Risk",
+    ]
+
+
+def test_cli_claim_on_linear_reads_the_decision_comments(snapshot, capsys):
+    args = ["claim", "OLI-16", "--tracker", "linear", "--snapshot", str(snapshot)]
+    assert frontier.main(args, Forge({}), NOW) == 0
+    assert capsys.readouterr().out == "s-l\n"
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["OLI-77", "--tracker", "linear", "--snapshot", "SNAP"], "OLI-77 is not in the Linear snapshot"),
+        (["OLI-10", "--tracker", "linear"], "--snapshot goes with --tracker linear"),
+        (["10", "--tracker", "local", "--snapshot", "SNAP"], "--snapshot goes with --tracker linear"),
+        (["OLI-10", "--tracker", "linear", "--snapshot", "missing.json"], "cannot read the Linear snapshot"),
+    ],
+)
+def test_cli_linear_reports_a_bad_snapshot_or_flags(snapshot, capsys, args, message):
+    args = [str(snapshot) if a == "SNAP" else a for a in args]
+    assert frontier.main(["issues", *args], Forge({}), NOW) == 1
+    assert message in capsys.readouterr().err
+
+
+def test_linear_number_needs_an_identifier_and_a_bare_branch_still_matches():
+    with pytest.raises(frontier.FrontierError, match="not a Linear identifier"):
+        frontier.linear_number("seventeen")
+    assert frontier.branch_for(17, ["17-slug", "x/oli-17-slug", "oli-171-slug"], "OLI") == "17-slug"
+    assert frontier.branch_for(17, ["x/oli-17-slug"], None) is None
