@@ -13,8 +13,8 @@ everything a reasonable colleague would decide, writing each ruling down on the 
 stopping to ask.
 
 Keep the orchestration light. A plain agent working an issue lands it; ceremony around that agent
-(ledgers, status files, pilot runs, verifier agents that rerun one command) costs more than it buys.
-The tracker and git are the only records. Parallelism is for work that splits, never for show. Order
+(ledgers, status files, pilot runs, verifier agents) costs more than it buys.
+The tracker and git are the only records. Order
 the work so each step can be checked before the next builds on it
 ([sequence verifiable units](../../canon/sequence-verifiable-units.md)).
 
@@ -63,7 +63,6 @@ the work so each step can be checked before the next builds on it
 
    Compare the Files blocks of the frontier issues: issues whose file
    sets don't overlap can run at once; issues that share a file go into one lane and run in order.
-   How many issues to take on at once is your call; there is no size rule.
 
 3. **Set up the feature branch.** Work in a worktree on a feature branch named for the parent
    issue; if you are already in one, use it. A new one starts from a fresh default branch: run
@@ -84,8 +83,8 @@ the work so each step can be checked before the next builds on it
      `compost:build`, then `compost:verify`; a subagent would only add a handoff.
    - **Several independent issues or lanes:** a lane earns a subagent when its work outweighs the
      handoff: a brief, a worktree, a merge, and a report to read. Lanes that are each a short edit
-     (a doc fix, a config value) don't; work them yourself, in order. Spawn the rest, one subagent per lane in a single message, so the lanes run in
-     parallel, each with `isolation: "worktree"` and in the background, without asking. A worker
+     (a doc fix, a config value) don't; work them yourself, in order. Spawn the rest in parallel, one subagent per lane in one message, each
+     with `isolation: "worktree"` and in the background, without asking. A worker
      works its lane's issues in order. In a
      lane-routing run every lane spawns, whatever its size. With agent teams enabled
      (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`), spawn named teammates; one can't take
@@ -118,14 +117,16 @@ the work so each step can be checked before the next builds on it
    change. A red suite after a merge goes to `compost:diagnose`. When the repo's instructions want a
    version bump for a changed package, commit it right after the first landing, before the first
    push, so the PR's checks are green from its first run, and again after any later landing that
-   first changes another package; lanes leave versions alone. After the first landing, push the
-   branch and, when step 3 calls for a PR,
-   open a draft PR whose body closes the parent and every sub-issue ("Closes #12, closes #13"),
-   leaving out `ready-for-human` sub-issues and any another session holds (`frontier.py` reads
-   it taken), and the parent while any of those is open.
+   first changes another package; lanes leave versions alone. Push the branch after every landing.
+   After the first, when step 3 calls for a PR, open a draft PR whose body closes the parent and
+   every sub-issue ("Closes #12, closes #13"), leaving out `ready-for-human` sub-issues and any
+   another session holds (`frontier.py` reads it taken), and the parent while any of those is open.
+   After each push, read the head's checks with the tracker doc's **Checks** command and classify a
+   red one as `compost:finish` step 5 reads CI, before the next lane starts; there a stale base
+   merges the moved default in (step 3).
 
 6. **Review every issue.** Load `compost:review` for the issue's commits. It runs the
-   `/compost:review-changes` workflow through subagents; you never wait to be asked. Scope it to
+   `/compost:review-changes` workflow; you never wait to be asked. Scope it to
    the one issue: for an issue landed by a merge, pass `base` as `<merge>^1`, `head` as
    `<merge>^2`, and `issue` as its number; for one built in this session, pass `base` as the parent of
    its first commit and `head` as its last. No issue skips review for being small; a small
@@ -147,8 +148,7 @@ the work so each step can be checked before the next builds on it
    skill ticks the parent; workers tick their own issue's AC boxes) and comment on the issue with
    its commits and the verification you ran. With no PR to close it, close the issue the way the
    tracker says; with a local tracker that is `Status: closed` and a closing note in the issue
-   file. Then recompute the frontier and go back to step 4. The checklist and git log are the only
-   progress record.
+   file. Then recompute the frontier and go back to step 4.
 
 8. **Step sideways when the work calls for it.** A defect you can't fix on sight goes to
    `compost:diagnose`; a question about a module's shape or an interface goes to `compost:deepen`.

@@ -595,6 +595,12 @@ def test_verify_frontend_reference_says_how(phrases):
             "Set up the feature branch.",
             "Committing, pushing this branch, and the draft PR need no one's OK; merging the PR does",
         ),
+        ("Land each finished issue.", "Push the branch after every landing."),
+        (
+            "Land each finished issue.",
+            "After each push, read the head's checks with the tracker doc's **Checks** command and classify a "
+            "red one as `compost:finish` step 5 reads CI, before the next lane starts",
+        ),
     ],
     ids=[
         "reads-the-contract",
@@ -602,6 +608,8 @@ def test_verify_frontend_reference_says_how(phrases):
         "loads-finish",
         "finish-posts-the-body",
         "commit-and-push-need-no-ok",
+        "pushes-every-landing",
+        "reads-checks-after-each-push",
     ],
 )
 def test_implement_reads_the_contract_first_and_ends_by_loading_finish(step, phrase):
@@ -619,6 +627,16 @@ def test_finish_puts_verifys_screenshots_under_validation_and_flaky_tests_under_
     step5 = " ".join((PLUGIN_ROOT / "skills" / "finish" / "SKILL.md").read_text().split())
     step5 = step5.split("**Open or update the pull request.**", 1)[1].split("Local green proves the branch")[0]
     assert "Screenshots list" in step5 and "Flaky list" in step5, "finish step 5 doesn't carry verify's lists"
+
+
+@pytest.mark.parametrize("tracker", ["github", "gitlab", "linear", "local"])
+def test_every_tracker_reference_gives_implement_a_checks_command(tracker):
+    """implement reads the forge's checks after every push (OLI-181), so no tracker doc may leave it out."""
+    text = " ".join((PLUGIN_ROOT / "skills" / "setup" / "references" / f"issue-tracker-{tracker}.md").read_text().split())
+    assert "**Checks**" in text or "**Checks:**" in text, f"issue-tracker-{tracker}.md names no Checks command"
+    assert "`compost:implement`" in text, f"issue-tracker-{tracker}.md doesn't say implement reads the checks"
+    if tracker in ("linear", "local"):
+        assert "issue-tracker-github.md" in text and "issue-tracker-gitlab.md" in text
 
 
 def test_every_skill_and_agent_reading_the_tracker_doc_falls_back_to_setups_fork_check():

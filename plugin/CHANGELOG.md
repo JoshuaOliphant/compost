@@ -2,6 +2,13 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.60.0] - 2026-11-30
+
+### Changed
+
+- `compost:implement` pushes the feature branch after every landing and then reads the head's checks with the tracker doc's **Checks** command, classifying a red one the way `compost:finish` step 5 classifies CI (flake or infrastructure, stale base, target broken, caused by the diff) before the next lane starts. Until now only `compost:finish` read the forge, so a retro found 24 red pipelines that went unseen through a whole run (OLI-181).
+- Every tracker reference says where its **Checks** command comes from: GitHub and GitLab name `compost:implement` as a reader and GitHub notes the command works on a branch with no PR; Linear copies the forge's section with Checks included; local gains a Forge checks section that copies the forge's branch-form Checks and Failed log, or records `none` when there is no forge CI.
+
 ## [0.59.0] - 2026-11-28
 
 ### Added

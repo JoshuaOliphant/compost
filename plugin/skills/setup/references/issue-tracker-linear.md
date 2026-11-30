@@ -3,7 +3,8 @@
 Specs, slices, and maps for this repo live as Linear issues. Use the Linear connector's tools
 (`mcp__Linear__*`); there is no CLI. Pull requests stay on the repo's forge: take the **Pull
 requests** commands from [GitHub](issue-tracker-github.md) or [GitLab](issue-tracker-gitlab.md)
-(whichever `git remote -v` points at) and copy that section into `docs/agents/issue-tracker.md`.
+(whichever `git remote -v` points at) and copy that section, **Checks** included, into
+`docs/agents/issue-tracker.md`; `compost:implement` reads the checks after every push.
 
 Record the workspace, the team key, and (if the repo has one) the project here, and pass `team`
 (and `project`) on every create. Identifiers look like `<KEY>-17`; the examples use `OLI`.
