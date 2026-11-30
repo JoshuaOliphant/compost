@@ -632,7 +632,9 @@ def test_finish_puts_verifys_screenshots_under_validation_and_flaky_tests_under_
 @pytest.mark.parametrize("tracker", ["github", "gitlab", "linear", "local"])
 def test_every_tracker_reference_gives_implement_a_checks_command(tracker):
     """implement reads the forge's checks after every push (OLI-181), so no tracker doc may leave it out."""
-    text = " ".join((PLUGIN_ROOT / "skills" / "setup" / "references" / f"issue-tracker-{tracker}.md").read_text().split())
+    text = " ".join(
+        (PLUGIN_ROOT / "skills" / "setup" / "references" / f"issue-tracker-{tracker}.md").read_text().split()
+    )
     assert "**Checks**" in text or "**Checks:**" in text, f"issue-tracker-{tracker}.md names no Checks command"
     assert "`compost:implement`" in text, f"issue-tracker-{tracker}.md doesn't say implement reads the checks"
     if tracker in ("linear", "local"):
