@@ -13,7 +13,8 @@ operation; it infers the project from `git remote -v` when run inside a clone.
 - **Comment:** `glab issue note <n> --message "..."`. GitLab calls comments notes.
 - **Labels:** `glab issue update <n> --label "..."` / `--unlabel "..."`.
 - **Close:** `glab issue close <n>`. It takes no closing comment, so post the note first.
-- **Merge requests:** GitLab's name for pull requests, used by `compost:finish`:
+- **Merge requests:** GitLab's name for pull requests, used by `compost:finish` (and **Checks** by
+  `compost:implement` after every push):
   - **Default branch:** `glab repo view -F json`, field `default_branch`.
   - **Create (draft):** `glab mr create --draft --target-branch <target> --title "..." --description "..."`.
   - **Edit body:** `glab mr update <n> --description "..."`.

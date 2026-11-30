@@ -42,7 +42,8 @@ GitHub numbers issues and pull requests in one sequence, so a bare `#42` may be 
 
 ## Pull requests
 
-Used by `compost:finish`. `{owner}/{repo}` fills in as above; `<n>` is the pull request number.
+Used by `compost:finish`, and **Checks** by `compost:implement` after every push. `{owner}/{repo}`
+fills in as above; `<n>` is the pull request number.
 
 - **Default branch:** `gh api repos/{owner}/{repo} --jq .default_branch`.
 - **Create (draft):** `gh api repos/{owner}/{repo}/pulls -f title="..." -f head=<branch> -f base=<target> -F draft=true -F body=@- --jq '.number, .html_url'`
@@ -59,7 +60,7 @@ Used by `compost:finish`. `{owner}/{repo}` fills in as above; `<n>` is the pull 
   `mergeable` is `null` while GitHub is still computing it; read it again.
 - **Checks:** `gh api --paginate repos/{owner}/{repo}/commits/<sha>/check-runs --jq '.check_runs[] | {id, name, status, conclusion}'`,
   plus `gh api repos/{owner}/{repo}/commits/<sha>/status --jq '.statuses[] | {context, state}'` for CI
-  that reports commit statuses.
+  that reports commit statuses. `<sha>` is the pushed head; this works on a branch with no PR.
 - **Failed log:** `gh api repos/{owner}/{repo}/actions/jobs/<check run id>/logs` (an Actions check
   run's id is its job id).
 - **Rerun failed jobs:** `gh api -X POST repos/{owner}/{repo}/actions/runs/<run id>/rerun-failed-jobs`,

@@ -255,8 +255,25 @@ def test_branching_skills_fast_forward_the_default_branch_and_rule_when_it_canno
                 "stop only for an item on the contract's Stops, and post every other decision as a ruling comment",
             ],
         ),
+        (
+            "push-checks.md",
+            "Land each finished issue.",
+            [
+                "Use the tracker doc's **Checks** command",
+                "A tracker doc that has none takes them from `compost:setup`'s tracker reference for its forge",
+                "`Checks: none` (a repo with no forge CI) skips this reading",
+                "Let running checks finish.",
+                "start no lane on a pending head",
+                "by `compost:finish` step 5's **CI** bullet",
+                "don't go to finish's step 4",
+                "Merge the moved `origin/<default>` into the feature branch",
+                "commit nothing for it here",
+                "`compost:diagnose` on the feature branch",
+                "so it is no review miss",
+            ],
+        ),
     ],
-    ids=["stop guard", "run contract"],
+    ids=["stop guard", "run contract", "push checks"],
 )
 def test_implements_references_keep_the_rules_their_step_points_to(reference, step, phrases):
     text = " ".join((PLUGIN_ROOT / "skills" / "implement" / "references" / reference).read_text().split())
@@ -595,6 +612,11 @@ def test_verify_frontend_reference_says_how(phrases):
             "Set up the feature branch.",
             "Committing, pushing this branch, and the draft PR need no one's OK; merging the PR does",
         ),
+        ("Land each finished issue.", "Push the branch after every landing."),
+        (
+            "Land each finished issue.",
+            "After each push, read the head's checks and settle a red one before the next lane starts",
+        ),
     ],
     ids=[
         "reads-the-contract",
@@ -602,6 +624,8 @@ def test_verify_frontend_reference_says_how(phrases):
         "loads-finish",
         "finish-posts-the-body",
         "commit-and-push-need-no-ok",
+        "pushes-every-landing",
+        "reads-checks-after-each-push",
     ],
 )
 def test_implement_reads_the_contract_first_and_ends_by_loading_finish(step, phrase):
@@ -619,6 +643,18 @@ def test_finish_puts_verifys_screenshots_under_validation_and_flaky_tests_under_
     step5 = " ".join((PLUGIN_ROOT / "skills" / "finish" / "SKILL.md").read_text().split())
     step5 = step5.split("**Open or update the pull request.**", 1)[1].split("Local green proves the branch")[0]
     assert "Screenshots list" in step5 and "Flaky list" in step5, "finish step 5 doesn't carry verify's lists"
+
+
+@pytest.mark.parametrize("tracker", ["github", "gitlab", "linear", "local"])
+def test_every_tracker_reference_gives_implement_a_checks_command(tracker):
+    """implement reads the forge's checks after every push (OLI-181), so no tracker doc may leave it out."""
+    text = " ".join(
+        (PLUGIN_ROOT / "skills" / "setup" / "references" / f"issue-tracker-{tracker}.md").read_text().split()
+    )
+    assert "**Checks**" in text or "**Checks:**" in text, f"issue-tracker-{tracker}.md names no Checks command"
+    assert "`compost:implement`" in text, f"issue-tracker-{tracker}.md doesn't say implement reads the checks"
+    if tracker in ("linear", "local"):
+        assert "issue-tracker-github.md" in text and "issue-tracker-gitlab.md" in text
 
 
 def test_every_skill_and_agent_reading_the_tracker_doc_falls_back_to_setups_fork_check():
