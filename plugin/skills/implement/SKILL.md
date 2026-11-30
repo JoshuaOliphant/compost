@@ -13,7 +13,7 @@ everything a reasonable colleague would decide, writing each ruling down on the 
 stopping to ask.
 
 Keep the orchestration light. A plain agent working an issue lands it; ceremony around that agent
-(ledgers, status files, pilot runs, verifier agents) costs more than it buys.
+(ledgers, status files, pilot runs, verifier agents that rerun one command) costs more than it buys.
 The tracker and git are the only records. Order
 the work so each step can be checked before the next builds on it
 ([sequence verifiable units](../../canon/sequence-verifiable-units.md)).
@@ -63,6 +63,7 @@ the work so each step can be checked before the next builds on it
 
    Compare the Files blocks of the frontier issues: issues whose file
    sets don't overlap can run at once; issues that share a file go into one lane and run in order.
+   How many issues to take on at once is your call; there is no size rule.
 
 3. **Set up the feature branch.** Work in a worktree on a feature branch named for the parent
    issue; if you are already in one, use it. A new one starts from a fresh default branch: run
@@ -121,9 +122,8 @@ the work so each step can be checked before the next builds on it
    After the first, when step 3 calls for a PR, open a draft PR whose body closes the parent and
    every sub-issue ("Closes #12, closes #13"), leaving out `ready-for-human` sub-issues and any
    another session holds (`frontier.py` reads it taken), and the parent while any of those is open.
-   After each push, read the head's checks with the tracker doc's **Checks** command and classify a
-   red one as `compost:finish` step 5 reads CI, before the next lane starts; there a stale base
-   merges the moved default in (step 3).
+   After each push, read the head's checks and settle a red one before the next lane starts, by
+   [references/push-checks.md](references/push-checks.md).
 
 6. **Review every issue.** Load `compost:review` for the issue's commits. It runs the
    `/compost:review-changes` workflow; you never wait to be asked. Scope it to

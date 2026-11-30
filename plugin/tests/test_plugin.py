@@ -255,8 +255,25 @@ def test_branching_skills_fast_forward_the_default_branch_and_rule_when_it_canno
                 "stop only for an item on the contract's Stops, and post every other decision as a ruling comment",
             ],
         ),
+        (
+            "push-checks.md",
+            "Land each finished issue.",
+            [
+                "Use the tracker doc's **Checks** command",
+                "A tracker doc that has none takes them from `compost:setup`'s tracker reference for its forge",
+                "`Checks: none` (a repo with no forge CI) skips this reading",
+                "Let running checks finish.",
+                "start no lane on a pending head",
+                "by `compost:finish` step 5's **CI** bullet",
+                "don't go to finish's step 4",
+                "Merge the moved `origin/<default>` into the feature branch",
+                "commit nothing for it here",
+                "`compost:diagnose` on the feature branch",
+                "so it is no review miss",
+            ],
+        ),
     ],
-    ids=["stop guard", "run contract"],
+    ids=["stop guard", "run contract", "push checks"],
 )
 def test_implements_references_keep_the_rules_their_step_points_to(reference, step, phrases):
     text = " ".join((PLUGIN_ROOT / "skills" / "implement" / "references" / reference).read_text().split())
@@ -598,8 +615,7 @@ def test_verify_frontend_reference_says_how(phrases):
         ("Land each finished issue.", "Push the branch after every landing."),
         (
             "Land each finished issue.",
-            "After each push, read the head's checks with the tracker doc's **Checks** command and classify a "
-            "red one as `compost:finish` step 5 reads CI, before the next lane starts",
+            "After each push, read the head's checks and settle a red one before the next lane starts",
         ),
     ],
     ids=[

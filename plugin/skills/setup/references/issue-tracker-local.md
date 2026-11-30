@@ -40,8 +40,8 @@ label. Any other label, such as `review-rule`, goes on a `Labels:` line under th
 ## Forge checks
 
 Issues stay local, but a branch pushed to a forge still runs its CI, and `compost:implement` reads
-it after every push. When `git remote -v` points at GitHub or GitLab, copy that forge's **Checks**
-and **Failed log** commands from [GitHub](issue-tracker-github.md) or
+it after every push. When `git remote -v` points at GitHub or GitLab, copy that forge's **Checks**,
+**Failed log**, and rerun commands from [GitHub](issue-tracker-github.md) or
 [GitLab](issue-tracker-gitlab.md) here (the branch form; there is no pull request). With no forge
 remote, or a forge with no CI, write `- **Checks:** none` and implement skips the reading.
 
