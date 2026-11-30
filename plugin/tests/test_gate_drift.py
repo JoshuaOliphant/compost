@@ -1,15 +1,17 @@
 # ABOUTME: Tests gate_drift.py against real git repos: which changed files and added lines count as edits to the
 # ABOUTME: checks that judge a branch, which removed tests it reports, its JSON and exit codes, and the merged-PR scan.
 import json
+import shutil
+from pathlib import Path
 
 import gate_drift
 import pytest
 from conftest import commit, run_git
 
 
-@pytest.fixture
-def repo(tmp_path):
-    root = tmp_path / "repo"
+@pytest.fixture(scope="module")
+def repo_template(tmp_path_factory):
+    root = tmp_path_factory.mktemp("gate-drift") / "repo"
     root.mkdir()
     run_git(root, "init", "-q", "-b", "main")
     run_git(root, "config", "user.email", "t@example.com")
@@ -17,6 +19,12 @@ def repo(tmp_path):
     run_git(root, "config", "commit.gpgsign", "false")
     commit(root, {"README.md": "hello\n"}, "root")
     return root
+
+
+@pytest.fixture
+def repo(tmp_path, repo_template):
+    """A repo with one commit on main, copied per test from one built once for the module."""
+    return Path(shutil.copytree(repo_template, tmp_path / "repo", symlinks=True))
 
 
 def changed(repo, files: dict[str, str]) -> list[tuple[str, str, str]]:

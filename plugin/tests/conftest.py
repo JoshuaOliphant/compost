@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -171,27 +172,34 @@ def commit(repo: Path, files: dict[str, str], message: str) -> str:
     return run_git(repo, "rev-parse", "HEAD")
 
 
-@pytest.fixture
-def upstream(tmp_path, monkeypatch) -> Path:
-    """acme/skills on a fake github.com: git rewrites https://github.com/ to a local directory."""
-    github = tmp_path / "github"
-    repo = github / "acme" / "skills.git"
-    repo.mkdir(parents=True)
+@pytest.fixture(scope="session")
+def upstream_template(tmp_path_factory) -> Path:
+    """acme/skills with its first commit, built once a session and copied for each test that uses `upstream`."""
+    repo = tmp_path_factory.mktemp("upstream-template") / "skills.git"
+    repo.mkdir()
     run_git(repo, "init", "-q", "-b", "main")
     run_git(repo, "config", "user.email", "t@example.com")
     run_git(repo, "config", "user.name", "Tester")
-    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
-    monkeypatch.setenv("GIT_CONFIG_KEY_0", f"url.{github}/.insteadOf")
-    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "https://github.com/")
-    monkeypatch.setattr(pile, "CLONES", tmp_path / "clones")
     commit(repo, {"skills/to-spec/SKILL.md": "spec v1\n", "README.md": "readme\n"}, "first")
     return repo
 
 
 @pytest.fixture
-def work_repo(tmp_path) -> Path:
-    """A local repo with three commits on main and no remote; `git rev-list --reverse HEAD` gives them oldest first."""
-    repo = tmp_path / "work"
+def upstream(tmp_path, monkeypatch, upstream_template) -> Path:
+    """acme/skills on a fake github.com: git rewrites https://github.com/ to a local directory."""
+    github = tmp_path / "github"
+    repo = Path(shutil.copytree(upstream_template, github / "acme" / "skills.git", symlinks=True))
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", f"url.{github}/.insteadOf")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "https://github.com/")
+    monkeypatch.setattr(pile, "CLONES", tmp_path / "clones")
+    return repo
+
+
+@pytest.fixture(scope="session")
+def work_repo_template(tmp_path_factory) -> Path:
+    """Built once a session: thirteen git calls per test cost about 50ms, a copy of the result about 5ms."""
+    repo = tmp_path_factory.mktemp("work-template") / "work"
     repo.mkdir()
     run_git(repo, "init", "-q", "-b", "main")
     run_git(repo, "config", "user.email", "t@example.com")
@@ -200,6 +208,13 @@ def work_repo(tmp_path) -> Path:
     for number in (1, 2, 3):
         commit(repo, {"file.txt": f"v{number}\n"}, f"commit {number}")
     return repo
+
+
+@pytest.fixture
+def work_repo(tmp_path, work_repo_template) -> Path:
+    """A local repo with three commits on main and no remote; `git rev-list --reverse HEAD` gives them oldest first.
+    Each test gets its own copy, so what one test commits or configures never reaches another."""
+    return Path(shutil.copytree(work_repo_template, tmp_path / "work", symlinks=True))
 
 
 @pytest.fixture
