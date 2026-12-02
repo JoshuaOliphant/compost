@@ -143,10 +143,13 @@ def test_problems_names_a_missing_table(table, named):
         ({"question": "Does <change> help?"}, "question still holds the template placeholder <change>"),
         ({"basis": []}, "missing basis"),
         ({"basis": ["x"]}, "basis[0]: must be a table"),
+        ({"basis": ["x", {"claim": "c"}]}, "basis[1]: missing evidence"),
+        ({"basis": {"claim": "c", "evidence": "replay/run.py:41"}}, "missing basis"),
         ({"basis": [{"claim": " ", "evidence": "server.py:80"}]}, "basis[0]: missing claim"),
         ({"basis": [{"claim": "reverts start at once"}]}, "basis[0]: missing evidence"),
         ({"basis": [{"claim": "c", "evidence": "unchecked:  "}]}, "basis[0]: unchecked evidence needs its reason"),
         ({"basis": [{"claim": "c", "evidence": "Unchecked"}]}, "basis[0]: unchecked evidence needs its reason"),
+        ({"basis": [{"claim": "c", "evidence": "  unchecked:"}]}, "basis[0]: unchecked evidence needs its reason"),
     ],
 )
 def test_problems_names_each_way_a_field_falls_short(change, named):
