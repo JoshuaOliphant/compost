@@ -3,7 +3,8 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-# ABOUTME: compost:experiment's preregistration: `check` refuses a prereg.toml that is incomplete, unpinned, or uncommitted;
+# ABOUTME: compost:experiment's preregistration: `check` refuses a prereg.toml that is incomplete, unpinned, or uncommitted,
+# ABOUTME: or whose prediction lists no basis;
 # ABOUTME: `score` judges a run's results JSON by the bars as committed at registration, so later edits can't move them.
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ TEXT_FIELDS = ("question", "hypothesis", "prediction", "scorer", "stop", "budget
 OPS = {">=": operator.ge, ">": operator.gt, "<=": operator.le, "<": operator.lt, "==": operator.eq}
 AGGREGATES = {"mean": mean, "sum": sum, "min": min, "max": max}
 SHA = re.compile(r"[0-9a-f]{40}")
+BARE_UNCHECKED = re.compile(r"unchecked\s*:?\s*", re.IGNORECASE)
 TEMPLATE = Path(__file__).resolve().parent.parent / "skills" / "experiment" / "references" / "prereg-template.toml"
 PASS, MISS, MALFORMED = 0, 1, 2
 
@@ -34,8 +36,10 @@ def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
 
 
-def problems(prereg: dict) -> list[str]:
-    """Every way `prereg` falls short of a registration, as one line each; empty when it is complete."""
+def problems(prereg: dict, *, basis: bool = True) -> list[str]:
+    """Every way `prereg` falls short of a registration, as one line each; empty when it is complete.
+
+    `basis=False` judges a file registered before `[[basis]]` was asked for, as `score` must."""
     found = [
         f"missing {name}: say it in words before the run"
         for name in TEXT_FIELDS
@@ -67,7 +71,26 @@ def problems(prereg: dict) -> list[str]:
         found.extend(f"bars[{index}]: {line}" for line in bar_problems(bar))
         if isinstance(bar, dict) and "set" in bar and not isinstance(sets.get(bar["set"]), list):
             found.append(f"bars[{index}]: set {bar['set']!r} is not a list in [sets]")
+    if basis:
+        found.extend(basis_problems(prereg.get("basis")))
     found.extend(f"{where} still holds the template placeholder {hole}" for where, hole in placeholders(prereg))
+    return found
+
+
+def basis_problems(basis: object) -> list[str]:
+    """What is missing from the claims the prediction rests on, each with the evidence read for it or `unchecked: <why>`."""
+    if not isinstance(basis, list) or not basis:
+        return ["missing basis: at least one [[basis]] with the claim the prediction rests on and its evidence"]
+    found = []
+    for index, entry in enumerate(basis):
+        if not isinstance(entry, dict):
+            found.append(f"basis[{index}]: must be a table")
+            continue
+        found.extend(
+            f"basis[{index}]: missing {key}" for key in ("claim", "evidence") if not str(entry.get(key, "")).strip()
+        )
+        if BARE_UNCHECKED.fullmatch(str(entry.get("evidence", "")).strip()):
+            found.append(f"basis[{index}]: unchecked evidence needs its reason, as unchecked: <why>")
     return found
 
 
@@ -102,12 +125,12 @@ def bar_problems(bar: object) -> list[str]:
     return found
 
 
-def parse(text: str, where: str) -> dict:
+def parse(text: str, where: str, *, basis: bool = True) -> dict:
     try:
         prereg = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
         raise Refused(f"{where} is not valid TOML: {error}") from None
-    if found := problems(prereg):
+    if found := problems(prereg, basis=basis):
         raise Refused("\n".join([f"{where} is not a complete preregistration:", *(f"  - {line}" for line in found)]))
     return prereg
 
@@ -193,7 +216,7 @@ def score(path: Path, results: dict, registered: str, out: TextIO) -> int:
     shown = git(root, "show", f"{registered}:{rel}")
     if shown.returncode:
         raise Refused(f"{rel} is not in commit {registered}")
-    prereg = parse(shown.stdout, f"{rel} at {registered[:12]}")
+    prereg = parse(shown.stdout, f"{rel} at {registered[:12]}", basis=False)
     if results.get("ref") != prereg["subject"]["ref"]:
         raise Refused(f"INVALID: the run used ref {results.get('ref')}, not the registered {prereg['subject']['ref']}")
     if results.get("n") != prereg["n"]:
