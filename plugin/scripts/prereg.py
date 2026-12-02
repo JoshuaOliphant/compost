@@ -78,7 +78,7 @@ def problems(prereg: dict, *, basis: bool = True) -> list[str]:
 
 
 def basis_problems(basis: object) -> list[str]:
-    """What is missing from the claims the prediction rests on, each with the evidence read for it or `unchecked: <why>`."""
+    """What is missing from the claims the prediction rests on, each with the evidence read for it or `unchecked:` and the reason."""
     if isinstance(basis, dict):
         return ["basis must be [[basis]] entries, an array of tables, not one [basis] table"]
     if not isinstance(basis, list) or not basis:
@@ -94,7 +94,7 @@ def basis_problems(basis: object) -> list[str]:
             elif not str(entry.get(key, "")).strip():
                 found.append(f"basis[{index}]: missing {key}")
         if isinstance(entry.get("evidence"), str) and BARE_UNCHECKED.fullmatch(entry["evidence"].strip()):
-            found.append(f"basis[{index}]: unchecked evidence needs its reason, as unchecked: <why>")
+            found.append(f"basis[{index}]: unchecked evidence needs its reason in words after unchecked:")
     return found
 
 

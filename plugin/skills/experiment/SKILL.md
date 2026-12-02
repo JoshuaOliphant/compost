@@ -88,8 +88,9 @@ commit, so editing the file afterwards changes nothing.
      reproduce the baseline can't predict the treatment. When no earlier run exists, say so in
      the evidence.
 
-   A claim only the run can settle gets `evidence = "unchecked: <why>"`, and the prediction says
-   it rests on it. When a check contradicts the prediction, change the prediction, and the
+   A claim only the run can settle gets `unchecked:` and the reason in words as its evidence
+   (`"unchecked: only the full replay shows the revert timing"`), and the prediction says it rests
+   on it. When a check contradicts the prediction, change the prediction, and the
    hypothesis, the decision, or whether to run at all if they rested on it: nothing is registered
    yet, so changing course is free. This step reads code, inputs, and earlier runs only. It runs
    nothing against the subject and reads no bar.
@@ -129,8 +130,8 @@ commit, so editing the file afterwards changes nothing.
 
 ## Before you call it done
 
-- Every basis claim cites what was read for it before registration, or says `unchecked: <why>`,
-  and every ruling that cites the prediction names the unchecked ones.
+- Every basis claim cites what was read for it before registration, or says `unchecked:` and
+  why, and every ruling that cites the prediction names the unchecked ones.
 - `prereg.py check` passed on the committed file before the first run, and the write-up names
   the registration commit.
 - The subject SHA in the results equals the registered one.
