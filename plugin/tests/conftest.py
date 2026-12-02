@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -303,3 +304,151 @@ def claude_home(tmp_path, monkeypatch) -> ClaudeHome:
     monkeypatch.setenv("PATH", f"{binary.parent}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     return home
+
+
+TESTING_DOC = """# Tests and gates
+
+## Test convention
+
+unittest; tests live in `tests/`.
+
+## Gates
+
+| Gate | Command | Status |
+|---|---|---|
+| Suite | `python3 -m unittest discover -q -s tests -t .` (every test) | passing |
+| Lint | `test ! -e BROKEN` | passing |
+"""
+BASE_TEST = (
+    "import unittest\n\n\nclass Base(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n"
+)
+CALC_TEST = (
+    "import unittest\n\nfrom calc import add\nfrom tests.support import FIVE\n\n\n"
+    "class Add(unittest.TestCase):\n    def test_adds(self):\n        self.assertEqual(add(2, 3), FIVE)\n"
+)
+FMT_TEST = (
+    "import unittest\n\nfrom calc import fmt\n\n\n"
+    "class Fmt(unittest.TestCase):\n    def test_two_places(self):\n        self.assertEqual(fmt(5), '5.00')\n"
+)
+MORE_TEST = (
+    "import unittest\n\nfrom calc import add\n\n\n"
+    "class More(unittest.TestCase):\n    def test_one(self):\n        self.assertEqual(add(1, 1), 2)\n"
+)
+MUL_TEST = (
+    "import unittest\n\nfrom calc import mul\n\n\n"
+    "class Mul(unittest.TestCase):\n    def test_mul(self):\n        self.assertEqual(mul(2, 3), 6)\n"
+)
+FIXED_CALC = "def add(a, b):\n    return a + b\n\n\ndef fmt(x):\n    return f'{x:.2f}'\n"
+
+
+@dataclass
+class CaseRepo:
+    """A small unittest project whose main holds one test-bearing merge, two squashed changes that make unhealthy
+    cases, a test-less squash, and a direct commit; the shas name each landed change."""
+
+    path: Path
+    merge: str
+    readme: str
+    passes_at_start: str
+    breaks_gate: str
+    direct: str
+
+
+def dated_commit(repo: Path, files: dict[str, str], message: str, days_ago: int = 0) -> str:
+    for name, text in files.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text)
+    run_git(repo, "add", "-A")
+    stamp = f"{time.time() - days_ago * 86400:.0f} +0000"
+    env = {**os.environ, "GIT_COMMITTER_DATE": stamp, "GIT_AUTHOR_DATE": stamp}
+    subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", message], check=True, env=env, capture_output=True)
+    return run_git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture(scope="session")
+def case_repo_template(tmp_path_factory) -> CaseRepo:
+    repo = tmp_path_factory.mktemp("case-repo") / "calc"
+    repo.mkdir()
+    for args in (("init", "-q", "-b", "main"), ("config", "user.email", "t@example.com")):
+        run_git(repo, *args)
+    run_git(repo, "config", "user.name", "Tester")
+    run_git(repo, "config", "commit.gpgsign", "false")
+    base = {
+        "calc.py": "def add(a, b):\n    return a - b\n\n\ndef fmt(x):\n    raise NotImplementedError\n",
+        "tests/__init__.py": "",
+        "tests/test_base.py": BASE_TEST,
+        "docs/agents/testing.md": TESTING_DOC,
+        "README.md": "calc\n",
+    }
+    dated_commit(repo, base, "base", days_ago=200)
+    run_git(repo, "switch", "-q", "-c", "oli-9-fix-add")
+    fix = {"calc.py": FIXED_CALC, "tests/support.py": "FIVE = 5\n", "tests/test_calc.py": CALC_TEST}
+    dated_commit(repo, {**fix, "tests/test_fmt.py": FMT_TEST}, "Fix add, add fmt", days_ago=200)
+    run_git(repo, "switch", "-q", "main")
+    stamp = f"{time.time() - 200 * 86400:.0f} +0000"
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "merge",
+            "-q",
+            "--no-ff",
+            "-m",
+            "Merge pull request #7 from acme/oli-9-fix-add",
+            "oli-9-fix-add",
+        ],
+        check=True,
+        capture_output=True,
+        env={**os.environ, "GIT_COMMITTER_DATE": stamp, "GIT_AUTHOR_DATE": stamp},
+    )
+    merge = run_git(repo, "rev-parse", "HEAD")
+    run_git(repo, "branch", "-q", "-D", "oli-9-fix-add")
+    readme = dated_commit(repo, {"README.md": "calc, adding numbers\n"}, "Tweak readme (#8)", days_ago=30)
+    passes = dated_commit(repo, {"tests/test_more.py": MORE_TEST}, "Cover add (#10)", days_ago=20)
+    mul = {"calc.py": FIXED_CALC + "\n\ndef mul(a, b):\n    return a * b\n", "tests/test_mul.py": MUL_TEST}
+    breaks = dated_commit(repo, {**mul, "BROKEN": "x\n"}, "Add mul (#11)", days_ago=10)
+    direct = dated_commit(repo, {"NOTES.md": "notes\n"}, "chore: notes", days_ago=5)
+    return CaseRepo(repo, merge, readme, passes, breaks, direct)
+
+
+@pytest.fixture
+def case_repo(tmp_path, case_repo_template) -> CaseRepo:
+    """A private copy of the unittest project, so a test's refs, files and remotes never reach another."""
+    copy = Path(shutil.copytree(case_repo_template.path, tmp_path / "project" / "calc", symlinks=True))
+    return CaseRepo(
+        copy,
+        *(
+            getattr(case_repo_template, name)
+            for name in ("merge", "readme", "passes_at_start", "breaks_gate", "direct")
+        ),
+    )
+
+
+@pytest.fixture(autouse=True)
+def cases_home(tmp_path, monkeypatch) -> Path:
+    """Eval-case stores go under the test's tmp_path, never the developer's ~/.claude."""
+    home = tmp_path / "cases-home"
+    monkeypatch.setenv("COMPOST_CASES_HOME", str(home))
+    return home
+
+
+@pytest.fixture
+def stub_agent(tmp_path):
+    """Build an agent command for trials: a shell script that reads the request, optionally applies a patch in its
+    clone, runs extra shell, and prints a stream-json result line with `cost`."""
+
+    def make(patch: bytes | None = None, cost: float | None = 0.5, extra: str = "", name: str = "agent") -> str:
+        script = tmp_path / f"{name}.sh"
+        lines = ["#!/bin/sh", "request=$(cat)", 'echo "{\\"type\\": \\"system\\", \\"seen\\": \\"$request\\"}"']
+        if patch is not None:
+            (tmp_path / f"{name}.patch").write_bytes(patch)
+            lines.append(f"git apply {tmp_path / f'{name}.patch'}")
+        lines.append(extra)
+        cost_field = "null" if cost is None else cost
+        lines.append(f'echo \'{{"type": "result", "total_cost_usd": {cost_field}}}\'')
+        script.write_text("\n".join(lines) + "\n")
+        script.chmod(0o755)
+        return str(script)
+
+    return make

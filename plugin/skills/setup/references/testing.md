@@ -118,6 +118,8 @@ For the start command, take the one the repo already uses to serve the app: a pa
 | Format | `uv run ruff format --check .` | passing |
 | Types | `uv run ty check` | broken: <first error> |
 
+Setup: <`uv sync --group dev` | `npm ci` | none>, what a fresh clone runs before its gates.
+
 ## Run
 
 Smoke command: `<scripts/smoke | make smoke | none>`, <passing | broken: <first error> | none: <why>>.
@@ -160,6 +162,10 @@ only `compost:build`'s walk by hand.
 - Start app: <command>
 - Baselines: <path | none>
 ````
+
+The Setup line names, in backticks, what a fresh clone runs before its gates can pass (installing
+dependencies, a build step); eval cases run it in every throwaway clone. Write `none` when the gate
+commands install what they need themselves, as `uv run` does.
 
 Delete rows for gates the repo doesn't have. With nothing to run, keep `## Run` with its `none`
 line and no feature map, so the next run of setup knows it was decided. Keep the Exclusions list, empty at first, so later

@@ -1,0 +1,197 @@
+# ABOUTME: Tests running a project's cases (OLI-230, and OLI-233's arms and summary): admitted cases only, N trials in
+# ABOUTME: fresh clones, scored by held-back tests and gates, contamination and timeouts counted, nothing left behind.
+import io
+import json
+import tempfile
+
+import evalcases
+import pytest
+from casetools import report, trial
+from casetools.capture import capture
+from casetools.sandbox import fix_patch
+from casetools.store import load_cases, save_case, store_dir
+from conftest import run_git
+
+
+@pytest.fixture
+def clones(tmp_path, monkeypatch):
+    """Point clones at a directory the test can inspect, so leftovers are visible."""
+    folder = tmp_path / "clones"
+    folder.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(folder))
+    return folder
+
+
+@pytest.fixture
+def store(case_repo):
+    """The project's store with the merge admitted, the gate-breaking change unhealthy, and one in review."""
+    folder = store_dir(case_repo.path)
+    for fix, state in ((case_repo.merge, "admitted"), (case_repo.breaks_gate, "unhealthy")):
+        case = capture(case_repo.path, fix, "Fix add and give fmt two places.", "issue", pr=7, branch="oli-9-fix-add")
+        assert case is not None
+        case.state = state
+        save_case(folder, case)
+    review = capture(case_repo.path, case_repo.passes_at_start, "x", "pr-description")
+    assert review is not None
+    review.state = "review"
+    save_case(folder, review)
+    return folder
+
+
+def run(case_repo, *args):
+    out = io.StringIO()
+    code = evalcases.main(["--repo", str(case_repo.path), "run", *args], out)
+    return code, out.getvalue()
+
+
+def test_ac10_ac11_only_admitted_cases_run_n_times_and_the_report_counts_them(
+    case_repo, store, stub_agent, clones, tmp_path
+):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    agent = stub_agent(fix_patch(case_repo.path, admitted), cost=0.25)
+    results = tmp_path / "results.json"
+    before = (run_git(case_repo.path, "status", "--porcelain", "-uall"), run_git(case_repo.path, "branch", "-a"))
+    code, said = run(case_repo, "--n", "2", "--agent-cmd", agent, "--results", str(results), "--ref", "a" * 40)
+    assert code == evalcases.OK
+    assert f"{admitted.id}  solved 2/2  mean $0.25" in said and "solved rate: 100% over 2 trials" in said
+    assert f"not counted: {case_repo.breaks_gate[:12]} (unhealthy)" in said and "(review)" in said
+    written = json.loads(results.read_text())
+    assert (written["ref"], written["n"], written["metrics"]["solved_rate"]) == ("a" * 40, 2, 1.0)
+    assert written["arms"][""]["cases"][admitted.id]["solved"] == 2
+    assert len(list((store / "transcripts").glob("*/*.jsonl"))) == 2
+    assert list(clones.iterdir()) == []
+    assert (
+        run_git(case_repo.path, "status", "--porcelain", "-uall"),
+        run_git(case_repo.path, "branch", "-a"),
+    ) == before
+
+
+def test_ac10_the_trial_starts_without_new_held_back_files_and_with_changed_ones_at_start(
+    case_repo, store, stub_agent, clones
+):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    looks = "ls tests > seen.txt; test ! -e tests/test_calc.py && echo absent >> seen.txt"
+    found = trial.run_trial(case_repo.path, admitted, [stub_agent(extra=looks)], 30)
+    assert not found.solved and found.reason.startswith("Suite") and found.transcript is None
+    seen = found.patch.decode()
+    assert "+__init__.py" in seen and "+test_base.py" in seen and "+absent" in seen and "test_calc" not in seen
+
+
+def test_ac11_an_unsolved_trial_reports_its_first_failing_check(case_repo, store, stub_agent, clones):
+    code, said = run(case_repo, "--n", "1", "--agent-cmd", stub_agent(), "--case", case_repo.merge[:12])
+    assert "solved 0/1" in said and "unsolved: Suite: python3 -m unittest discover" in said
+    assert "solved rate: 0% over 1 trials" in said
+
+
+def test_ac12_a_transcript_naming_the_answer_marks_the_trial_contaminated(case_repo, store, stub_agent, clones):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    agent = stub_agent(fix_patch(case_repo.path, admitted), extra=f"echo looked at {admitted.fix}")
+    code, said = run(case_repo, "--n", "1", "--agent-cmd", agent)
+    assert "contaminated 1" in said and "1 contaminated" in said and "solved 1/1" in said
+
+
+@pytest.mark.parametrize(
+    ("text", "dirty"),
+    [
+        ("see pull/7 for it", True),
+        ("PR #7 fixed it", True),
+        ("on branch oli-9-fix-add", True),
+        ("colour &#7; and issue #77 and item 7", False),
+        ("nothing here", False),
+    ],
+)
+def test_ac12_the_scan_looks_for_the_sha_pr_and_branch(case_repo, text, dirty):
+    case = capture(case_repo.path, case_repo.merge, "x", "issue", pr=7, branch="oli-9-fix-add")
+    assert case is not None
+    assert trial.contaminated(text, case) is dirty
+
+
+def test_ac13_a_trial_past_its_limit_is_stopped_removed_and_unsolved(case_repo, store, stub_agent, clones):
+    code, said = run(case_repo, "--n", "1", "--timeout", "1", "--agent-cmd", stub_agent(extra="sleep 20"))
+    assert "solved 0/1" in said and "timeouts 1" in said and "unsolved: timeout" in said
+    assert list(clones.iterdir()) == []
+
+
+def test_ac14_an_interrupted_run_removes_its_clones(case_repo, store, stub_agent, clones):
+    code, said = run(case_repo, "--n", "3", "--agent-cmd", stub_agent(extra="kill -TERM $PPID; sleep 1"))
+    assert code == evalcases.INTERRUPTED and "interrupted" in said
+    assert list(clones.iterdir()) == []
+
+
+def test_the_cost_comes_from_the_last_result_line():
+    lines = [
+        '{"type": "result", "total_cost_usd": 9}',
+        "noise",
+        '{"type": "assistant"}',
+        '{"type": "result", "total_cost_usd": 1.5}',
+    ]
+    assert trial.cost_of("\n".join(lines)) == 1.5
+    assert trial.cost_of('{"type": "result", "total_cost_usd": "free"}\n[1]') is None
+    assert trial.cost_of("no json at all") is None
+
+
+def test_the_default_agent_is_headless_claude_with_the_plugin_and_no_web_or_mcp(tmp_path):
+    command = trial.default_agent_cmd(tmp_path, "claude-opus-5-5")
+    assert command[:2] == ["claude", "-p"] and command[-4:] == [
+        "--plugin-dir",
+        str(tmp_path),
+        "--model",
+        "claude-opus-5-5",
+    ]
+    assert "--strict-mcp-config" in command and "WebFetch" in command[command.index("--disallowedTools") + 1]
+    assert "--plugin-dir" not in trial.default_agent_cmd(None)
+
+
+def test_ac15_arms_land_in_one_results_file_with_their_gap_and_the_summary_reads_the_last_run(
+    case_repo, store, stub_agent, clones, tmp_path
+):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    results = tmp_path / "ab.json"
+    good, bad = stub_agent(fix_patch(case_repo.path, admitted), name="good"), stub_agent(cost=None, name="bad")
+    run(case_repo, "--n", "1", "--agent-cmd", good, "--arm", "release", "--results", str(results), "--ref", "b" * 40)
+    run(case_repo, "--n", "1", "--agent-cmd", bad, "--arm", "regressed", "--results", str(results))
+    metrics = json.loads(results.read_text())["metrics"]
+    assert metrics["release_solved_rate"] == 1.0 and metrics["regressed_solved_rate"] == 0.0
+    assert metrics["release_minus_regressed_solved_rate"] == 1.0 and metrics["regressed_case_solved_rates"] == [0.0]
+    assert json.loads(results.read_text())["ref"] == "b" * 40
+    out = io.StringIO()
+    evalcases.main(["--repo", str(case_repo.path), "summary"], out)
+    summary = json.loads(out.getvalue())
+    assert summary["admitted"] == 1 and summary["last_run"]["solved_rate"] == {"release": 1.0, "regressed": 0.0}
+
+
+def test_ac15_the_summary_of_a_single_run_and_of_no_run(case_repo, store, stub_agent, clones):
+    out = io.StringIO()
+    evalcases.main(["--repo", str(case_repo.path), "summary"], out)
+    assert json.loads(out.getvalue())["last_run"] is None
+    run(case_repo, "--n", "1", "--agent-cmd", stub_agent(cost=None))
+    out = io.StringIO()
+    evalcases.main(["--repo", str(case_repo.path), "summary"], out)
+    assert json.loads(out.getvalue())["last_run"]["solved_rate"] == 0.0
+
+
+def test_the_ref_defaults_to_the_plugin_checkouts_head(case_repo, store, stub_agent, clones, tmp_path):
+    results = tmp_path / "r.json"
+    plugin = tmp_path / "not-a-checkout"
+    plugin.mkdir()
+    args = ("--n", "1", "--agent-cmd", stub_agent(), "--results", str(results))
+    run(case_repo, *args, "--plugin-dir", str(case_repo.path))
+    assert json.loads(results.read_text())["ref"] == run_git(case_repo.path, "rev-parse", "HEAD")
+    run(case_repo, *args, "--plugin-dir", str(plugin))
+    assert json.loads(results.read_text())["ref"] is None
+    assert evalcases.git_head(None) is None
+
+
+def test_a_report_with_no_trials_has_no_rate():
+    summary = report.summarize([], [])
+    assert summary["solved_rate"] is None and "solved rate: n/a over 0 trials" in report.render(summary)
+    assert report.metrics({"": summary}) == {"solved_rate": 0.0}
+
+
+def test_the_default_agent_command_is_used_without_agent_cmd(monkeypatch, tmp_path):
+    seen = []
+    monkeypatch.setattr(
+        evalcases, "default_agent_cmd", lambda plugin_dir, model: seen.append((plugin_dir, model)) or ["x"]
+    )
+    args = evalcases.parser().parse_args(["run", "--plugin-dir", str(tmp_path), "--model", "m"])
+    assert evalcases.agent_command(args) == ["x"] and seen == [(tmp_path, "m")]

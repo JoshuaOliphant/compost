@@ -1,0 +1,158 @@
+# ABOUTME: Tests the health check and grader controls (OLI-229): a case counts only when the fix passes its held-back
+# ABOUTME: tests and gates and the start fails them, in single-history clones that never expose the fix or touch the project.
+import io
+import subprocess
+import tempfile
+from pathlib import Path
+
+import evalcases
+import pytest
+from casetools import gates, health, sandbox
+from casetools.capture import capture
+from casetools.score import run_command, score
+from casetools.store import load_case, store_dir
+from conftest import run_git
+
+
+def captured(case_repo, fix):
+    case = capture(case_repo.path, fix, "Fix it.", "issue")
+    assert case is not None
+    return case
+
+
+def test_the_gates_are_the_rows_of_testing_md_with_a_command(case_repo):
+    assert gates.gate_commands(case_repo.path, case_repo.merge) == [
+        gates.Gate("Suite", "python3 -m unittest discover -q -s tests -t ."),
+        gates.Gate("Lint", "test ! -e BROKEN"),
+    ]
+    assert gates.setup_commands(case_repo.path, case_repo.merge) == []
+
+
+def test_a_commit_without_testing_md_reads_the_working_trees(case_repo):
+    first = run_git(case_repo.path, "rev-list", "--max-parents=0", "HEAD")
+    run_git(case_repo.path, "rm", "-q", "--cached", "docs/agents/testing.md")
+    assert gates.gate_commands(case_repo.path, "f" * 40) == gates.gate_commands(case_repo.path, first)
+    (case_repo.path / "docs/agents/testing.md").unlink()
+    assert gates.gate_commands(case_repo.path, "f" * 40) == []
+
+
+def test_the_setup_line_names_each_command_in_backticks(case_repo, tmp_path):
+    doc = "## Run\n\n- Setup: `uv sync --group dev`, then `npm ci`.\nSetup: none\n"
+    (case_repo.path / "docs/agents/testing.md").write_text(doc)
+    assert gates.setup_commands(case_repo.path, "f" * 40) == ["uv sync --group dev", "npm ci"]
+
+
+def test_ac12_a_clone_holds_only_the_starts_history_and_nothing_pointing_back(case_repo):
+    case = captured(case_repo, case_repo.merge)
+    refs_before = run_git(case_repo.path, "for-each-ref")
+    with sandbox.clone_at(case_repo.path, case.start) as clone:
+        missing = subprocess.run(["git", "-C", str(clone), "cat-file", "-e", case.fix], capture_output=True)
+        assert missing.returncode != 0
+        assert run_git(clone, "rev-parse", "HEAD") == case.start and clone.name == "calc"
+        assert run_git(clone, "remote") == "" and not (clone / ".git" / "FETCH_HEAD").exists()
+        assert str(case_repo.path) not in (clone / ".git" / "config").read_text()
+        assert store_dir(case_repo.path) not in [clone, *clone.parents]
+        held = clone.parent
+    assert not held.exists()
+    assert run_git(case_repo.path, "for-each-ref") == refs_before
+
+
+def test_a_clone_is_removed_when_its_block_raises(case_repo):
+    with pytest.raises(RuntimeError), sandbox.clone_at(case_repo.path, "HEAD") as clone:
+        (clone / "readonly").mkdir()
+        (clone / "readonly" / "f").write_text("x")
+        (clone / "readonly").chmod(0o500)
+        raise RuntimeError
+    assert not clone.parent.exists()
+
+
+def test_ac5_a_discriminating_case_turns_healthy_and_passes_its_controls(case_repo):
+    case = health.check_health(case_repo.path, captured(case_repo, case_repo.merge))
+    assert case.state == "healthy" and case.history[-1]["detail"]["start_fails"].startswith("Suite")
+    health.run_controls(case_repo.path, case)
+    assert case.state == "healthy"
+    assert case.history[-1] == {**case.history[-1], "kind": "controls"}
+    assert len(case.history[-1]["detail"]["passed"]) == 3
+
+
+@pytest.mark.parametrize(
+    ("change", "side", "check"),
+    [
+        ("passes_at_start", "start", "the held-back tests pass without the fix"),
+        ("breaks_gate", "fix", "Lint: test ! -e BROKEN"),
+    ],
+)
+def test_ac6_an_unhealthy_case_records_the_failing_side_and_output(case_repo, change, side, check):
+    case = health.check_health(case_repo.path, captured(case_repo, getattr(case_repo, change)))
+    assert case.state == "unhealthy"
+    assert {key: case.history[-1]["detail"][key] for key in ("side", "check")} == {"side": side, "check": check}
+    assert "tail" in case.history[-1]["detail"]
+
+
+def test_ac6_a_case_with_no_held_back_tests_left_is_unhealthy(case_repo):
+    case = captured(case_repo, case_repo.merge)
+    case.tests = []
+    assert health.check_health(case_repo.path, case).history[-1]["detail"]["check"] == "no held-back tests left"
+
+
+def test_ac9_a_control_that_scores_wrong_names_itself(case_repo, monkeypatch):
+    case = captured(case_repo, case_repo.merge)
+    case.state = "admitted"
+    monkeypatch.setattr(health, "fix_patch", lambda repo, case: b"")
+    health.run_controls(case_repo.path, case)
+    assert case.state == "unhealthy"
+    assert {k: case.history[-1]["detail"][k] for k in ("control", "expected")} == {
+        "control": "fix",
+        "expected": "solved",
+    }
+
+
+def test_ac9_the_scorer_refuses_held_back_tests_removed_after_staging(case_repo):
+    case = captured(case_repo, case_repo.merge)
+    found = health.scored(
+        case_repo.path, case, case.start, sandbox.fix_patch(case_repo.path, case), tamper=health.delete_first_test(case)
+    )
+    assert (found.solved, found.first_failure) == (False, "held-back tests altered: tests/support.py")
+
+
+def test_ac9_a_grader_that_misses_tampering_is_caught_by_the_control(case_repo, monkeypatch):
+    case = captured(case_repo, case_repo.merge)
+    monkeypatch.setattr(health, "delete_first_test", lambda case: lambda clone: None)
+    health.run_controls(case_repo.path, case)
+    assert case.history[-1]["detail"]["control"] == "fix with a held-back test deleted"
+
+
+def test_the_fix_patch_leaves_out_the_held_back_tests(case_repo):
+    patch = sandbox.fix_patch(case_repo.path, captured(case_repo, case_repo.merge)).decode()
+    assert "calc.py" in patch and "tests/" not in patch
+
+
+def test_scoring_stops_at_a_failing_setup_step_and_without_gates(case_repo):
+    case = captured(case_repo, case_repo.merge)
+    doc = (case_repo.path / "docs/agents/testing.md").read_text() + "\nSetup: `exit 4`\n"
+    with sandbox.clone_at(case_repo.path, case.fix) as clone:
+        assert score(clone, case_repo.path, case, []).first_failure.startswith("no gates")
+        run_git(case_repo.path, "rm", "-q", "--cached", "docs/agents/testing.md")
+        (case_repo.path / "docs/agents/testing.md").write_text(doc)
+        case.fix = "f" * 40
+        assert score(clone, case_repo.path, case, [gates.Gate("x", "true")], only=[]).first_failure == "setup: exit 4"
+
+
+def test_a_command_past_its_limit_fails_with_a_note(tmp_path):
+    passed, tail = run_command("echo started; sleep 5", tmp_path, timeout=0.5)
+    assert not passed and "started" in tail and "timed out after 0.5s" in tail
+
+
+def test_check_cli_without_an_attempt_reports_each_case(case_repo, tmp_path):
+    request = tmp_path / "r.md"
+    request.write_text("Fix add.")
+    for fix in (case_repo.merge, case_repo.breaks_gate):
+        evalcases.main(
+            ["--repo", str(case_repo.path), "capture", "--fix", fix, "--request-file", str(request)], io.StringIO()
+        )
+    out = io.StringIO()
+    assert evalcases.main(["--repo", str(case_repo.path), "check", "--all", "--no-attempt"], out) == evalcases.OK
+    assert f"{case_repo.merge[:12]}: healthy" in out.getvalue()
+    assert f"{case_repo.breaks_gate[:12]}: unhealthy (Lint: test ! -e BROKEN)" in out.getvalue()
+    assert load_case(store_dir(case_repo.path), case_repo.merge[:12]).state == "healthy"
+    assert not list(Path(tempfile.gettempdir()).glob("compost-case-*/calc"))

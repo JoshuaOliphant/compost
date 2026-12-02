@@ -2,6 +2,19 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.62.0] - 2026-12-02
+
+### Added
+
+- Each project grows its own eval cases from its merged work (OLI-227). A case is one landed change re-posed as a task: its start commit, the request as the issue stated it, and the test files the change added or changed, held back from the agent. Cases live outside the repository, in a per-project store under `~/.claude/compost-cases/` keyed by the origin URL (or a location `evalcases.py where --set <path>` records), so a work repo gains no files and the agent under test can't read its answer keys. `scripts/evalcases.py` drives them; it needs no Docker, no container and no API key beyond what Claude Code already uses.
+- `compost:finish` captures the merge as a `captured` case after every merge it makes, by the new [eval case capture](skills/finish/references/eval-case.md) reference: metadata only, no tests run, and a skip (no test changes) or a failure is reported, never blocking the merge (OLI-228).
+- `evalcases.py check` admits a case only when it discriminates: the fix commit passes the held-back tests and every gate in `docs/agents/testing.md`, the start commit with the held-back tests added fails, and three grader controls hold (the fix applied as a patch solves, nothing applied doesn't, and the scorer refuses a held-back test removed after the setup step). Unhealthy cases are kept with the failing side and output, and never counted. Every check runs in a throwaway clone that holds only one commit's history, fetched by SHA, so the fix is not in it and nothing in it points back at the project (OLI-229).
+- `evalcases.py run --plugin-dir <checkout> --n 3` runs every admitted case N times with headless `claude -p` (no MCP servers, no web tools) and reports solved out of N per case, mean cost and time, the overall solved rate, contaminated trials (the transcript names the fix SHA, the PR or its branch) and timeouts, and the cases not counted. Clones are removed even when the run is interrupted (OLI-230).
+- Before a healthy case is admitted, one request-only attempt runs and each held-back test file is scored alone against it; files it fails are flagged and the case goes to review, as does any case whose request came from a PR description. `evalcases.py review <id> --keep/--drop` records the ruling and rechecks the case. This guards against held-back tests that encode the reference fix, which caused both misses in the RELAI trial (OLI-231).
+- `compost:setup` records the store and offers a one-time backfill from the last 50 merges or 90 days, whichever reaches further: `evalcases.py candidates` lists merge and `(#N)` squash commits with their test changes, the skill fetches each request through the tracker and captures it, and `check --all --budget <usd>` stops before the next paid attempt would pass the budget and prints the funnel. By the new [eval cases](skills/setup/references/eval-cases.md) reference (OLI-232).
+- `compost:experiment` lists the project's cases as an instrument: `evalcases.py summary` gives the admitted count and last solved rate, and `run --arm <name> --results <file>` puts each arm in one results file that `prereg.py score` reads (OLI-233).
+- The testing template gains a `Setup:` line, the commands a fresh clone runs before its gates; eval cases run it in every clone. `CONTEXT.md` defines **Eval case**.
+
 ## [0.61.0] - 2026-12-02
 
 ### Added

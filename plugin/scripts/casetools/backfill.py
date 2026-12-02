@@ -1,0 +1,132 @@
+# ABOUTME: Bootstraps a project's cases from its past merges: lists the changes that landed on the default branch in the
+# ABOUTME: window, and checks captured cases as a batch that stops before the next paid attempt would pass the budget.
+from __future__ import annotations
+
+import re
+import subprocess
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from statistics import mean
+
+from casetools.capture import test_paths
+from casetools.health import check_health, run_controls
+from casetools.overspec import flag_overspec
+from casetools.store import STATES, Case, git, load_cases, load_meta, save_case, store_dir
+
+FIRST_ATTEMPT_ESTIMATE = 4.0
+MERGE = re.compile(r"^Merge pull request #(\d+) from [^/\s]+/(\S+)")
+SQUASH = re.compile(r"\(#(\d+)\)\s*$")
+
+
+@dataclass
+class Candidate:
+    fix: str
+    start: str
+    pr: int | None
+    merged_at: str
+    tests: list[str]
+    branch: str | None = None
+    subject: str = ""
+
+
+def default_ref(repo: Path) -> str:
+    found = subprocess.run(
+        ["git", "-C", str(repo), "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return found.stdout.strip() if found.returncode == 0 else "HEAD"
+
+
+def landed(repo: Path, ref: str) -> list[Candidate]:
+    """Changes that landed on `ref`'s first-parent line, newest first: merge commits, and single commits whose subject
+    ends `(#N)` (a squash or rebase merge). Direct commits that name no pull request are not changes to replay."""
+    log = git(repo, "log", "--first-parent", "--format=%H%x1f%P%x1f%cI%x1f%B%x1e", ref)
+    found = []
+    for record in filter(None, (chunk.strip() for chunk in log.split("\x1e"))):
+        sha, parents, when, message = record.split("\x1f", 3)
+        subject = message.splitlines()[0] if message else ""
+        merge, squash = MERGE.match(subject), SQUASH.search(subject)
+        if len(parents.split()) > 1:
+            pr, branch = (int(merge.group(1)), merge.group(2)) if merge else (None, None)
+        elif squash:
+            pr, branch = int(squash.group(1)), None
+        else:
+            continue
+        found.append(Candidate(sha, parents.split()[0], pr, when, [], branch, subject))
+    return found
+
+
+def candidates(
+    repo: Path, max_merges: int = 50, days: int = 90, ref: str | None = None
+) -> tuple[list[Candidate], list[Candidate]]:
+    """(kept, skipped): every landed change among the last `max_merges` or within `days`, whichever reaches further;
+    kept when it added or changed test files, skipped when it didn't."""
+    cutoff = datetime.now(UTC) - timedelta(days=days)
+    kept, skipped = [], []
+    for index, change in enumerate(landed(repo, ref or default_ref(repo))):
+        if index >= max_merges and datetime.fromisoformat(change.merged_at) < cutoff:
+            break
+        change.tests = test_paths(repo, change.start, change.fix)
+        (kept if change.tests else skipped).append(change)
+    return kept, skipped
+
+
+def attempt_cost(case: Case) -> float:
+    attempts = [event for event in case.history if event["kind"] == "attempt"]
+    return float(attempts[-1]["detail"].get("cost_usd") or 0.0) if attempts else 0.0
+
+
+def check_case(
+    repo: Path, case: Case, agent_cmd: list[str] | None, timeout: float, transcripts: Path | None = None
+) -> Case:
+    """Health, then the controls, then (with an agent command) the request-only attempt. A git failure on the way,
+    such as a fix patch that won't apply, makes the case unhealthy rather than stopping a batch."""
+    try:
+        if case.state != "healthy":
+            check_health(repo, case)
+            if case.state == "healthy":
+                run_controls(repo, case)
+        if case.state == "healthy" and agent_cmd:
+            flag_overspec(repo, case, agent_cmd, timeout, transcripts)
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or b"").decode(errors="replace") if isinstance(error.stderr, bytes) else error.stderr
+        case.move("unhealthy", "error", command=" ".join(map(str, error.cmd))[:300], tail=(detail or "")[-2000:])
+    return case
+
+
+def funnel(store: Path) -> dict:
+    """The store's funnel: merges scanned by the last backfill, cases captured, each state's count, and total spend."""
+    cases = load_cases(store)
+    counts = {state: sum(case.state == state for case in cases) for state in STATES if state != "captured"}
+    return {
+        "scanned": load_meta(store, "backfill").get("scanned", 0),
+        "captured": len(cases),
+        "awaiting_check": sum(case.state == "captured" for case in cases),
+        **counts,
+        "total_spent_usd": round(sum(attempt_cost(case) for case in cases), 4),
+    }
+
+
+def run_batch(
+    repo: Path, budget_usd: float, agent_cmd: list[str], timeout: float, transcripts: Path | None = None
+) -> dict:
+    """Check every captured (or healthy, not yet attempted) case in turn. Before each, stop when the spend so far plus
+    the mean attempt cost so far ($4 before the first) would pass the budget, leaving it and the rest as they are."""
+    store = store_dir(repo)
+    spent, costs, stopped = 0.0, [], False
+    for case in load_cases(store):
+        if case.state not in ("captured", "healthy"):
+            continue
+        if spent + (mean(costs) if costs else FIRST_ATTEMPT_ESTIMATE) > budget_usd:
+            stopped = True
+            break
+        tried = sum(event["kind"] == "attempt" for event in case.history)
+        check_case(repo, case, agent_cmd, timeout, transcripts)
+        save_case(store, case)
+        if sum(event["kind"] == "attempt" for event in case.history) > tried:
+            costs.append(attempt_cost(case))
+            spent += costs[-1]
+    return {**funnel(store), "spent_usd": round(spent, 4), "stopped_for_budget": stopped}

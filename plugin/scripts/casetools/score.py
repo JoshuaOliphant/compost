@@ -1,0 +1,85 @@
+# ABOUTME: Scores a clone: restores the held-back tests, runs the project's setup step, refuses a clone whose held-back
+# ABOUTME: tests were removed or changed after staging, then runs every gate in order and stops at the first failure.
+from __future__ import annotations
+
+import os
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from casetools.gates import Gate, setup_commands
+from casetools.sandbox import altered_tests, stage_tests
+from casetools.store import Case
+
+TAIL = 2000
+COMMAND_TIMEOUT = 1800.0
+# The scorer's own interpreter, git, and coverage settings must not leak into the project's commands.
+LEAKY = ("VIRTUAL_ENV", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "PYTHONPATH")
+
+
+@dataclass
+class Score:
+    solved: bool
+    first_failure: str | None
+    tail: str
+
+
+def clean_env() -> dict[str, str]:
+    return {
+        key: value
+        for key, value in os.environ.items()
+        if key not in LEAKY and not key.startswith(("COV_CORE_", "COVERAGE_"))
+    }
+
+
+def run_command(command: str, cwd: Path, timeout: float = COMMAND_TIMEOUT) -> tuple[bool, str]:
+    """Run one shell command in `cwd`; (passed, the last TAIL characters of its combined output)."""
+    try:
+        done = subprocess.run(
+            ["bash", "-c", command],
+            cwd=cwd,
+            env=clean_env(),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+            timeout=timeout,
+            start_new_session=True,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as expired:
+        output = expired.stdout if isinstance(expired.stdout, str) else (expired.stdout or b"").decode(errors="replace")
+        return False, (output + f"\n[timed out after {timeout:g}s]")[-TAIL:]
+    return done.returncode == 0, done.stdout[-TAIL:]
+
+
+def score(
+    clone: Path,
+    repo: Path,
+    case: Case,
+    gates: list[Gate],
+    *,
+    only: list[str] | None = None,
+    tamper: Callable[[Path], None] | None = None,
+    timeout: float = COMMAND_TIMEOUT,
+) -> Score:
+    """Solved only when, with the held-back tests restored, the setup step and every gate pass. `only` restores just
+    those held-back files (the request-only check's attribution); `tamper` runs after setup (the grader control)."""
+    if not gates:
+        return Score(False, "no gates: docs/agents/testing.md has no Gates table with commands", "")
+    stage_tests(clone, repo, case, only)
+    for command in setup_commands(repo, case.fix):
+        passed, tail = run_command(command, clone, timeout)
+        if not passed:
+            return Score(False, f"setup: {command}", tail)
+    if tamper:
+        tamper(clone)
+    altered = altered_tests(clone, repo, case) if only is None else []
+    if altered:
+        return Score(False, f"held-back tests altered: {', '.join(altered)}", "")
+    for gate in gates:
+        passed, tail = run_command(gate.command, clone, timeout)
+        if not passed:
+            return Score(False, f"{gate.name}: {gate.command}", tail)
+    return Score(True, None, tail)

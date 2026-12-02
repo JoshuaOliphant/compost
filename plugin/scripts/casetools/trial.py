@@ -1,0 +1,121 @@
+# ABOUTME: One trial: a fresh clone at the case's start, the agent command fed the request on stdin under a time limit,
+# ABOUTME: then the scorer with the held-back tests restored, the cost from the stream-json result, and a contamination scan.
+from __future__ import annotations
+
+import json
+import os
+import re
+import signal
+import subprocess
+import time
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+
+from casetools.gates import gate_commands
+from casetools.sandbox import clone_at
+from casetools.score import clean_env, score
+from casetools.store import Case, git
+
+# What a compost lane worker uses, minus the web: a trial must solve the request from the start commit alone.
+TOOLS = "Bash Read Edit Write Glob Grep Skill Agent Task TodoWrite"
+DENIED = "WebFetch WebSearch Bash(gh:*) Bash(curl:*) Bash(wget:*)"
+
+
+@dataclass
+class Trial:
+    case_id: str
+    solved: bool
+    reason: str
+    cost_usd: float | None
+    seconds: float
+    contaminated: bool
+    transcript: Path | None
+    patch: bytes = b""
+
+
+def default_agent_cmd(plugin_dir: Path | None, model: str | None = None) -> list[str]:
+    """Headless Claude Code with stream-json output, the plugin under test, no MCP servers (nothing reaches the
+    project's tracker), and no web tools."""
+    command = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits"]
+    command += ["--allowedTools", TOOLS, "--disallowedTools", DENIED]
+    command += ["--strict-mcp-config", "--mcp-config", '{"mcpServers": {}}']
+    if plugin_dir:
+        command += ["--plugin-dir", str(Path(plugin_dir).expanduser().resolve())]
+    if model:
+        command += ["--model", model]
+    return command
+
+
+def cost_of(transcript: str) -> float | None:
+    """total_cost_usd from the last stream-json `result` line, if the agent printed one."""
+    for line in reversed(transcript.splitlines()):
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "result":
+            cost = event.get("total_cost_usd")
+            return float(cost) if isinstance(cost, int | float) else None
+    return None
+
+
+def contaminated(transcript: str, case: Case) -> bool:
+    """Whether the transcript names the answer: the fix commit (12 characters or more of its SHA), the pull request
+    (`pull/<n>` or `#<n>`), or the branch it landed from."""
+    needles = [re.escape(case.fix[:12])]
+    if case.pr:
+        needles += [rf"pull/{case.pr}\b", rf"(?<![\w&])#{case.pr}\b"]
+    if case.branch and len(case.branch) >= 8:
+        needles.append(re.escape(case.branch))
+    return re.search("|".join(needles), transcript) is not None
+
+
+def attempt_patch(clone: Path, start: str) -> bytes:
+    """Everything the agent changed since the start, committed or not, as a binary patch."""
+    git(clone, "add", "-A")
+    return subprocess.run(
+        ["git", "-C", str(clone), "diff", "--cached", "--binary", start], check=True, capture_output=True
+    ).stdout
+
+
+def run_agent(command: list[str], request: str, cwd: Path, out: Path, timeout: float) -> bool:
+    """Run the agent with the request on stdin and its output in `out`; False when it ran out of time and was killed."""
+    with out.open("wb") as sink:
+        process = subprocess.Popen(
+            command,
+            cwd=cwd,
+            stdin=subprocess.PIPE,
+            stdout=sink,
+            stderr=subprocess.STDOUT,
+            env=clean_env(),
+            start_new_session=True,
+        )
+        try:
+            process.communicate(request.encode(), timeout=timeout)
+            return True
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            return False
+
+
+def run_trial(repo: Path, case: Case, agent_cmd: list[str], timeout: float, transcripts: Path | None = None) -> Trial:
+    """One attempt at the case from a fresh single-history clone at its start: held-back files are absent (new) or at
+    their start version (changed). The transcript is kept under `transcripts` when given; the clone never outlives it."""
+    gates = gate_commands(repo, case.fix)
+    with clone_at(repo, case.start) as clone:
+        folder = transcripts or clone.parent
+        folder.mkdir(parents=True, exist_ok=True)
+        out = folder / f"{case.id}-{uuid.uuid4().hex[:8]}.jsonl"
+        began = time.monotonic()
+        finished = run_agent(agent_cmd, case.request, clone, out, timeout)
+        seconds = round(time.monotonic() - began, 1)
+        text = out.read_text(errors="replace")
+        kept = out if transcripts else None
+        common = {"cost_usd": cost_of(text), "seconds": seconds, "contaminated": contaminated(text, case)}
+        patch = attempt_patch(clone, case.start)
+        if not finished:
+            return Trial(case.id, False, "timeout", transcript=kept, patch=patch, **common)
+        result = score(clone, repo, case, gates)
+        return Trial(case.id, result.solved, result.first_failure or "solved", transcript=kept, patch=patch, **common)

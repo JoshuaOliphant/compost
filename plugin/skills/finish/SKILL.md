@@ -156,6 +156,10 @@ yours to do without asking.
      "$main_root"`, `git switch <target>`, `git merge --no-ff "$branch"`, then run the suite
      there.
 
+   Then capture the merge as an eval case for this project, by
+   [eval case capture](references/eval-case.md). It writes outside the repo, runs no tests, and
+   never holds up or undoes the merge: report what it said, a skip or a failure included.
+
    Then clean up. Fetch, and check `git merge-base --is-ancestor "$branch" origin/<target>` (or
    `<target>` with no remote): any exit but 0 means the branch isn't merged, so stop and say so.
    On 0, remove the worktree first, since git won't delete a branch a worktree has checked out.
