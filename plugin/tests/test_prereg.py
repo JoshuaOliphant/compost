@@ -147,9 +147,11 @@ def test_problems_names_a_missing_table(table, named):
         ({"basis": {"claim": "c", "evidence": "replay/run.py:41"}}, "missing basis"),
         ({"basis": [{"claim": " ", "evidence": "server.py:80"}]}, "basis[0]: missing claim"),
         ({"basis": [{"claim": "reverts start at once"}]}, "basis[0]: missing evidence"),
+        ({"basis": [{"claim": "reverts start at once", "evidence": []}]}, "basis[0]: missing evidence"),
         ({"basis": [{"claim": "c", "evidence": "unchecked:  "}]}, "basis[0]: unchecked evidence needs its reason"),
         ({"basis": [{"claim": "c", "evidence": "Unchecked"}]}, "basis[0]: unchecked evidence needs its reason"),
         ({"basis": [{"claim": "c", "evidence": "  unchecked:"}]}, "basis[0]: unchecked evidence needs its reason"),
+        ({"basis": [{"claim": "c", "evidence": "unchecked: <why>"}]}, "basis[0]: unchecked evidence needs its reason"),
     ],
 )
 def test_problems_names_each_way_a_field_falls_short(change, named):
@@ -166,7 +168,8 @@ def test_an_unchecked_claim_with_its_reason_is_a_complete_basis():
 def test_score_judges_a_registration_made_before_basis_was_asked_for(work_repo, tmp_path):
     sha = commit(work_repo, {"exp/prereg.toml": BEFORE_BASIS}, "register before basis existed")
     path = work_repo / "exp" / "prereg.toml"
-    assert "missing basis" in run("check", path, "--subject-repo", work_repo)[1]
+    code, said = run("check", path, "--subject-repo", work_repo)
+    assert code == 2 and "missing basis" in said
     code, said = run("score", path, "--registered", sha, "--results", results(tmp_path))
     assert code == 0 and said.endswith("VERDICT: PASS\n")
 
@@ -291,6 +294,10 @@ def test_the_skills_template_has_every_field_check_asks_for():
     assert "controls[0] still holds the template placeholder <control>" in found
     assert "bars[0].metric still holds the template placeholder <a metric the scorer prints>" in found
     assert "basis[0].claim still holds the template placeholder <a claim the prediction rests on>" in found
+    assert (
+        "basis[0].evidence still holds the template placeholder <what you read that shows it, or unchecked: why>"
+        in found
+    )
     assert all("placeholder" in line or "subject.ref" in line for line in found)
 
 

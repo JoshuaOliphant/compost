@@ -23,7 +23,7 @@ TEXT_FIELDS = ("question", "hypothesis", "prediction", "scorer", "stop", "budget
 OPS = {">=": operator.ge, ">": operator.gt, "<=": operator.le, "<": operator.lt, "==": operator.eq}
 AGGREGATES = {"mean": mean, "sum": sum, "min": min, "max": max}
 SHA = re.compile(r"[0-9a-f]{40}")
-BARE_UNCHECKED = re.compile(r"unchecked\s*:?\s*", re.IGNORECASE)
+BARE_UNCHECKED = re.compile(r"unchecked\s*:?\s*(<[^<>]*>)?", re.IGNORECASE)
 TEMPLATE = Path(__file__).resolve().parent.parent / "skills" / "experiment" / "references" / "prereg-template.toml"
 PASS, MISS, MALFORMED = 0, 1, 2
 
@@ -87,9 +87,11 @@ def basis_problems(basis: object) -> list[str]:
             found.append(f"basis[{index}]: must be a table")
             continue
         found.extend(
-            f"basis[{index}]: missing {key}" for key in ("claim", "evidence") if not str(entry.get(key, "")).strip()
+            f"basis[{index}]: missing {key}"
+            for key in ("claim", "evidence")
+            if not isinstance(entry.get(key), str) or not entry[key].strip()
         )
-        if BARE_UNCHECKED.fullmatch(str(entry.get("evidence", "")).strip()):
+        if isinstance(entry.get("evidence"), str) and BARE_UNCHECKED.fullmatch(entry["evidence"].strip()):
             found.append(f"basis[{index}]: unchecked evidence needs its reason, as unchecked: <why>")
     return found
 
