@@ -75,6 +75,16 @@ def test_the_setup_line_names_each_command_in_backticks(case_repo, tmp_path):
     assert gates.setup_commands(case_repo.path, "f" * 40) == ["uv sync --group dev", "npm ci"]
 
 
+def test_the_held_back_command_is_the_commits_else_the_working_trees(case_repo):
+    doc = case_repo.path / "docs/agents/testing.md"
+    assert gates.held_back_command(case_repo.path, case_repo.merge) is None
+    doc.write_text("Held-back tests: `pytest` has no placeholder\n```\nHeld-back tests: `fake {tests}`\n```\n")
+    assert gates.held_back_command(case_repo.path, case_repo.merge) is None
+    # A case captured before the line was added uses today's; the fix control proves it runs at that commit.
+    doc.write_text("- Held-back tests: `uv run pytest --no-cov {tests}`, alone.\n")
+    assert gates.held_back_command(case_repo.path, case_repo.merge) == "uv run pytest --no-cov {tests}"
+
+
 def test_ac12_a_clone_holds_only_the_starts_history_and_nothing_pointing_back(case_repo):
     case = captured(case_repo, case_repo.merge)
     refs_before = run_git(case_repo.path, "for-each-ref")
