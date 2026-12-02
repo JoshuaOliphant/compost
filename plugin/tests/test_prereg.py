@@ -142,6 +142,7 @@ def test_problems_names_a_missing_table(table, named):
         ({"bars": [{"metric": "m", "op": ">=", "value": 7, "set": "nope"}]}, "set 'nope' is not a list in [sets]"),
         ({"question": "Does <change> help?"}, "question still holds the template placeholder <change>"),
         ({"basis": []}, "missing basis"),
+        ({"basis": "server.py:80"}, "missing basis"),
         ({"basis": ["x"]}, "basis[0]: must be a table"),
         ({"basis": ["x", {"claim": "c"}]}, "basis[1]: missing evidence"),
         (
