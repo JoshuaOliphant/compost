@@ -425,6 +425,58 @@ def case_repo(tmp_path, case_repo_template) -> CaseRepo:
     )
 
 
+COVERED_DOC = """# Tests and gates
+
+## Gates
+
+| Gate | Command | Status |
+|---|---|---|
+| Suite | `python3 -m unittest discover -q -s tests -t .` | passing |
+| Coverage | `sh cover.sh` (every function in calc.py named by a test) | passing |
+
+Held-back tests: `python3 -m unittest -q {tests}`, the held-back files alone.
+"""
+COVER = 'for f in $(sed -n "s/^def \\([a-z_]*\\).*/\\1/p" calc.py); do grep -rqw "$f" tests || { echo "uncovered $f"; exit 1; }; done\n'
+DOUBLE_TEST = (
+    "import unittest\n\nfrom calc import add, double\n\n\n"
+    "class Calc(unittest.TestCase):\n    def test_both(self):\n        self.assertEqual(add(2, double(1)), 4)\n"
+)
+HALF_CALC = "def add(a, b):\n    return a + b\n\n\ndef double(x):\n    return add(x, x)\n\n\ndef half_of(x):\n    return x / 2\n"
+
+
+@dataclass
+class CoveredRepo:
+    """A project whose Coverage gate needs every function named by a test, with a `Held-back tests:` command; `fix`
+    fixed `add` and added `double`, holding back tests/test_calc.py."""
+
+    path: Path
+    fix: str
+
+
+@pytest.fixture
+def covered_repo(tmp_path) -> CoveredRepo:
+    repo = tmp_path / "project" / "calc"
+    repo.mkdir(parents=True)
+    run_git(repo, "init", "-q", "-b", "main")
+    for key, value in (("user.email", "t@example.com"), ("user.name", "Tester"), ("commit.gpgsign", "false")):
+        run_git(repo, "config", key, value)
+    base_test = "import unittest\n\nfrom calc import add\n\n\nclass Base(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(callable(add))\n"
+    commit(
+        repo,
+        {
+            "calc.py": "def add(a, b):\n    return a - b\n",
+            "cover.sh": COVER,
+            "tests/__init__.py": "",
+            "tests/test_base.py": base_test,
+            "docs/agents/testing.md": COVERED_DOC,
+        },
+        "base",
+    )
+    fixed = "def add(a, b):\n    return a + b\n\n\ndef double(x):\n    return add(x, x)\n"
+    fix = commit(repo, {"calc.py": fixed, "tests/test_calc.py": DOUBLE_TEST}, "Fix add, add double (#3)")
+    return CoveredRepo(repo, fix)
+
+
 @pytest.fixture(autouse=True)
 def cases_home(tmp_path, monkeypatch) -> Path:
     """Eval-case stores go under the test's tmp_path, never the developer's ~/.claude."""

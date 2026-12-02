@@ -18,6 +18,11 @@ set survives a cloud session ending. A path inside the repository is refused.
 
 ## Backfill from past merges
 
+Before it, when a gate needs a change's own tests (a coverage threshold), check that
+`docs/agents/testing.md` has a `Held-back tests:` line ([testing](testing.md)), and add one if it
+doesn't. Without it, every attempt loses the tests it wrote and fails that gate, so no case is
+ever admitted.
+
 Offer it once, after the store is recorded: "Capture eval cases from this repo's past merges?" A
 yes runs these steps; a no is fine, and finish grows the set from here on.
 

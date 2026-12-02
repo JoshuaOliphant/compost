@@ -1,5 +1,5 @@
 # ABOUTME: Reads a project's gates from the Gates table of docs/agents/testing.md at a commit (the working tree's copy
-# ABOUTME: when the commit has none), and its setup step for a fresh clone from that doc's `Setup:` line. Never copies them.
+# ABOUTME: when the commit has none), its `Setup:` step for a fresh clone, and its `Held-back tests:` command. Never copies.
 from __future__ import annotations
 
 import re
@@ -36,3 +36,12 @@ def setup_commands(repo: Path, commit: str) -> list[str]:
     none when the line is missing or names no command in backticks."""
     found = re.search(r"^[-*\s]*Setup(?: command)?s?:(.*)$", unfenced(doc_at(repo, commit)), re.MULTILINE)
     return re.findall(r"`([^`]+)`", found.group(1)) if found else []
+
+
+def held_back_command(repo: Path, commit: str) -> str | None:
+    """The command on testing.md's `Held-back tests:` line, which runs just the test files put in place of `{tests}`
+    (for example `uv run pytest --no-cov {tests}`); None when there is no such line or its command has no `{tests}`."""
+    found = re.search(
+        r"^[-*\s]*Held-back tests?:.*?`([^`]*\{tests\}[^`]*)`", unfenced(doc_at(repo, commit)), re.MULTILINE
+    )
+    return found.group(1) if found else None

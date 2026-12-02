@@ -130,9 +130,9 @@ def altered_tests(clone: Path, repo: Path, case: Case) -> list[str]:
     ]
 
 
-def fix_patch(repo: Path, case: Case) -> bytes:
-    """The fix without its held-back tests: `git diff <start> <fix>` excluding them."""
-    excluded = [f":(top,literal,exclude){path}" for path in case.tests]
+def fix_patch(repo: Path, case: Case, tests: bool = False) -> bytes:
+    """The fix without its held-back tests (`git diff <start> <fix>` excluding them), or with them when `tests`."""
+    excluded = [] if tests else [f":(top,literal,exclude){path}" for path in case.tests]
     return subprocess.run(
         ["git", "-C", str(repo), "diff", "--binary", case.start, case.fix, "--", ":/", *excluded],
         check=True,

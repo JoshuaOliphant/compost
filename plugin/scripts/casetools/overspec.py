@@ -2,23 +2,17 @@
 # ABOUTME: held-back test file scored on its own against it; files it fails are flagged for the user to keep or drop.
 from __future__ import annotations
 
-import fnmatch
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
-from casetools.capture import TEST_NAMES
-from casetools.health import check_health, run_controls, scored
+from casetools.capture import test_modules
+from casetools.gates import held_back_command
+from casetools.health import OWN_WORK, check_health, run_controls, scored
 from casetools.store import Case, now
 from casetools.trial import run_trial
 
 
 class RulingError(Exception):
     """A ruling that doesn't fit the case: it isn't in review, or names a test it doesn't hold or leaves one unruled."""
-
-
-def test_modules(case: Case) -> list[str]:
-    """Held-back files named like tests. The rest (a conftest, a fixture, a helper) support them and are always staged."""
-    named = [path for path in case.tests if any(fnmatch.fnmatch(PurePosixPath(path).name, p) for p in TEST_NAMES)]
-    return named or list(case.tests)
 
 
 def flag_overspec(
@@ -43,13 +37,18 @@ def flag_overspec(
         flagged = [{"test": test, "output": "the attempt timed out"} for test in test_modules(case)]
     elif trial.reason.startswith("unscorable"):
         unattributed = trial.reason
+    elif trial.reason.startswith(OWN_WORK):
+        unattributed = f"the attempt fails its own gates: {trial.reason.removeprefix(OWN_WORK)}"
+        case.note("overspec", unattributed=unattributed)
     elif not trial.solved:
         modules = test_modules(case)
         support = [path for path in case.tests if path not in modules]
-        bare = scored(repo, case, case.start, trial.patch, only=support)
-        if bare.solved:
+        command = held_back_command(repo, case.fix)
+        # With a held-back test command, the attempt already passed its own gates; only the held-back files are judged.
+        bare = None if command else scored(repo, case, case.start, trial.patch, only=support)
+        if bare is None or bare.solved:
             for test in modules:
-                alone = scored(repo, case, case.start, trial.patch, only=[*support, test])
+                alone = scored(repo, case, case.start, trial.patch, only=[*support, test], command=command)
                 if not alone.solved:
                     flagged.append({"test": test, "check": alone.first_failure, "output": alone.tail})
         else:

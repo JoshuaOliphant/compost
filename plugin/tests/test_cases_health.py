@@ -162,7 +162,7 @@ def test_ac6_a_case_with_no_held_back_tests_left_is_unhealthy(case_repo):
 def test_ac9_a_control_that_scores_wrong_names_itself(case_repo, monkeypatch):
     case = captured(case_repo, case_repo.merge)
     case.state = "admitted"
-    monkeypatch.setattr(health, "fix_patch", lambda repo, case: b"")
+    monkeypatch.setattr(health, "fix_patch", lambda repo, case, tests=False: b"")
     health.run_controls(case_repo.path, case)
     assert case.state == "unhealthy"
     assert {k: case.history[-1]["detail"][k] for k in ("control", "expected")} == {

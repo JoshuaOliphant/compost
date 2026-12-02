@@ -119,6 +119,7 @@ For the start command, take the one the repo already uses to serve the app: a pa
 | Types | `uv run ty check` | broken: <first error> |
 
 Setup: <`uv sync --group dev` | `npm ci` | none>, what a fresh clone runs before its gates.
+Held-back tests: <`uv run pytest --no-cov {tests}` | none>, the suite run over just the files in `{tests}`, with no coverage threshold.
 
 ## Run
 
@@ -166,6 +167,13 @@ only `compost:build`'s walk by hand.
 The Setup line names, in backticks, what a fresh clone runs before its gates can pass (installing
 dependencies, a build step); eval cases run it in every throwaway clone. Write `none` when the gate
 commands install what they need themselves, as `uv run` does.
+
+The Held-back tests line matters for eval cases in a repo whose gates need a change's own tests (a
+coverage threshold). An attempt there is scored twice: as it stands, with its own tests, against
+every gate; then without its tests, against the held-back tests alone, run by this command with
+their paths, relative to the repo root, in place of `{tests}`. Write `none` when the gates don't
+depend on a change's own tests; the attempt is then scored once, with the held-back tests in place
+of its own.
 
 Delete rows for gates the repo doesn't have. With nothing to run, keep `## Run` with its `none`
 line and no feature map, so the next run of setup knows it was decided. Keep the Exclusions list, empty at first, so later

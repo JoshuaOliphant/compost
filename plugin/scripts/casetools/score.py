@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
+import shlex
 import signal
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from casetools.capture import test_modules
 from casetools.gates import Gate, setup_commands
 from casetools.sandbox import altered_tests, stage_tests
 from casetools.store import Case
@@ -82,12 +84,14 @@ def score(
     tamper: Callable[[Path], None] | None = None,
     timeout: float = COMMAND_TIMEOUT,
     staged: bool = True,
+    command: str | None = None,
 ) -> Score:
     """Solved only when, with the held-back tests restored, the setup step and every gate pass. `only` restores just
     those held-back files and removes the rest (the request-only check's attribution); `staged=False` scores the
     clone's own test files with no held-back one added (the health check's bare start); `tamper` runs after setup (the
     grader control). An attempt is scored in a fresh clone with its non-test changes applied (`trial.attempt_patch`),
-    so nothing it did to test files, git state or running processes reaches the score."""
+    so nothing it did to test files, git state or running processes reaches the score. `command` (testing.md's
+    `Held-back tests:` line) replaces the gates with that one command over the held-back test files in place."""
     if not gates:
         return Score(False, "no gates: docs/agents/testing.md has no Gates table with commands", "")
     if staged:
@@ -101,6 +105,9 @@ def score(
     altered = altered_tests(clone, repo, case) if staged and only is None else []
     if altered:
         return Score(False, f"held-back tests altered: {', '.join(altered)}", "")
+    if command:
+        paths = [path for path in test_modules(case) if only is None or path in only]
+        gates = [Gate("held-back tests", command.replace("{tests}", " ".join(map(shlex.quote, paths))))]
     for gate in gates:
         passed, tail = run_command(gate.command, clone, timeout)
         if not passed:

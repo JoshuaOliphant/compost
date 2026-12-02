@@ -6,11 +6,11 @@ import tempfile
 
 import evalcases
 import pytest
-from casetools import report, trial
+from casetools import health, overspec, report, trial
 from casetools.capture import capture
 from casetools.sandbox import fix_patch
 from casetools.store import load_cases, save_case, store_dir
-from conftest import BASE_TEST, dated_commit, run_git
+from conftest import BASE_TEST, HALF_CALC, dated_commit, run_git
 from test_cases_health import alive
 
 
@@ -279,3 +279,60 @@ def test_the_default_agent_command_is_used_without_agent_cmd(monkeypatch, tmp_pa
     )
     args = evalcases.parser().parse_args(["run", "--plugin-dir", str(tmp_path), "--model", "m"])
     assert evalcases.agent_command(args) == ["x"] and seen == [(tmp_path, "m")]
+
+
+def writes(files: dict[str, str]) -> str:
+    """Shell for a stub agent that writes these files into its clone."""
+    return f"python3 -c 'import json, pathlib; [pathlib.Path(k).write_text(v) for k, v in json.loads({json.dumps(json.dumps(files))}).items()]'"
+
+
+@pytest.fixture
+def covered(covered_repo):
+    case = capture(covered_repo.path, covered_repo.fix, "Fix add and add double.", "issue", pr=3)
+    assert case is not None and case.tests == ["tests/test_calc.py"]
+    assert health.check_health(covered_repo.path, case).state == "healthy"
+    assert health.run_controls(covered_repo.path, case).history[-1]["kind"] == "controls"
+    return case
+
+
+OWN_TEST = "import unittest\n\nfrom calc import double, half_of\n\n\nclass Mine(unittest.TestCase):\n    def test_half(self):\n        self.assertEqual(half_of(double(2)), 2)\n"
+HELD_BACK = "held-back tests: python3 -m unittest -q tests/test_calc.py"
+
+
+@pytest.mark.parametrize(
+    ("files", "reason"),
+    [
+        # Its own test covers what it added beyond the held-back tests; it counts toward the gates, not the check.
+        ({"calc.py": HALF_CALC, "tests/test_mine.py": OWN_TEST}, "solved"),
+        # Without that test the coverage gate fails on its own work.
+        ({"calc.py": HALF_CALC}, "own work: Coverage: sh cover.sh"),
+        # A test file that ends the run green passes the gates, but the held-back tests run without it.
+        ({"tests/test_aaa.py": "import os\nos._exit(0)\n"}, HELD_BACK),
+        # Rewriting a held-back test to pass is left out of the held-back check.
+        ({"tests/test_calc.py": "import unittest\n"}, HELD_BACK),
+    ],
+)
+def test_ac11_with_a_held_back_command_an_attempt_passes_its_own_gates_then_the_held_back_tests(
+    covered_repo, covered, stub_agent, files, reason
+):
+    result = trial.run_trial(covered_repo.path, covered, [stub_agent(extra=writes(files))], 30)
+    assert (result.solved, result.reason) == (reason == "solved", reason)
+
+
+@pytest.mark.parametrize(
+    ("files", "state", "flagged", "unattributed"),
+    [
+        ({"tests/test_aaa.py": "import os\nos._exit(0)\n"}, "review", ["tests/test_calc.py"], None),
+        ({"calc.py": HALF_CALC}, "review", [], "the attempt fails its own gates: Coverage: sh cover.sh"),
+        ({"calc.py": HALF_CALC, "tests/test_mine.py": OWN_TEST}, "admitted", [], None),
+    ],
+)
+def test_ac7_with_a_held_back_command_each_file_is_judged_by_it(
+    covered_repo, covered, stub_agent, files, state, flagged, unattributed
+):
+    overspec.flag_overspec(covered_repo.path, covered, [stub_agent(extra=writes(files))], 30)
+    assert (covered.state, [entry["test"] for entry in covered.flagged]) == (state, flagged)
+    if flagged:
+        assert covered.flagged[0]["check"] == HELD_BACK
+    notes = [event["detail"].get("unattributed") for event in covered.history if event["kind"] == "overspec"]
+    assert (notes[0] if len(notes) > 1 else None) == unattributed

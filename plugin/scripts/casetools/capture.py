@@ -61,6 +61,12 @@ def named_test_dirs(doc: str) -> list[str]:
     return [span for span in spans if re.search(r"tests?|spec", span)]
 
 
+def test_modules(case: Case) -> list[str]:
+    """Held-back files named like tests. The rest (a conftest, a fixture, a helper) support them and are always staged."""
+    named = [path for path in case.tests if any(fnmatch.fnmatch(PurePosixPath(path).name, p) for p in TEST_NAMES)]
+    return named or list(case.tests)
+
+
 def is_test(path: str, dirs: list[str]) -> bool:
     pure = PurePosixPath(path)
     if any(path.startswith(folder) for folder in dirs) or any(part in TEST_DIRS for part in pure.parts[:-1]):

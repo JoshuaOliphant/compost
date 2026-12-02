@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from casetools.capture import doc_at, is_test, named_test_dirs
-from casetools.health import scored
+from casetools.health import judged
 from casetools.sandbox import clone_at
 from casetools.score import clean_env, stop
 from casetools.store import Case, git
@@ -72,17 +72,18 @@ def contaminated(transcript: str, case: Case) -> bool:
     return re.search("|".join(needles), transcript, re.IGNORECASE) is not None
 
 
-def attempt_patch(clone: Path, repo: Path, case: Case) -> bytes:
+def attempt_patch(clone: Path, repo: Path, case: Case, tests: bool = False) -> bytes:
     """What the agent changed since the start, committed or not, as a binary patch, leaving out every test file it
-    added, changed or deleted (`capture.is_test`): the score rests on the held-back tests and the start's own, never
-    on tests the attempt wrote or edited."""
+    added, changed or deleted (`capture.is_test`) unless `tests`: the held-back check rests on the held-back tests
+    and the start's own, never on tests the attempt wrote or edited."""
     git(clone, "add", "-A")
     dirs = named_test_dirs(doc_at(repo, case.fix))
     names = git(clone, "diff", "--cached", "--name-only", "-z", "--no-renames", case.start).split("\0")
-    tests = [f":(top,literal,exclude){path}" for path in names if path and is_test(path, dirs)]
+    excluded = [] if tests else [path for path in names if path and is_test(path, dirs)]
+    tests_out = [f":(top,literal,exclude){path}" for path in excluded]
     return subprocess.run(
         ["git", "-C", str(clone), "diff", "--cached", "--binary", "--no-renames", "--no-ext-diff", "--no-textconv"]
-        + [case.start, "--", ":/", *tests],
+        + [case.start, "--", ":/", *tests_out],
         check=True,
         capture_output=True,
     ).stdout
@@ -132,12 +133,12 @@ def run_trial(repo: Path, case: Case, agent_cmd: list[str], timeout: float, tran
             # Checked first: an agent killed mid-command can leave git state that would make it look unscorable.
             return Trial(case.id, False, "timeout", transcript=kept, **common)
         try:
-            patch = attempt_patch(clone, repo, case)
+            full, patch = attempt_patch(clone, repo, case, tests=True), attempt_patch(clone, repo, case)
         except (subprocess.CalledProcessError, OSError) as error:
             return unscorable(case, error, kept, common)
     # The agent's clone is gone, with anything it left running there; its changes are scored in a fresh one.
     try:
-        result = scored(repo, case, case.start, patch)
+        result = judged(repo, case, full, patch)
     except (subprocess.CalledProcessError, OSError) as error:
         return unscorable(case, error, kept, common)
     return Trial(case.id, result.solved, result.first_failure or "solved", transcript=kept, patch=patch, **common)
