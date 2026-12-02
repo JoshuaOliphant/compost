@@ -2,6 +2,7 @@
 # ABOUTME: window, and checks captured cases as a batch that stops before the next paid attempt would pass the budget.
 from __future__ import annotations
 
+import math
 import re
 import subprocess
 from dataclasses import dataclass
@@ -122,13 +123,22 @@ def funnel(store: Path) -> dict:
 
 
 def run_batch(
-    repo: Path, budget_usd: float, agent_cmd: list[str], timeout: float, transcripts: Path | None = None
+    repo: Path,
+    budget_usd: float,
+    agent_cmd: list[str],
+    timeout: float,
+    transcripts: Path | None = None,
+    cap_flag: str | None = None,
 ) -> dict:
-    """Check every captured (or healthy, not yet attempted) case in turn. Before each, stop when the spend so far plus
-    the mean attempt cost so far ($4 before the first) would pass the budget, leaving it and the rest as they are. An
-    attempt that reported no cost (stopped at the time limit) counts at that estimate, never as free."""
+    """Check every captured (or healthy, not yet attempted) case in turn. The budget is an estimated target, not a hard
+    ceiling: before each case, stop when the spend so far plus the mean attempt cost so far ($4 before the first) would
+    pass it, leaving that case and the rest as they are. An attempt that reported no cost (stopped at the time limit)
+    counts at that estimate, never as free. With `cap_flag` (Claude Code's `--max-budget-usd`), each attempt is also
+    capped at what is left; that cap is the agent's own estimate and can overshoot, so the result keeps reported and
+    estimated spend apart and says by how much the batch went over."""
     store = store_dir(repo)
     spent, costs, stopped = 0.0, [], False
+    reported, estimated = 0.0, 0.0
     for case in load_cases(store):
         if case.state not in ("captured", "healthy"):
             continue
@@ -136,11 +146,25 @@ def run_batch(
         if spent + estimate > budget_usd:
             stopped = True
             break
+        command = agent_cmd
+        if cap_flag and budget_usd != math.inf:
+            command = [*agent_cmd, cap_flag, f"{budget_usd - spent:.2f}"]
         tried = sum(event["kind"] == "attempt" for event in case.history)
-        check_case(repo, case, agent_cmd, timeout, transcripts)
+        check_case(repo, case, command, timeout, transcripts)
         save_case(store, case)
         if sum(event["kind"] == "attempt" for event in case.history) > tried:
             cost = attempt_cost(case)
             costs.append(estimate if cost is None else cost)
             spent += costs[-1]
-    return {**funnel(store), "spent_usd": round(spent, 4), "stopped_for_budget": stopped}
+            reported += cost or 0.0
+            estimated += estimate if cost is None else 0.0
+    return {
+        **funnel(store),
+        "budget": "estimated target" if budget_usd != math.inf else "none",
+        "attempt_cap": cap_flag if cap_flag and budget_usd != math.inf else None,
+        "reported_usd": round(reported, 4),
+        "estimated_usd": round(estimated, 4),
+        "spent_usd": round(spent, 4),
+        "over_budget_usd": round(max(0.0, spent - budget_usd), 4),
+        "stopped_for_budget": stopped,
+    }

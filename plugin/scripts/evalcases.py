@@ -70,7 +70,8 @@ def check(args: argparse.Namespace, out: TextIO) -> int:
     agent = None if args.no_attempt else agent_command(args)
     transcripts = folder / "transcripts"
     if args.all and agent:
-        funnel = backfill.run_batch(args.repo, args.budget, agent, args.timeout, transcripts)
+        cap = None if args.agent_cmd else "--max-budget-usd"
+        funnel = backfill.run_batch(args.repo, args.budget, agent, args.timeout, transcripts, cap)
         print(json.dumps(funnel, indent=2), file=out)
         return OK
     chosen = (
@@ -206,7 +207,12 @@ def parser() -> argparse.ArgumentParser:
     checking = commands.add_parser("check", help="health, controls, then the request-only attempt")
     checking.add_argument("ids", nargs="*")
     checking.add_argument("--all", action="store_true", help="every captured case, and healthy ones not yet attempted")
-    checking.add_argument("--budget", type=float, default=math.inf, help="USD cap on request-only attempts (--all)")
+    checking.add_argument(
+        "--budget",
+        type=float,
+        default=math.inf,
+        help="estimated USD target for request-only attempts (--all); each claude attempt is capped at what is left",
+    )
     checking.add_argument("--no-attempt", action="store_true", help="skip the paid request-only attempt")
     agent_options(checking)
     ruling = commands.add_parser("review", help="rule keep or drop on each flagged test of a case in review")

@@ -38,10 +38,13 @@ yes runs these steps; a no is fine, and finish grows the set from here on.
 4. **Ask for a budget, then check them as a batch.** Each case's health check and controls run the
    gates in throwaway clones and cost only time. Its request-only attempt is a headless
    `claude -p` run, about $1 to $4. Ask: "Spend up to how much on the request-only attempts?" Then
-   `evalcases.py check --all --budget <usd>`. It stops before the next attempt would pass the
-   budget and prints the funnel: scanned, captured, healthy, admitted, in review, unhealthy, and
-   the spend. An attempt stopped at its time limit reports no cost; the batch counts it at the
-   mean so far, and the funnel's `attempts_cost_unknown` says how many there were. Without a budget, run `check --all --no-attempt`: health and controls only.
+   `evalcases.py check --all --budget <usd>`. Tell the user the budget is an estimated target, not
+   a hard ceiling: the batch stops before the next attempt's estimate (the mean so far) would pass
+   it, and caps each attempt at what is left with `--max-budget-usd`, which is Claude Code's own
+   estimate and can overshoot (a custom `--agent-cmd` gets no cap). It prints the funnel: scanned,
+   captured, healthy, admitted, in review, unhealthy, and the spend, split into `reported_usd`,
+   `estimated_usd` (attempts stopped at their time limit report no cost and count at the mean so
+   far; `attempts_cost_unknown` says how many) and `over_budget_usd`. Without a budget, run `check --all --no-attempt`: health and controls only.
 5. **Hand over the review queue.** Cases in review list their flagged tests (`evalcases.py list`);
    the user rules on each with `evalcases.py review <id> --keep <test> --drop <test>`. A case in
    review with nothing flagged came from a PR description, read its answer, or failed in a way no
