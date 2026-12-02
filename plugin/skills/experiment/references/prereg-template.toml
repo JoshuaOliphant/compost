@@ -37,3 +37,11 @@ set = "counted"
 op = ">="
 value = 0
 aggregate = "each"
+
+# One [[basis]] per claim the prediction rests on: how the code behaves, what the inputs hold, and
+# that the model reproduces a run you already have. evidence is what you read before registering
+# (file:line, the input and what it shows, the baseline number the model reproduced), or
+# "unchecked: " and the reason, when only the run can settle it.
+[[basis]]
+claim = "<a claim the prediction rests on>"
+evidence = "<what you read that shows it, or unchecked: why>"

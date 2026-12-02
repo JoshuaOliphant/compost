@@ -9,7 +9,7 @@ from conftest import commit, run_git
 
 REF = "a" * 40
 
-VALID = f"""
+BEFORE_BASIS = f"""
 question = "Does 0.58.0's skeptic still refute the wrong claims it was tuned on?"
 hypothesis = "The shipped replay numbers reproduce at main."
 prediction = "Wrong claims refuted 7 of 10 in each run."
@@ -46,6 +46,18 @@ op = "<="
 value = 2
 aggregate = "max"
 """
+
+BASIS = """
+[[basis]]
+claim = "The replay holds the reviewer's output fixed, so only the skeptics vary between runs."
+evidence = "replay/run.py:41 loads the saved findings and never calls the reviewer"
+
+[[basis]]
+claim = "The tuned cases still flip less than one in ten runs."
+evidence = "unchecked: no rerun of the tuned cases since 0.58.0"
+"""
+
+VALID = BEFORE_BASIS + BASIS
 
 
 def run(*argv) -> tuple[int, str]:
@@ -103,6 +115,7 @@ def test_check_refuses_a_committed_prereg_missing_a_field_and_names_it(work_repo
         ("decision", "missing decision.pass"),
         ("arms", "missing arms"),
         ("bars", "missing bars"),
+        ("basis", "missing basis"),
     ],
 )
 def test_problems_names_a_missing_table(table, named):
@@ -128,12 +141,46 @@ def test_problems_names_a_missing_table(table, named):
         ({"budget": "  "}, "missing budget"),
         ({"bars": [{"metric": "m", "op": ">=", "value": 7, "set": "nope"}]}, "set 'nope' is not a list in [sets]"),
         ({"question": "Does <change> help?"}, "question still holds the template placeholder <change>"),
+        ({"basis": []}, "missing basis"),
+        ({"basis": "server.py:80"}, "missing basis"),
+        ({"basis": ["x"]}, "basis[0]: must be a table"),
+        ({"basis": ["x", {"claim": "c"}]}, "basis[1]: missing evidence"),
+        (
+            {"basis": {"claim": "c", "evidence": "replay/run.py:41"}},
+            "basis must be [[basis]] entries, an array of tables",
+        ),
+        ({"basis": [{"claim": " ", "evidence": "server.py:80"}]}, "basis[0]: missing claim"),
+        ({"basis": [{"claim": "reverts start at once"}]}, "basis[0]: missing evidence"),
+        (
+            {"basis": [{"claim": "reverts start at once", "evidence": ["a.py:1"]}]},
+            "basis[0]: evidence must be a string",
+        ),
+        ({"basis": [{"claim": "c", "evidence": "unchecked:  "}]}, "basis[0]: unchecked evidence needs its reason"),
+        ({"basis": [{"claim": "c", "evidence": "Unchecked"}]}, "basis[0]: unchecked evidence needs its reason"),
+        ({"basis": [{"claim": "c", "evidence": "  unchecked:"}]}, "basis[0]: unchecked evidence needs its reason"),
+        ({"basis": [{"claim": "c", "evidence": "unchecked: <why>"}]}, "basis[0]: unchecked evidence needs its reason"),
+        ({"basis": [{"claim": "c", "evidence": "unchecked: why"}]}, "basis[0]: unchecked evidence needs its reason"),
+        ({"basis": [{"claim": "c", "evidence": "unchecked - TODO."}]}, "basis[0]: unchecked evidence needs its reason"),
     ],
 )
 def test_problems_names_each_way_a_field_falls_short(change, named):
     data = prereg.tomllib.loads(VALID) | change
     assert any(named in line for line in prereg.problems(data))
     assert prereg.problems(prereg.tomllib.loads(VALID)) == []
+
+
+def test_an_unchecked_claim_with_its_reason_is_a_complete_basis():
+    data = prereg.tomllib.loads(VALID) | {"basis": [{"claim": "c", "evidence": "unchecked: only the run can say"}]}
+    assert prereg.problems(data) == []
+
+
+def test_score_judges_a_registration_made_before_basis_was_asked_for(work_repo, tmp_path):
+    sha = commit(work_repo, {"exp/prereg.toml": BEFORE_BASIS}, "register before basis existed")
+    path = work_repo / "exp" / "prereg.toml"
+    code, said = run("check", path, "--subject-repo", work_repo)
+    assert code == 2 and "missing basis" in said
+    code, said = run("score", path, "--registered", sha, "--results", results(tmp_path))
+    assert code == 0 and said.endswith("VERDICT: PASS\n")
 
 
 def test_check_refuses_invalid_toml(work_repo):
@@ -255,6 +302,11 @@ def test_the_skills_template_has_every_field_check_asks_for():
     assert "subject.ref must be the full 40-character SHA under test, not a branch or short SHA" in found
     assert "controls[0] still holds the template placeholder <control>" in found
     assert "bars[0].metric still holds the template placeholder <a metric the scorer prints>" in found
+    assert "basis[0].claim still holds the template placeholder <a claim the prediction rests on>" in found
+    assert (
+        "basis[0].evidence still holds the template placeholder <what you read that shows it, or unchecked: why>"
+        in found
+    )
     assert all("placeholder" in line or "subject.ref" in line for line in found)
 
 
