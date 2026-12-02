@@ -19,6 +19,17 @@ jobs:
         working-directory: plugin
         run: uv run --group dev pytest
 
+  types:
+    name: ty type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+      - name: Type-check plugin/scripts with ty
+        working-directory: plugin
+        run: uv run --group dev ty check
+
   repo:
     name: Repo checks
     runs-on: ubuntu-latest

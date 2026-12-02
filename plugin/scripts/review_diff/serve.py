@@ -58,7 +58,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
         super().__init__(*args, **kwargs)
 
     def _host_is_loopback(self):
-        port = self.server.server_address[1]
+        port = self.server.server_address[1]  # ty: ignore[not-subscriptable]
         return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
 
     def _has_review_token(self):

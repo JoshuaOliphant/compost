@@ -17,6 +17,7 @@ dev = [
     "pyyaml>=6",
     "ruff>=0.6",
     "typesafe-sdk>=0.7.1",
+    "ty>=0.0.1",
 ]
 
 [tool.pytest.ini_options]
@@ -32,6 +33,13 @@ patch = ["_exit"]
 fail_under = 100
 show_missing = true
 exclude_also = ["if __name__ == .__main__.:"]
+
+[tool.ty.environment]
+# Scripts import each other as top-level modules (hooks and `uv run` put scripts/ on sys.path).
+extra-paths = ["scripts", "scripts/lint"]
+
+[tool.ty.src]
+include = ["scripts"]
 
 [tool.ruff]
 line-length = 120

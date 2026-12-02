@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.60.1] - 2026-12-02
+
+### Changed
+
+- CI type-checks `plugin/scripts` with ty (`uv run --group dev ty check` in `plugin/`) as a blocking job, configured in `pyproject.toml` so the scripts' top-level sibling imports resolve. Thirty findings it reported are fixed, all type-level: narrowing casts, `Sequence` defaults in place of `()` on `list` parameters, `min`/`max` keys that no longer pass `dict.get`, `thin.py`'s timeout sentinel tested with `isinstance`, and `fork_runs` given a numeric limit when there are no jobs. Behaviour is unchanged (OLI-215).
+
 ## [0.60.0] - 2026-11-30
 
 ### Changed
