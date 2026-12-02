@@ -177,12 +177,14 @@ Replace, don't deprecate. The constant goes with the behavior it supported:
 # before
 GRACE = timedelta(seconds=60)
 
+
 def authorize(token, required_scope, now):
     if not token.subject:
         return Denied("anonymous")
     if now > token.expires_at + GRACE:
         return Denied("expired")
     ...
+
 
 # after
 def authorize(token, required_scope, now):

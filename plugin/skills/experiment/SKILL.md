@@ -34,6 +34,12 @@ commit, so editing the file afterwards changes nothing.
      and its skeptic replay, `replay/run.py` and `replay/bars.py` (the reviewer's output held
      fixed, only the skeptics rerun);
    - the Jev evals, `pytest -m jev` from `plugin/` (labeled cases per tool);
+   - this project's own eval cases, cut from its merged changes: `evalcases.py summary` (in
+     `${CLAUDE_PLUGIN_ROOT}/scripts/`) gives the admitted count and the last run's solved rate.
+     Run each arm into one results file with `evalcases.py run --plugin-dir <checkout> --n <N>
+     --arm <name> --ref <subject.ref> --results <file>`; an arm with an instruction change runs
+     from a checkout carrying it. `prereg.py score` reads the file: metrics `<arm>_solved_rate`,
+     `<arm>_case_solved_rates`, and `<a>_minus_<b>_solved_rate`;
    - an `experiments/<name>/` harness in compost when none of these fits.
 
    If the scorer leaves a judgement to a reader (a free-text reason sorted by hand, a judge model's

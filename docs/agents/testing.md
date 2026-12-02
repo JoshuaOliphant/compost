@@ -24,6 +24,10 @@ pytest, adopted from the existing suite.
 | Lint | `uv run --group dev ruff check .` | passing |
 | Format | `uv run --group dev ruff format --check .` | passing |
 
+Held-back tests: `uv run --project plugin --group dev pytest --no-cov -p no:cacheprovider {tests}`. This runs
+the given plugin test files from the repo root without the coverage threshold. Eval cases use it to judge an
+attempt's code against the held-back tests alone.
+
 The live Jev evals (`pytest -m jev`, from `plugin/`) are not a gate: they need a TypeSafe key (or an
 Ollaya server, though their floors were set on Jev) and the private compost-evals checkout.
 

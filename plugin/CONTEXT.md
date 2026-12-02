@@ -72,6 +72,13 @@ so a branch is never judged by its own edits to it; the defaults are what the `R
 starter writes out. In code: `guide` and `checks` in `review-changes.js`.
 _Avoid_: review config, review rules, review policy.
 
+**Eval case**: one of a project's own merged changes re-posed as a task: its start commit, the
+request as the issue stated it, and the test files the change added or changed, held back from the
+agent and used with the repo's gates to judge an attempt. Kept outside the repository, captured by
+`compost:finish`, counted only once `admitted` (healthy, its controls passing, its flagged tests
+ruled on). In code: `casetools.store.Case`, driven by `scripts/evalcases.py`.
+_Avoid_: task, benchmark, fixture.
+
 **Run contract**: the section of a parent issue that says what a `compost:implement` run on it
 stops for (Stops: compost's fixed list plus any the spec adds, never fewer irreversible ones), what a
 person must supply before it starts (Prerequisites, each with a check), and what it decides
