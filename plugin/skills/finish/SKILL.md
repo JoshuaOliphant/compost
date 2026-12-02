@@ -119,7 +119,9 @@ yours to do without asking.
 6. **Stop for the merge decision when the target is the default branch.** Report the PR link,
    the merge-result run, the forge's checks on the PR's head, and three options: merge, keep the branch open for more feedback, or
    discard. Wait for the answer. A merge into an integration branch that is not the default
-   branch does not need to wait; go on to step 7.
+   branch does not need to wait; go on to step 7. When the user picks a merge method other than
+   a merge commit (squash, rebase), set it on the PR at once (on GitLab,
+   `glab mr update <n> --squash-before-merge`), so a merge the user clicks by hand uses it too.
 
 7. **Merge with a merge commit, then clean up.** When told to merge, first read what arrived
    since you reported in step 6: the PR's **Review threads** and the issue's comments, newest
