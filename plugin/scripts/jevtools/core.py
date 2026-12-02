@@ -7,7 +7,7 @@ import json
 import os
 import subprocess
 import tempfile
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -196,7 +196,7 @@ def open_client() -> AsyncTypeSafeClient:
 
 
 @asynccontextmanager
-async def session(client_factory=open_client, cache: Cache | None = None, concurrency: int = 8) -> AsyncIterator[Jev]:
+async def session(client_factory=open_client, cache: Cache | None = None, concurrency: int = 8) -> AsyncGenerator[Jev]:
     cache = cache or Cache()
     async with client_factory() as client:
         yield Jev(client, cache, concurrency)

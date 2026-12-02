@@ -193,7 +193,7 @@ class _Collector(ast.NodeVisitor):
             self.units.append(Unit("handler", self.path, handler.lineno, name, state, facts))
         self.generic_visit(node)
 
-    visit_TryStar = visit_Try
+    visit_TryStar = visit_Try  # ty: ignore[incompatible-method-override]
 
     def visit_Call(self, node: ast.Call) -> None:
         func = node.func
@@ -252,7 +252,7 @@ def extract_hunks(diff: str) -> list[Unit]:
                 "removed": "\n".join(hunk.removed),
                 "added": "\n".join(hunk.added),
             }
-            units.append(Unit("hunk", path, hunk.start, path, state))
+            units.append(Unit("hunk", str(path), hunk.start, str(path), state))
 
     for line in diff.splitlines():
         if hunk and hunk.wants_more_lines():

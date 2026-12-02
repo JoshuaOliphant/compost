@@ -304,7 +304,7 @@ def enclosing(tree: ast.AST | None, line: int, source: list[str]) -> str | None:
         node
         for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
-        and node.lineno <= line <= node.end_lineno
+        and node.lineno <= line <= (node.end_lineno or node.lineno)
     ]
     return source[max(holders, key=lambda node: node.lineno).lineno - 1].strip() if holders else None
 

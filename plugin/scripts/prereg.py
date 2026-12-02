@@ -168,7 +168,7 @@ def load_results(path: Path) -> dict:
     return results
 
 
-def judge(bar: dict, values: object, n: int) -> tuple[bool, float, str]:
+def judge(bar: dict, values: list[float] | float, n: int) -> tuple[bool, float, str]:
     """Whether `values` clears `bar`, the number compared, and how it was reduced from the runs."""
     aggregate = bar.get("aggregate")
     if isinstance(values, list):

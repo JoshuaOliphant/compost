@@ -255,7 +255,7 @@ async def grade(jev, criterion: dict) -> dict:
     scores = {
         name: round(answers.score(name) / (len(question.criteria) - 1), 3) for name, question in AC_DIMENSIONS.items()
     }
-    weakest = min(scores, key=scores.get)
+    weakest = min(scores, key=lambda name: scores[name])
     return {
         "id": criterion["id"],
         **scores,
