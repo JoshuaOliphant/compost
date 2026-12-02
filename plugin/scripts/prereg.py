@@ -23,7 +23,7 @@ TEXT_FIELDS = ("question", "hypothesis", "prediction", "scorer", "stop", "budget
 OPS = {">=": operator.ge, ">": operator.gt, "<=": operator.le, "<": operator.lt, "==": operator.eq}
 AGGREGATES = {"mean": mean, "sum": sum, "min": min, "max": max}
 SHA = re.compile(r"[0-9a-f]{40}")
-BARE_UNCHECKED = re.compile(r"unchecked\s*:?\s*(<[^<>]*>)?", re.IGNORECASE)
+BARE_UNCHECKED = re.compile(r"unchecked\W*(why|todo|tbd|<[^<>]*>)?\W*", re.IGNORECASE)
 TEMPLATE = Path(__file__).resolve().parent.parent / "skills" / "experiment" / "references" / "prereg-template.toml"
 PASS, MISS, MALFORMED = 0, 1, 2
 
@@ -79,6 +79,8 @@ def problems(prereg: dict, *, basis: bool = True) -> list[str]:
 
 def basis_problems(basis: object) -> list[str]:
     """What is missing from the claims the prediction rests on, each with the evidence read for it or `unchecked: <why>`."""
+    if isinstance(basis, dict):
+        return ["basis must be [[basis]] entries, an array of tables, not one [basis] table"]
     if not isinstance(basis, list) or not basis:
         return ["missing basis: at least one [[basis]] with the claim the prediction rests on and its evidence"]
     found = []
@@ -86,11 +88,11 @@ def basis_problems(basis: object) -> list[str]:
         if not isinstance(entry, dict):
             found.append(f"basis[{index}]: must be a table")
             continue
-        found.extend(
-            f"basis[{index}]: missing {key}"
-            for key in ("claim", "evidence")
-            if not isinstance(entry.get(key), str) or not entry[key].strip()
-        )
+        for key in ("claim", "evidence"):
+            if key in entry and not isinstance(entry[key], str):
+                found.append(f"basis[{index}]: {key} must be a string")
+            elif not str(entry.get(key, "")).strip():
+                found.append(f"basis[{index}]: missing {key}")
         if isinstance(entry.get("evidence"), str) and BARE_UNCHECKED.fullmatch(entry["evidence"].strip()):
             found.append(f"basis[{index}]: unchecked evidence needs its reason, as unchecked: <why>")
     return found
@@ -164,7 +166,7 @@ def read(path: Path) -> str:
 
 
 def check(path: Path, subject_repo: Path) -> str:
-    """Refuses an incomplete, unpinned, or uncommitted preregistration; returns its registration commit."""
+    """Refuses an incomplete, unpinned, or uncommitted preregistration, or one that lists no basis; returns its registration commit."""
     prereg = parse(read(path), str(path))
     root, rel = located(path)
     if git(root, "status", "--porcelain", "--", rel).stdout.strip():
@@ -243,7 +245,9 @@ def score(path: Path, results: dict, registered: str, out: TextIO) -> int:
 def main(argv: list[str] | None = None, out: TextIO = sys.stdout) -> int:
     parser = argparse.ArgumentParser(prog="prereg.py")
     commands = parser.add_subparsers(dest="command", required=True)
-    checking = commands.add_parser("check", help="refuse an incomplete, unpinned, or uncommitted prereg.toml")
+    checking = commands.add_parser(
+        "check", help="refuse an incomplete, unpinned, or uncommitted prereg.toml, or one that lists no basis"
+    )
     checking.add_argument("prereg", type=Path)
     checking.add_argument("--subject-repo", type=Path, required=True, help="a checkout that must hold subject.ref")
     scoring = commands.add_parser("score", help="judge a results JSON by the registered bars")
