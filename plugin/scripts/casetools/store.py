@@ -117,10 +117,10 @@ def store_dir(repo: Path) -> Path:
 def outside(repo: Path, path: Path) -> Path:
     """`path`, when it lies outside every checkout of `repo` (this worktree and the main one); else CaseFileError, since
     the agent under test, or a commit, must never see the store."""
-    tops = {
-        Path(git(repo, "rev-parse", "--show-toplevel")).resolve(),
-        Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve().parent,
-    }
+    tops = {Path(git(repo, "rev-parse", "--show-toplevel")).resolve()}
+    common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
+    if common.name == ".git":  # the main checkout of a linked worktree; a bare repository has none
+        tops.add(common.parent)
     for top in tops:
         if path == top or top in path.parents:
             raise CaseFileError(path, f"the store must live outside the repository {top}")

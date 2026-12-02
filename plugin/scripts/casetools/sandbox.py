@@ -2,9 +2,13 @@
 # ABOUTME: the fix is not in it (no worktree, no shared objects, no remote). Removed on exit; nothing touches the project.
 from __future__ import annotations
 
+import contextlib
+import os
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -36,10 +40,40 @@ def clone_at(repo: Path, commit: str) -> Generator[Path]:
         remove(root)
 
 
+LSOF = "lsof"
+SETTLE = 0.5
+
+
+def reap(root: Path) -> bool:
+    """Kill every process working inside `root`; whether there were any. An agent's tools can start commands in a
+    session of their own (a test run), which killing the agent's group misses; they would write into the clone after
+    it is deleted."""
+    try:
+        listing = subprocess.run([LSOF, "-a", "-d", "cwd", "-F", "pn"], capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        return False
+    inside, pid, killed = str(root.resolve()), None, False
+    for line in listing.stdout.splitlines():
+        if line.startswith("p"):
+            pid = int(line[1:])
+        elif line.startswith("n") and pid and (line[1:] == inside or line[1:].startswith(inside + "/")):
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.kill(pid, signal.SIGKILL)
+                killed = True
+    return killed
+
+
 def remove(root: Path) -> None:
-    """Delete a clone's directory, read-only files (module caches) included."""
-    subprocess.run(["chmod", "-R", "u+w", str(root)], capture_output=True, check=False)
-    shutil.rmtree(root, ignore_errors=True)
+    """Delete a clone's directory, read-only files (module caches) included, after killing what still works in it;
+    when something did, again after it has had a moment to die, in case it wrote into the clone meanwhile."""
+    for _ in range(3):
+        killed = reap(root)
+        if killed:
+            time.sleep(SETTLE)
+        subprocess.run(["chmod", "-R", "u+w", str(root)], capture_output=True, check=False)
+        shutil.rmtree(root, ignore_errors=True)
+        if not killed:
+            return
 
 
 def fixed_content(repo: Path, case: Case, path: str) -> bytes:
@@ -48,32 +82,38 @@ def fixed_content(repo: Path, case: Case, path: str) -> bytes:
     ).stdout
 
 
-def stage_tests(clone: Path, repo: Path, case: Case, only: list[str] | None = None) -> None:
-    """Write each held-back test file (or just `only`, removing the other held-back files) into the clone at its
-    fix-commit content and mode."""
+def stage_tests(clone: Path, repo: Path, case: Case, at: str, only: list[str] | None = None) -> None:
+    """Write each held-back test file (or just `only`) into the clone at its fix-commit content and mode. With `only`,
+    the other held-back files go back to their version at `at`, the clone's commit, or away when they didn't exist
+    there."""
     for path in case.tests:
         target = clone / path
         if only is not None and path not in only:
-            target.unlink(missing_ok=True)
+            if git(clone, "ls-tree", "--full-tree", "--name-only", at, "--", path):
+                git(clone, "checkout", at, "--", path)
+            else:
+                target.unlink(missing_ok=True)
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(fixed_content(repo, case, path))
-        mode = git(repo, "ls-tree", "--full-tree", "--format=%(objectmode)", case.fix, "--", path)
-        target.chmod(0o755 if mode == "100755" else 0o644)
+        entry = git(repo, "ls-tree", "--full-tree", case.fix, "--", path)
+        target.chmod(0o755 if entry.startswith("100755") else 0o644)
 
 
-def restore_tests(clone: Path, repo: Path, case: Case) -> None:
-    """Put every test file the clone's commit tracks back as committed, undoing what an attempt changed or deleted in
-    them (a skip, a conftest hook); test files it added, and deletions the fix made too, stay. Which paths are tests
-    follows `capture.is_test`."""
+def restore_tests(clone: Path, repo: Path, case: Case, at: str) -> None:
+    """Put every test file `at` (the clone's commit) tracks back as it was there, undoing what an attempt changed or
+    deleted in them, committed or not (a skip, a conftest hook); test files it added, and deletions the fix made too,
+    stay. Which paths are tests follows `capture.is_test`."""
     dirs = named_test_dirs(doc_at(repo, case.fix))
     removed = set(
         git(repo, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=D", case.start, case.fix).split("\0")
     )
-    changed = git(clone, "diff", "--name-only", "-z", "HEAD").split("\0")
+    # Modified, deleted or retyped since `at`, in the index or the tree; an added file has nothing to go back to.
+    git(clone, "add", "-A")
+    changed = git(clone, "diff", "--cached", "--name-only", "-z", "--no-renames", "--diff-filter=MDT", at).split("\0")
     touched = [path for path in changed if path and path not in removed and is_test(path, dirs)]
     if touched:
-        git(clone, "checkout", "HEAD", "--", *touched)
+        git(clone, "checkout", at, "--", *touched)
 
 
 def altered_tests(clone: Path, repo: Path, case: Case) -> list[str]:

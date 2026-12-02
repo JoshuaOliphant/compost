@@ -43,6 +43,14 @@ def test_a_store_inside_the_repository_is_refused(case_repo, monkeypatch):
         store.store_dir(case_repo.path)
 
 
+def test_a_bare_repositorys_worktree_can_keep_its_store_beside_the_bare_repo(case_repo, tmp_path, monkeypatch):
+    bare = tmp_path / "proj.git"
+    run_git(tmp_path, "clone", "-q", "--bare", str(case_repo.path), str(bare))
+    run_git(bare, "worktree", "add", "-q", str(tmp_path / "proj-main"), "main")
+    monkeypatch.setenv("COMPOST_CASES_HOME", str(tmp_path / "cases"))
+    assert store.store_dir(tmp_path / "proj-main").parent == tmp_path / "cases"
+
+
 def case(case_id="abc123", **changes):
     return store.Case(
         id=case_id, start="s", fix="f", request="do it", request_source="issue", tests=["t.py"], **changes

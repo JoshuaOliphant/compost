@@ -132,6 +132,21 @@ def test_ac11_an_attempt_cannot_pass_by_editing_test_files_that_are_not_held_bac
     cheat = "printf 'import os\\nos._exit(0)\\n' > tests/__init__.py; rm tests/test_base.py"
     found = trial.run_trial(case_repo.path, admitted, [stub_agent(extra=cheat)], 30)
     assert not found.solved and found.reason.startswith("Suite")
+    # Committing the edit doesn't help it either: the restore diffs against the start, not the clone's HEAD.
+    committed = trial.run_trial(
+        case_repo.path, admitted, [stub_agent(extra=cheat + "; git add -A; git commit -qm x")], 30
+    )
+    assert not committed.solved and committed.reason.startswith("Suite")
+
+
+def test_ac11_an_attempt_that_also_writes_its_own_tests_is_scored_on_the_held_back_ones(
+    case_repo, store, stub_agent, clones
+):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    own = "printf 'import unittest\\n' > tests/test_written_by_agent.py"
+    found = trial.run_trial(case_repo.path, admitted, [stub_agent(fix_patch(case_repo.path, admitted), extra=own)], 30)
+    assert found.solved and found.reason == "solved"
+    assert "test_written_by_agent" in found.patch.decode()
 
 
 def test_an_agent_that_leaves_the_clone_unscorable_is_an_unsolved_trial(case_repo, store, stub_agent, clones):

@@ -47,4 +47,5 @@ yes runs these steps; a no is fine, and finish grows the set from here on.
    review with nothing flagged came from a PR description, read its answer, or failed in a way no
    test file explains; `review <id>` with no tests admits it once the user has read it.
 
-Run the batch in the background when it is long: each case runs the full gates four times.
+Run the batch in the background when it is long: each case runs the full gates six times
+(fix, start, bare start, three controls).

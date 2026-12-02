@@ -15,6 +15,7 @@ from casetools.store import Case
 
 TAIL = 2000
 COMMAND_TIMEOUT = 1800.0
+STOP_WAIT = 10.0
 # The scorer's own interpreter, git, and coverage settings must not leak into the project's commands.
 LEAKY = ("VIRTUAL_ENV", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "PYTHONPATH")
 
@@ -62,7 +63,12 @@ def stop(process: subprocess.Popen) -> bytes:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:  # pragma: no cover - the group exited between the timeout and the kill
         pass
-    output, _ = process.communicate()
+    try:
+        output, _ = process.communicate(timeout=STOP_WAIT)
+    except subprocess.TimeoutExpired:
+        # A descendant that left the group still holds the output pipe open; don't wait for it.
+        process.wait()
+        return b""
     return output or b""
 
 
@@ -72,25 +78,29 @@ def score(
     case: Case,
     gates: list[Gate],
     *,
+    at: str,
     only: list[str] | None = None,
     tamper: Callable[[Path], None] | None = None,
     timeout: float = COMMAND_TIMEOUT,
+    staged: bool = True,
 ) -> Score:
     """Solved only when, with the held-back tests restored, the setup step and every gate pass. Test files the attempt
-    changed or deleted go back to the clone's commit first, so a skipped test or an edited conftest can't pass for it.
-    `only` restores just those held-back files and removes the rest (the request-only check's attribution); `tamper`
+    changed or deleted go back to `at`, the commit the clone was made at, first, so a skipped test or an edited conftest can't pass for it.
+    `only` restores just those held-back files and removes the rest (the request-only check's attribution);
+    `staged=False` scores the clone's own test files, none held back added (the health check's bare start); `tamper`
     runs after setup (the grader control)."""
     if not gates:
         return Score(False, "no gates: docs/agents/testing.md has no Gates table with commands", "")
-    restore_tests(clone, repo, case)
-    stage_tests(clone, repo, case, only)
+    restore_tests(clone, repo, case, at)
+    if staged:
+        stage_tests(clone, repo, case, at, only)
     for command in setup_commands(repo, case.fix):
         passed, tail = run_command(command, clone, timeout)
         if not passed:
             return Score(False, f"setup: {command}", tail)
     if tamper:
         tamper(clone)
-    altered = altered_tests(clone, repo, case) if only is None else []
+    altered = altered_tests(clone, repo, case) if staged and only is None else []
     if altered:
         return Score(False, f"held-back tests altered: {', '.join(altered)}", "")
     for gate in gates:

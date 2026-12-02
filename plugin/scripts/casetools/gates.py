@@ -17,7 +17,8 @@ class Gate:
 
 def gate_commands(repo: Path, commit: str) -> list[Gate]:
     """Each row of the Gates table that names a command in backticks, in order: the first backtick span is the command.
-    A row whose Status reads `broken` is left out, as `compost:verify` leaves it out; `\\|` in a cell is a literal pipe."""
+    A row whose Status reads `broken` is left out: the doc records it fails at the fix commit too, so it would make every
+    case unhealthy. `\\|` in a cell is a literal pipe."""
     gates = []
     for line in section(doc_at(repo, commit), "Gates").splitlines():
         if not line.lstrip().startswith("|"):

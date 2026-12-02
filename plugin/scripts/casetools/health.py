@@ -14,7 +14,7 @@ def scored(repo: Path, case: Case, at: str, patch: bytes = b"", **options) -> Sc
     gates = gate_commands(repo, case.fix)
     with clone_at(repo, at) as clone:
         apply_patch(clone, patch)
-        return score(clone, repo, case, gates, **options)
+        return score(clone, repo, case, gates, at=at, **options)
 
 
 def check_health(repo: Path, case: Case) -> Case:
@@ -31,7 +31,7 @@ def check_health(repo: Path, case: Case) -> Case:
         return case.move(
             "unhealthy", "health", side="start", check="the held-back tests pass without the fix", tail=started.tail
         )
-    bare = scored(repo, case, case.start, only=[])
+    bare = scored(repo, case, case.start, staged=False)
     if not bare.solved:
         return case.move(
             "unhealthy",

@@ -5,11 +5,13 @@ import os
 import signal
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import evalcases
 import pytest
 from casetools import gates, health, sandbox
+from casetools import score as score_module
 from casetools.capture import capture
 from casetools.score import run_command, score
 from casetools.store import load_case, store_dir
@@ -44,6 +46,19 @@ def test_gate_rows_keep_escaped_pipes_and_skip_broken_rows_and_fenced_examples(c
     (case_repo.path / "docs/agents/testing.md").write_text(doc + "~~~\nSetup: `make all`\n~~~\n")
     assert gates.gate_commands(case_repo.path, "f" * 40) == expected
     assert gates.setup_commands(case_repo.path, "f" * 40) == []
+
+
+@pytest.mark.parametrize(
+    ("doc", "expected"),
+    [
+        ("````\n```\n| Fake | `x` | passing |\n```\n````\n| Real | `y` | passing |\n", ["y"]),
+        ("```x``` is inline code\n| Real | `y` | passing |\n", ["y"]),
+        ("~~~\n| Fake | `x` | passing |\n", []),
+    ],
+)
+def test_fences_open_and_close_the_way_commonmark_reads_them(case_repo, doc, expected):
+    (case_repo.path / "docs/agents/testing.md").write_text(f"## Gates\n\n{doc}")
+    assert [gate.command for gate in gates.gate_commands(case_repo.path, "f" * 40)] == expected
 
 
 def test_a_commit_without_testing_md_reads_the_working_trees(case_repo):
@@ -117,6 +132,29 @@ def test_ac5_ac6_a_start_that_fails_a_gate_without_the_held_back_tests_is_unheal
     assert case.history[-1]["detail"]["check"] == "the start fails without the held-back tests: Lint: test ! -e BROKEN"
 
 
+def test_ac5_a_fix_that_changes_an_existing_support_file_stays_healthy(case_repo):
+    # The bare start keeps the start's own tests/support.py; deleting it would break test_calc and blame the case.
+    (case_repo.path / "BROKEN").unlink()
+    dated_commit(case_repo.path, {}, "Fix lint (#14)")
+    calc = (case_repo.path / "calc.py").read_text() + "\n\ndef sub(a, b):\n    return a - b\n"
+    sub_test = (
+        "import unittest\n\nfrom calc import sub\nfrom tests.support import SIX\n\n\n"
+        "class Sub(unittest.TestCase):\n    def test_sub(self):\n        self.assertEqual(sub(SIX, 1), 5)\n"
+    )
+    files = {"calc.py": calc, "tests/support.py": "FIVE = 5\nSIX = 6\n", "tests/test_sub.py": sub_test}
+    case = health.check_health(
+        case_repo.path, captured(case_repo, dated_commit(case_repo.path, files, "Add sub (#15)"))
+    )
+    assert case.tests == ["tests/support.py", "tests/test_sub.py"]
+    assert case.state == "healthy", case.history[-1]["detail"]
+    with sandbox.clone_at(case_repo.path, case.start) as clone:
+        sandbox.stage_tests(clone, case_repo.path, case, case.start, only=["tests/test_sub.py"])
+        # A held-back file left out goes back to its start version, not away; one new at the fix goes away.
+        assert (clone / "tests/support.py").read_text() == "FIVE = 5\n"
+        sandbox.stage_tests(clone, case_repo.path, case, case.start, only=["tests/support.py"])
+        assert not (clone / "tests/test_sub.py").exists()
+
+
 def test_ac6_a_case_with_no_held_back_tests_left_is_unhealthy(case_repo):
     case = captured(case_repo, case_repo.merge)
     case.tests = []
@@ -159,9 +197,10 @@ def test_scoring_stops_at_a_failing_setup_step_and_without_gates(case_repo):
     case = captured(case_repo, case_repo.merge)
     doc = (case_repo.path / "docs/agents/testing.md").read_text() + "\nSetup: `exit 4`\n"
     with sandbox.clone_at(case_repo.path, case.fix) as clone:
-        assert score(clone, case_repo.path, case, []).first_failure.startswith("no gates")
+        assert score(clone, case_repo.path, case, [], at=case.fix).first_failure.startswith("no gates")
         case.fix = dated_commit(case_repo.path, {"docs/agents/testing.md": doc}, "add a setup step")
-        assert score(clone, case_repo.path, case, [gates.Gate("x", "true")], only=[]).first_failure == "setup: exit 4"
+        scored = score(clone, case_repo.path, case, [gates.Gate("x", "true")], at=case.start, only=[])
+        assert scored.first_failure == "setup: exit 4"
     run_git(case_repo.path, "rm", "-q", "--cached", "docs/agents/testing.md")
     assert gates.setup_commands(case_repo.path, "f" * 40) == ["exit 4"]
 
@@ -196,6 +235,46 @@ def test_an_interrupted_command_takes_its_children_with_it(tmp_path):
     assert not alive(pid)
 
 
+DETACHED = (
+    "import os, sys, time\n"
+    "os.setsid()\n"
+    "open(sys.argv[1], 'w').write(str(os.getpid()))\n"
+    "time.sleep(float(sys.argv[2]))\n"
+    "open('late.txt', 'w').write('written after the clone was removed')\n"
+)
+
+
+def test_a_descendant_that_left_the_group_does_not_hang_the_timeout(tmp_path, monkeypatch):
+    monkeypatch.setattr(score_module, "STOP_WAIT", 0.5)
+    pid = tmp_path / "detached.pid"
+    (tmp_path / "detach.py").write_text(DETACHED)
+    try:
+        passed, tail = run_command(f"python3 detach.py {pid} 30 & sleep 300", tmp_path, timeout=1)
+        assert not passed and tail.endswith("[timed out after 1s]")
+    finally:
+        os.kill(int(pid.read_text()), signal.SIGKILL)
+
+
+def test_a_clone_is_removed_with_what_still_works_in_it(case_repo, tmp_path):
+    pid = tmp_path / "detached.pid"
+    (tmp_path / "detach.py").write_text(DETACHED)
+    with sandbox.clone_at(case_repo.path, case_repo.merge) as clone:
+        subprocess.Popen(["python3", str(tmp_path / "detach.py"), str(pid), "1"], cwd=clone)
+        for _ in range(50):
+            if pid.exists() and pid.read_text():
+                break
+            time.sleep(0.1)
+        root = clone.parent
+    assert not root.exists() and not alive(pid)
+
+
+def test_without_lsof_removal_still_deletes_the_clone(tmp_path, monkeypatch):
+    monkeypatch.setattr(sandbox, "LSOF", "no-such-lsof-here")
+    (tmp_path / "clone" / "a").mkdir(parents=True)
+    sandbox.remove(tmp_path / "clone")
+    assert not (tmp_path / "clone").exists()
+
+
 def test_held_back_files_keep_their_mode_and_non_ascii_names(case_repo):
     script = case_repo.path / "tests" / "run_test.sh"
     script.write_text("#!/bin/sh\nexit 0\n")
@@ -204,9 +283,9 @@ def test_held_back_files_keep_their_mode_and_non_ascii_names(case_repo):
     case = captured(case_repo, fix)
     assert case.tests == ["tests/run_test.sh", "tests/test_é.py"]
     with sandbox.clone_at(case_repo.path, case.start) as clone:
-        sandbox.stage_tests(clone, case_repo.path, case)
+        sandbox.stage_tests(clone, case_repo.path, case, case.start)
         assert os.access(clone / "tests/run_test.sh", os.X_OK) and not os.access(clone / "tests/test_é.py", os.X_OK)
-        sandbox.stage_tests(clone, case_repo.path, case, only=["tests/test_é.py"])
+        sandbox.stage_tests(clone, case_repo.path, case, case.start, only=["tests/test_é.py"])
         assert not (clone / "tests/run_test.sh").exists()
 
 

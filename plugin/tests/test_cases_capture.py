@@ -116,6 +116,7 @@ def test_test_paths_take_the_dirs_testing_md_names_and_test_like_names(case_repo
     run_git(repo, "commit", "-q", "-m", "more")
     expected = ["e2e-tests/smoke.sh", "lib/x_test.go", "pkg/__tests__/b.js", "src/specs/a.rb", "web/a.test.ts"]
     assert capturing.test_paths(repo, "HEAD^", "HEAD") == expected
+    assert capturing.is_test("conftest.py", []) and capturing.is_test("pkg/conftest.py", [])
 
 
 def test_a_case_can_start_where_a_rebase_landing_began(case_repo):

@@ -120,11 +120,12 @@ def run_trial(repo: Path, case: Case, agent_cmd: list[str], timeout: float, tran
             "seconds": seconds,
             "contaminated": contaminated(text, case),
         }
+        if not finished:
+            # Checked first: an agent killed mid-command can leave git state that would make it look unscorable.
+            return Trial(case.id, False, "timeout", transcript=kept, **common)
         try:
             patch = attempt_patch(clone, case.start)
-            if not finished:
-                return Trial(case.id, False, "timeout", transcript=kept, patch=patch, **common)
-            result = score(clone, repo, case, gates)
+            result = score(clone, repo, case, gates, at=case.start)
         except (subprocess.CalledProcessError, OSError) as error:
             # The agent left the clone unscorable (a git lock, a test path made a directory): its failure, not the case's.
             detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else str(error)
