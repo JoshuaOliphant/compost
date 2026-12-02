@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from casetools.gates import Gate, setup_commands
-from casetools.sandbox import altered_tests, restore_tests, stage_tests
+from casetools.sandbox import altered_tests, stage_tests
 from casetools.store import Case
 
 TAIL = 2000
@@ -65,10 +65,10 @@ def stop(process: subprocess.Popen) -> bytes:
         pass
     try:
         output, _ = process.communicate(timeout=STOP_WAIT)
-    except subprocess.TimeoutExpired:
-        # A descendant that left the group still holds the output pipe open; don't wait for it.
+    except subprocess.TimeoutExpired as waited:
+        # A descendant that left the group still holds the output pipe open; keep what was read and don't wait for it.
         process.wait()
-        return b""
+        return waited.output or b""
     return output or b""
 
 
@@ -78,22 +78,20 @@ def score(
     case: Case,
     gates: list[Gate],
     *,
-    at: str,
     only: list[str] | None = None,
     tamper: Callable[[Path], None] | None = None,
     timeout: float = COMMAND_TIMEOUT,
     staged: bool = True,
 ) -> Score:
-    """Solved only when, with the held-back tests restored, the setup step and every gate pass. Test files the attempt
-    changed or deleted go back to `at`, the commit the clone was made at, first, so a skipped test or an edited conftest can't pass for it.
-    `only` restores just those held-back files and removes the rest (the request-only check's attribution);
-    `staged=False` scores the clone's own test files, none held back added (the health check's bare start); `tamper`
-    runs after setup (the grader control)."""
+    """Solved only when, with the held-back tests restored, the setup step and every gate pass. `only` restores just
+    those held-back files and removes the rest (the request-only check's attribution); `staged=False` scores the
+    clone's own test files with no held-back one added (the health check's bare start); `tamper` runs after setup (the
+    grader control). An attempt is scored in a fresh clone with its non-test changes applied (`trial.attempt_patch`),
+    so nothing it did to test files, git state or running processes reaches the score."""
     if not gates:
         return Score(False, "no gates: docs/agents/testing.md has no Gates table with commands", "")
-    restore_tests(clone, repo, case, at)
     if staged:
-        stage_tests(clone, repo, case, at, only)
+        stage_tests(clone, repo, case, only)
     for command in setup_commands(repo, case.fix):
         passed, tail = run_command(command, clone, timeout)
         if not passed:

@@ -13,7 +13,6 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-from casetools.capture import doc_at, is_test, named_test_dirs
 from casetools.store import Case, git
 
 UPLOAD_PACK = "git -c uploadpack.allowAnySHA1InWant=true upload-pack"
@@ -41,25 +40,51 @@ def clone_at(repo: Path, commit: str) -> Generator[Path]:
 
 
 LSOF = "lsof"
+LSOF_WAIT = 30.0
+PROC = Path("/proc")
 SETTLE = 0.5
+
+
+def working_in(root: Path) -> list[int]:
+    """Processes whose working directory is `root` or under it: from lsof, else (no lsof, or it hung) from /proc."""
+    inside = str(root.resolve())
+
+    def within(path: str) -> bool:
+        return path == inside or path.startswith(inside + "/")
+
+    try:
+        listing = subprocess.run(
+            [LSOF, "-b", "-w", "-a", "-d", "cwd", "-F", "pn"],
+            capture_output=True,
+            text=True,
+            timeout=LSOF_WAIT,
+            check=False,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        found = []
+        for link in PROC.glob("[0-9]*/cwd"):
+            with contextlib.suppress(OSError):
+                if within(os.readlink(link)):
+                    found.append(int(link.parent.name))
+        return found
+    pids, pid = [], None
+    for line in listing.stdout.splitlines():
+        if line.startswith("p"):
+            pid = int(line[1:])
+        elif line.startswith("n") and pid and within(line[1:]):
+            pids.append(pid)
+    return pids
 
 
 def reap(root: Path) -> bool:
     """Kill every process working inside `root`; whether there were any. An agent's tools can start commands in a
     session of their own (a test run), which killing the agent's group misses; they would write into the clone after
     it is deleted."""
-    try:
-        listing = subprocess.run([LSOF, "-a", "-d", "cwd", "-F", "pn"], capture_output=True, text=True, check=False)
-    except FileNotFoundError:
-        return False
-    inside, pid, killed = str(root.resolve()), None, False
-    for line in listing.stdout.splitlines():
-        if line.startswith("p"):
-            pid = int(line[1:])
-        elif line.startswith("n") and pid and (line[1:] == inside or line[1:].startswith(inside + "/")):
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.kill(pid, signal.SIGKILL)
-                killed = True
+    killed = False
+    for pid in working_in(root):
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(pid, signal.SIGKILL)
+            killed = True
     return killed
 
 
@@ -82,38 +107,18 @@ def fixed_content(repo: Path, case: Case, path: str) -> bytes:
     ).stdout
 
 
-def stage_tests(clone: Path, repo: Path, case: Case, at: str, only: list[str] | None = None) -> None:
-    """Write each held-back test file (or just `only`) into the clone at its fix-commit content and mode. With `only`,
-    the other held-back files go back to their version at `at`, the clone's commit, or away when they didn't exist
-    there."""
+def stage_tests(clone: Path, repo: Path, case: Case, only: list[str] | None = None) -> None:
+    """Write each held-back test file (or just `only`, removing the other held-back files) into the clone at its
+    fix-commit content and mode."""
     for path in case.tests:
         target = clone / path
         if only is not None and path not in only:
-            if git(clone, "ls-tree", "--full-tree", "--name-only", at, "--", path):
-                git(clone, "checkout", at, "--", path)
-            else:
-                target.unlink(missing_ok=True)
+            target.unlink(missing_ok=True)
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(fixed_content(repo, case, path))
         entry = git(repo, "ls-tree", "--full-tree", case.fix, "--", path)
         target.chmod(0o755 if entry.startswith("100755") else 0o644)
-
-
-def restore_tests(clone: Path, repo: Path, case: Case, at: str) -> None:
-    """Put every test file `at` (the clone's commit) tracks back as it was there, undoing what an attempt changed or
-    deleted in them, committed or not (a skip, a conftest hook); test files it added, and deletions the fix made too,
-    stay. Which paths are tests follows `capture.is_test`."""
-    dirs = named_test_dirs(doc_at(repo, case.fix))
-    removed = set(
-        git(repo, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=D", case.start, case.fix).split("\0")
-    )
-    # Modified, deleted or retyped since `at`, in the index or the tree; an added file has nothing to go back to.
-    git(clone, "add", "-A")
-    changed = git(clone, "diff", "--cached", "--name-only", "-z", "--no-renames", "--diff-filter=MDT", at).split("\0")
-    touched = [path for path in changed if path and path not in removed and is_test(path, dirs)]
-    if touched:
-        git(clone, "checkout", at, "--", *touched)
 
 
 def altered_tests(clone: Path, repo: Path, case: Case) -> list[str]:

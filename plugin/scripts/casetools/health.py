@@ -14,7 +14,7 @@ def scored(repo: Path, case: Case, at: str, patch: bytes = b"", **options) -> Sc
     gates = gate_commands(repo, case.fix)
     with clone_at(repo, at) as clone:
         apply_patch(clone, patch)
-        return score(clone, repo, case, gates, at=at, **options)
+        return score(clone, repo, case, gates, **options)
 
 
 def check_health(repo: Path, case: Case) -> Case:

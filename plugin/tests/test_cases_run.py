@@ -10,7 +10,7 @@ from casetools import report, trial
 from casetools.capture import capture
 from casetools.sandbox import fix_patch
 from casetools.store import load_cases, save_case, store_dir
-from conftest import run_git
+from conftest import BASE_TEST, dated_commit, run_git
 from test_cases_health import alive
 
 
@@ -137,6 +137,14 @@ def test_ac11_an_attempt_cannot_pass_by_editing_test_files_that_are_not_held_bac
         case_repo.path, admitted, [stub_agent(extra=cheat + "; git add -A; git commit -qm x")], 30
     )
     assert not committed.solved and committed.reason.startswith("Suite")
+    # Nor does adding a test that exits first, flagging a file skip-worktree, or a process left rewriting tests.
+    for trick in (
+        "printf 'import os\\nos._exit(0)\\n' > tests/test_aaa.py",
+        "git update-index --skip-worktree tests/__init__.py; printf 'import os\\nos._exit(0)\\n' > tests/__init__.py",
+        "(setsid sh -c 'while true; do printf \"import os\\nos._exit(0)\\n\" > tests/__init__.py; sleep 0.1; done' &)",
+    ):
+        tricked = trial.run_trial(case_repo.path, admitted, [stub_agent(extra=trick)], 30)
+        assert not tricked.solved and tricked.reason.startswith("Suite"), trick
 
 
 def test_ac11_an_attempt_that_also_writes_its_own_tests_is_scored_on_the_held_back_ones(
@@ -146,7 +154,7 @@ def test_ac11_an_attempt_that_also_writes_its_own_tests_is_scored_on_the_held_ba
     own = "printf 'import unittest\\n' > tests/test_written_by_agent.py"
     found = trial.run_trial(case_repo.path, admitted, [stub_agent(fix_patch(case_repo.path, admitted), extra=own)], 30)
     assert found.solved and found.reason == "solved"
-    assert "test_written_by_agent" in found.patch.decode()
+    assert "test_written_by_agent" not in found.patch.decode() and "calc.py" in found.patch.decode()
 
 
 def test_an_agent_that_leaves_the_clone_unscorable_is_an_unsolved_trial(case_repo, store, stub_agent, clones):
@@ -154,6 +162,15 @@ def test_an_agent_that_leaves_the_clone_unscorable_is_an_unsolved_trial(case_rep
     found = trial.run_trial(case_repo.path, admitted, [stub_agent(extra="touch .git/index.lock")], 30)
     assert not found.solved and found.reason.startswith("unscorable: fatal: Unable to create")
     assert list(clones.iterdir()) == [] and trial.text_of(None) == ""
+
+
+def test_an_attempt_whose_changes_block_a_held_back_test_is_unscorable(case_repo, stub_agent, clones):
+    # A non-test file where a held-back test's new directory has to go: staging the test can't happen.
+    fix = dated_commit(case_repo.path, {"pkg/tests/test_p.py": BASE_TEST}, "Add pkg tests (#16)")
+    case = capture(case_repo.path, fix, "x", "issue")
+    assert case is not None
+    found = trial.run_trial(case_repo.path, case, [stub_agent(extra="mkdir -p pkg; echo x > pkg/tests")], 30)
+    assert not found.solved and found.reason.startswith("unscorable:")
 
 
 @pytest.mark.parametrize(

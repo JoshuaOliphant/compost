@@ -148,11 +148,9 @@ def test_ac5_a_fix_that_changes_an_existing_support_file_stays_healthy(case_repo
     assert case.tests == ["tests/support.py", "tests/test_sub.py"]
     assert case.state == "healthy", case.history[-1]["detail"]
     with sandbox.clone_at(case_repo.path, case.start) as clone:
-        sandbox.stage_tests(clone, case_repo.path, case, case.start, only=["tests/test_sub.py"])
-        # A held-back file left out goes back to its start version, not away; one new at the fix goes away.
-        assert (clone / "tests/support.py").read_text() == "FIVE = 5\n"
-        sandbox.stage_tests(clone, case_repo.path, case, case.start, only=["tests/support.py"])
-        assert not (clone / "tests/test_sub.py").exists()
+        sandbox.stage_tests(clone, case_repo.path, case, only=["tests/test_sub.py"])
+        # Attribution removes the held-back files left out, so no start copy of one fails a correct attempt.
+        assert not (clone / "tests/support.py").exists() and (clone / "tests/test_sub.py").exists()
 
 
 def test_ac6_a_case_with_no_held_back_tests_left_is_unhealthy(case_repo):
@@ -197,9 +195,9 @@ def test_scoring_stops_at_a_failing_setup_step_and_without_gates(case_repo):
     case = captured(case_repo, case_repo.merge)
     doc = (case_repo.path / "docs/agents/testing.md").read_text() + "\nSetup: `exit 4`\n"
     with sandbox.clone_at(case_repo.path, case.fix) as clone:
-        assert score(clone, case_repo.path, case, [], at=case.fix).first_failure.startswith("no gates")
+        assert score(clone, case_repo.path, case, []).first_failure.startswith("no gates")
         case.fix = dated_commit(case_repo.path, {"docs/agents/testing.md": doc}, "add a setup step")
-        scored = score(clone, case_repo.path, case, [gates.Gate("x", "true")], at=case.start, only=[])
+        scored = score(clone, case_repo.path, case, [gates.Gate("x", "true")], only=[])
         assert scored.first_failure == "setup: exit 4"
     run_git(case_repo.path, "rm", "-q", "--cached", "docs/agents/testing.md")
     assert gates.setup_commands(case_repo.path, "f" * 40) == ["exit 4"]
@@ -249,8 +247,8 @@ def test_a_descendant_that_left_the_group_does_not_hang_the_timeout(tmp_path, mo
     pid = tmp_path / "detached.pid"
     (tmp_path / "detach.py").write_text(DETACHED)
     try:
-        passed, tail = run_command(f"python3 detach.py {pid} 30 & sleep 300", tmp_path, timeout=1)
-        assert not passed and tail.endswith("[timed out after 1s]")
+        passed, tail = run_command(f"python3 detach.py {pid} 30 & echo waiting on port; sleep 300", tmp_path, timeout=1)
+        assert not passed and "waiting on port" in tail and tail.endswith("[timed out after 1s]")
     finally:
         os.kill(int(pid.read_text()), signal.SIGKILL)
 
@@ -268,11 +266,19 @@ def test_a_clone_is_removed_with_what_still_works_in_it(case_repo, tmp_path):
     assert not root.exists() and not alive(pid)
 
 
-def test_without_lsof_removal_still_deletes_the_clone(tmp_path, monkeypatch):
+def test_without_lsof_the_processes_come_from_proc(tmp_path, monkeypatch):
+    clone, proc = tmp_path / "clone", tmp_path / "proc"
+    (clone / "a").mkdir(parents=True)
+    sleeper = subprocess.Popen(["sleep", "300"])
+    for pid, cwd in ((sleeper.pid, clone / "a"), (1, tmp_path), (2, tmp_path / "gone")):
+        (proc / str(pid)).mkdir(parents=True)
+        (proc / str(pid) / "cwd").symlink_to(cwd)
+    (proc / "3").mkdir()
+    (proc / "3" / "cwd").write_text("not a link")
     monkeypatch.setattr(sandbox, "LSOF", "no-such-lsof-here")
-    (tmp_path / "clone" / "a").mkdir(parents=True)
-    sandbox.remove(tmp_path / "clone")
-    assert not (tmp_path / "clone").exists()
+    monkeypatch.setattr(sandbox, "PROC", proc)
+    sandbox.remove(clone)
+    assert not clone.exists() and sleeper.wait(timeout=5) == -signal.SIGKILL
 
 
 def test_held_back_files_keep_their_mode_and_non_ascii_names(case_repo):
@@ -283,9 +289,9 @@ def test_held_back_files_keep_their_mode_and_non_ascii_names(case_repo):
     case = captured(case_repo, fix)
     assert case.tests == ["tests/run_test.sh", "tests/test_é.py"]
     with sandbox.clone_at(case_repo.path, case.start) as clone:
-        sandbox.stage_tests(clone, case_repo.path, case, case.start)
+        sandbox.stage_tests(clone, case_repo.path, case)
         assert os.access(clone / "tests/run_test.sh", os.X_OK) and not os.access(clone / "tests/test_é.py", os.X_OK)
-        sandbox.stage_tests(clone, case_repo.path, case, case.start, only=["tests/test_é.py"])
+        sandbox.stage_tests(clone, case_repo.path, case, only=["tests/test_é.py"])
         assert not (clone / "tests/run_test.sh").exists()
 
 
