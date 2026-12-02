@@ -50,6 +50,7 @@ def capture_command(args: argparse.Namespace, out: TextIO) -> int:
         store.record_store(args.repo, store.store_dir(args.repo))
     folder = store.store_dir(args.repo)
     if store.case_path(folder, case.id).exists():
+        store.load_case(folder, case.id)
         print(f"{case.id} already captured; left as it is", file=out)
         return OK
     store.save_case(folder, case)
@@ -102,7 +103,16 @@ def git_head(path: Path | None) -> str | None:
 def run(args: argparse.Namespace, out: TextIO) -> int:
     folder = store.store_dir(args.repo)
     cases = store.load_cases(folder)
-    chosen = [case for case in cases if case.state == "admitted" and (not args.case or case.id in args.case)]
+    admitted = {case.id for case in cases if case.state == "admitted"}
+    missing = sorted(set(args.case or []) - admitted)
+    if missing:
+        print(f"error: not admitted cases: {', '.join(missing)}", file=out)
+        return STORE_ERROR
+    previous = read_results(args.results) if args.results and args.arm else {}
+    if previous and previous.get("n") != args.n:
+        print(f"error: {args.results} holds arms run at n={previous.get('n')}; run this arm at the same n", file=out)
+        return STORE_ERROR
+    chosen = [case for case in cases if case.id in admitted and (not args.case or case.id in args.case)]
     command = agent_command(args)
     transcripts = folder / "transcripts" / store.now().replace(":", "")
     trials: list[Trial] = []
@@ -112,15 +122,28 @@ def run(args: argparse.Namespace, out: TextIO) -> int:
     summary = report.summarize(cases, trials)
     print(report.render(summary), file=out)
     arm = args.arm or ""
-    previous = json.loads(args.results.read_text()) if args.results and args.results.exists() and arm else {}
+    summary["plugin_dir"] = str(args.plugin_dir or "")
     arms = {**previous.get("arms", {}), arm: summary}
     ref = args.ref or previous.get("ref") or git_head(args.plugin_dir)
-    results = {**report.results(arms, ref, args.n), "at": store.now(), "plugin_dir": str(args.plugin_dir or "")}
+    results = {**report.results(arms, ref, args.n), "at": store.now()}
     store.save_run(folder, results)
     if args.results:
         args.results.write_text(json.dumps(results, indent=2) + "\n")
         print(f"results: {args.results}", file=out)
     return OK
+
+
+def read_results(path: Path) -> dict:
+    """An earlier arm's results file, or nothing when there is none yet."""
+    if not path.exists():
+        return {}
+    try:
+        found = json.loads(path.read_text())
+    except json.JSONDecodeError as error:
+        raise store.CaseFileError(path, f"not a results file: {error}") from None
+    if not isinstance(found, dict):
+        raise store.CaseFileError(path, "not a results file: expected a JSON object")
+    return found
 
 
 def candidates(args: argparse.Namespace, out: TextIO) -> int:
@@ -195,7 +218,9 @@ def parser() -> argparse.ArgumentParser:
     running.add_argument("--case", nargs="*", help="only these admitted cases")
     running.add_argument("--results", type=Path, help="also write the results JSON here (prereg.py score reads it)")
     running.add_argument("--arm", help="name this run's arm; runs into one --results file keep each arm")
-    running.add_argument("--ref", help="the commit under test (default: the plugin checkout's HEAD)")
+    running.add_argument(
+        "--ref", help="the commit under test (default: the first arm's, else the plugin checkout's HEAD)"
+    )
     agent_options(running)
     window = commands.add_parser("candidates", help="landed changes in the backfill window, as JSON")
     window.add_argument("--max", type=int, default=50, help="the last N landed changes")
@@ -235,7 +260,8 @@ def main(argv: list[str] | None = None, out: TextIO = sys.stdout) -> int:
         print(f"error: {error}", file=out)
         return STORE_ERROR
     except subprocess.CalledProcessError as error:
-        print(f"error: {' '.join(map(str, error.cmd))} failed: {(error.stderr or '')!s}"[:2000], file=out)
+        detail = error.stderr.decode(errors="replace") if isinstance(error.stderr, bytes) else error.stderr or ""
+        print(f"error: {' '.join(map(str, error.cmd))} failed: {detail.strip()}"[:2000], file=out)
         return STORE_ERROR
     except KeyboardInterrupt:
         print("interrupted: every clone this run made has been removed", file=out)

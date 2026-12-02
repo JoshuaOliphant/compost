@@ -42,7 +42,8 @@ def default_ref(repo: Path) -> str:
 
 def landed(repo: Path, ref: str) -> list[Candidate]:
     """Changes that landed on `ref`'s first-parent line, newest first: merge commits, and single commits whose subject
-    ends `(#N)` (a squash or rebase merge). Direct commits that name no pull request are not changes to replay."""
+    ends `(#N)` (a squash merge). Direct commits that name no pull request are not changes to replay; neither git nor
+    this can tell a rebase merge's commits from them, so rebase-merged pull requests are not found here."""
     log = git(repo, "log", "--first-parent", "--format=%H%x1f%P%x1f%cI%x1f%B%x1e", ref)
     found = []
     for record in filter(None, (chunk.strip() for chunk in log.split("\x1e"))):
@@ -74,22 +75,28 @@ def candidates(
     return kept, skipped
 
 
-def attempt_cost(case: Case) -> float:
+def attempt_cost(case: Case) -> float | None:
+    """The last request-only attempt's cost; None when there was none or it reported none (killed at the limit)."""
     attempts = [event for event in case.history if event["kind"] == "attempt"]
-    return float(attempts[-1]["detail"].get("cost_usd") or 0.0) if attempts else 0.0
+    cost = attempts[-1]["detail"].get("cost_usd") if attempts else None
+    return None if cost is None else float(cost)
 
 
 def check_case(
     repo: Path, case: Case, agent_cmd: list[str] | None, timeout: float, transcripts: Path | None = None
 ) -> Case:
-    """Health, then the controls, then (with an agent command) the request-only attempt. A git failure on the way,
-    such as a fix patch that won't apply, makes the case unhealthy rather than stopping a batch."""
+    """Health, then the controls, then (with an agent command) the request-only attempt. An admitted case is rechecked
+    (health and controls) and stays admitted when both hold, with no new attempt. A git failure on the way, such as a
+    fix patch that won't apply, makes the case unhealthy rather than stopping a batch."""
     try:
+        admitted = case.state == "admitted"
         if case.state != "healthy":
             check_health(repo, case)
             if case.state == "healthy":
                 run_controls(repo, case)
-        if case.state == "healthy" and agent_cmd:
+        if admitted and case.state == "healthy":
+            case.move("admitted", "recheck")
+        elif case.state == "healthy" and agent_cmd:
             flag_overspec(repo, case, agent_cmd, timeout, transcripts)
     except subprocess.CalledProcessError as error:
         detail = (error.stderr or b"").decode(errors="replace") if isinstance(error.stderr, bytes) else error.stderr
@@ -98,15 +105,19 @@ def check_case(
 
 
 def funnel(store: Path) -> dict:
-    """The store's funnel: merges scanned by the last backfill, cases captured, each state's count, and total spend."""
+    """The store's funnel: merges scanned by the last backfill, cases captured, each state's count, the spend the
+    attempts reported, and how many attempts reported none (stopped at the time limit), whose spend is not in it."""
     cases = load_cases(store)
     counts = {state: sum(case.state == state for case in cases) for state in STATES if state != "captured"}
+    attempted = [case for case in cases if any(event["kind"] == "attempt" for event in case.history)]
+    costs = [attempt_cost(case) for case in attempted]
     return {
         "scanned": load_meta(store, "backfill").get("scanned", 0),
         "captured": len(cases),
         "awaiting_check": sum(case.state == "captured" for case in cases),
         **counts,
-        "total_spent_usd": round(sum(attempt_cost(case) for case in cases), 4),
+        "total_spent_usd": round(sum(cost for cost in costs if cost is not None), 4),
+        "attempts_cost_unknown": sum(cost is None for cost in costs),
     }
 
 
@@ -114,19 +125,22 @@ def run_batch(
     repo: Path, budget_usd: float, agent_cmd: list[str], timeout: float, transcripts: Path | None = None
 ) -> dict:
     """Check every captured (or healthy, not yet attempted) case in turn. Before each, stop when the spend so far plus
-    the mean attempt cost so far ($4 before the first) would pass the budget, leaving it and the rest as they are."""
+    the mean attempt cost so far ($4 before the first) would pass the budget, leaving it and the rest as they are. An
+    attempt that reported no cost (stopped at the time limit) counts at that estimate, never as free."""
     store = store_dir(repo)
     spent, costs, stopped = 0.0, [], False
     for case in load_cases(store):
         if case.state not in ("captured", "healthy"):
             continue
-        if spent + (mean(costs) if costs else FIRST_ATTEMPT_ESTIMATE) > budget_usd:
+        estimate = mean(costs) if costs else FIRST_ATTEMPT_ESTIMATE
+        if spent + estimate > budget_usd:
             stopped = True
             break
         tried = sum(event["kind"] == "attempt" for event in case.history)
         check_case(repo, case, agent_cmd, timeout, transcripts)
         save_case(store, case)
         if sum(event["kind"] == "attempt" for event in case.history) > tried:
-            costs.append(attempt_cost(case))
+            cost = attempt_cost(case)
+            costs.append(estimate if cost is None else cost)
             spent += costs[-1]
     return {**funnel(store), "spent_usd": round(spent, 4), "stopped_for_budget": stopped}

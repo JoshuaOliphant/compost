@@ -23,7 +23,8 @@ yes runs these steps; a no is fine, and finish grows the set from here on.
 
 1. **List the candidates.** `evalcases.py candidates` prints, as JSON, every change that landed on
    the default branch among the last 50 or in the last 90 days, whichever reaches further: merge
-   commits, and single commits whose subject ends `(#N)`. Each kept candidate has its `fix`,
+   commits, and single commits whose subject ends `(#N)`; rebase-merged pull requests leave no
+   such mark and are not found. Each kept candidate has its `fix`,
    `start`, `pr`, `branch`, `subject` and the `tests` it added or changed; `skipped_changes` are
    the ones with no test changes. Report the skipped count.
 2. **Fetch each request through the tracker** in `docs/agents/issue-tracker.md`. The request is the
@@ -39,8 +40,11 @@ yes runs these steps; a no is fine, and finish grows the set from here on.
    `claude -p` run, about $1 to $4. Ask: "Spend up to how much on the request-only attempts?" Then
    `evalcases.py check --all --budget <usd>`. It stops before the next attempt would pass the
    budget and prints the funnel: scanned, captured, healthy, admitted, in review, unhealthy, and
-   the spend. Without a budget, run `check --all --no-attempt`: health and controls only.
+   the spend. An attempt stopped at its time limit reports no cost; the batch counts it at the
+   mean so far, and the funnel's `attempts_cost_unknown` says how many there were. Without a budget, run `check --all --no-attempt`: health and controls only.
 5. **Hand over the review queue.** Cases in review list their flagged tests (`evalcases.py list`);
-   the user rules on each with `evalcases.py review <id> --keep <test> --drop <test>`.
+   the user rules on each with `evalcases.py review <id> --keep <test> --drop <test>`. A case in
+   review with nothing flagged came from a PR description, read its answer, or failed in a way no
+   test file explains; `review <id>` with no tests admits it once the user has read it.
 
 Run the batch in the background when it is long: each case runs the full gates four times.

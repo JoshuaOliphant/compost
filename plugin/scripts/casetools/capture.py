@@ -25,9 +25,17 @@ def doc_at(repo: Path, commit: str, path: str = TESTING_DOC) -> str:
     return current.read_text() if current.is_file() else ""
 
 
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1[`~]*[ \t]*$", re.MULTILINE | re.DOTALL)
+
+
+def unfenced(doc: str) -> str:
+    """`doc` with its fenced code blocks taken out, so an example inside one is never read as the doc's own."""
+    return FENCE.sub("", doc)
+
+
 def section(doc: str, heading: str) -> str:
-    """The body of the `## <heading>` section of a Markdown doc, up to the next `## ` heading."""
-    match = re.search(rf"^## {re.escape(heading)}\s*$(.*?)(?=^## |\Z)", doc, re.MULTILINE | re.DOTALL)
+    """The body of the `## <heading>` section of a Markdown doc, up to the next `## ` heading, outside code fences."""
+    match = re.search(rf"^## {re.escape(heading)}\s*$(.*?)(?=^## |\Z)", unfenced(doc), re.MULTILINE | re.DOTALL)
     return match.group(1) if match else ""
 
 
@@ -47,7 +55,7 @@ def is_test(path: str, dirs: list[str]) -> bool:
 def test_paths(repo: Path, start: str, fix: str) -> list[str]:
     """Files the change added or modified that are tests: under a test directory testing.md names, under a `tests/`
     directory, or named like a test (`test_*`, `*_test.*`, `*.test.*`). Deleted files never count."""
-    changed = git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=AM", start, fix).splitlines()
+    changed = git(repo, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", start, fix).split("\0")
     dirs = named_test_dirs(doc_at(repo, fix))
     return sorted(path for path in changed if path and is_test(path, dirs))
 

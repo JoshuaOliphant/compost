@@ -18,8 +18,9 @@ def scored(repo: Path, case: Case, at: str, patch: bytes = b"", **options) -> Sc
 
 
 def check_health(repo: Path, case: Case) -> Case:
-    """`healthy` when the fix commit passes the held-back tests and every gate and the start commit, with the held-back
-    tests added, fails; otherwise `unhealthy` with the failing side and the output's tail."""
+    """`healthy` when the fix commit passes the held-back tests and every gate, and the start commit fails with the
+    held-back tests added but passes every gate without them, so the held-back tests are what fails it; otherwise
+    `unhealthy` with the failing side and the output's tail."""
     if not case.tests:
         return case.move("unhealthy", "health", side="case", check="no held-back tests left", tail="")
     fixed = scored(repo, case, case.fix)
@@ -29,6 +30,15 @@ def check_health(repo: Path, case: Case) -> Case:
     if started.solved:
         return case.move(
             "unhealthy", "health", side="start", check="the held-back tests pass without the fix", tail=started.tail
+        )
+    bare = scored(repo, case, case.start, only=[])
+    if not bare.solved:
+        return case.move(
+            "unhealthy",
+            "health",
+            side="start",
+            check=f"the start fails without the held-back tests: {bare.first_failure}",
+            tail=bare.tail,
         )
     return case.move("healthy", "health", start_fails=started.first_failure)
 

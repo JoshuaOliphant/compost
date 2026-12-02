@@ -1,6 +1,8 @@
 # ABOUTME: Tests the health check and grader controls (OLI-229): a case counts only when the fix passes its held-back
 # ABOUTME: tests and gates and the start fails them, in single-history clones that never expose the fix or touch the project.
 import io
+import os
+import signal
 import subprocess
 import tempfile
 from pathlib import Path
@@ -11,7 +13,7 @@ from casetools import gates, health, sandbox
 from casetools.capture import capture
 from casetools.score import run_command, score
 from casetools.store import load_case, store_dir
-from conftest import run_git
+from conftest import BASE_TEST, MORE_TEST, dated_commit, run_git
 
 
 def captured(case_repo, fix):
@@ -26,6 +28,22 @@ def test_the_gates_are_the_rows_of_testing_md_with_a_command(case_repo):
         gates.Gate("Lint", "test ! -e BROKEN"),
     ]
     assert gates.setup_commands(case_repo.path, case_repo.merge) == []
+
+
+@pytest.mark.parametrize(
+    ("table", "expected"),
+    [
+        ("| Suite | `pytest -q \\|\\| exit 1` | passing |", [gates.Gate("Suite", "pytest -q || exit 1")]),
+        ("| Types | `ty check` | broken: 3 errors |", []),
+        ("| Lint | `ruff check .` |", [gates.Gate("Lint", "ruff check .")]),
+        ("```\n| Fake | `rm -rf /` | passing |\n```", []),
+    ],
+)
+def test_gate_rows_keep_escaped_pipes_and_skip_broken_rows_and_fenced_examples(case_repo, table, expected):
+    doc = f"## Gates\n\n| Gate | Command | Status |\n|---|---|---|\n{table}\n\n```\n## Not a heading\n```\n"
+    (case_repo.path / "docs/agents/testing.md").write_text(doc + "~~~\nSetup: `make all`\n~~~\n")
+    assert gates.gate_commands(case_repo.path, "f" * 40) == expected
+    assert gates.setup_commands(case_repo.path, "f" * 40) == []
 
 
 def test_a_commit_without_testing_md_reads_the_working_trees(case_repo):
@@ -89,6 +107,16 @@ def test_ac6_an_unhealthy_case_records_the_failing_side_and_output(case_repo, ch
     assert "tail" in case.history[-1]["detail"]
 
 
+def test_ac5_ac6_a_start_that_fails_a_gate_without_the_held_back_tests_is_unhealthy(case_repo):
+    # The start (the gate-breaking change) fails Lint on its own; the fix removes BROKEN and adds a test that already
+    # passes there, so the held-back test is not what fails the start.
+    (case_repo.path / "BROKEN").unlink()
+    fix = dated_commit(case_repo.path, {"tests/test_extra.py": MORE_TEST}, "Fix lint, cover add (#12)")
+    case = health.check_health(case_repo.path, captured(case_repo, fix))
+    assert case.state == "unhealthy" and case.history[-1]["detail"]["side"] == "start"
+    assert case.history[-1]["detail"]["check"] == "the start fails without the held-back tests: Lint: test ! -e BROKEN"
+
+
 def test_ac6_a_case_with_no_held_back_tests_left_is_unhealthy(case_repo):
     case = captured(case_repo, case_repo.merge)
     case.tests = []
@@ -132,15 +160,54 @@ def test_scoring_stops_at_a_failing_setup_step_and_without_gates(case_repo):
     doc = (case_repo.path / "docs/agents/testing.md").read_text() + "\nSetup: `exit 4`\n"
     with sandbox.clone_at(case_repo.path, case.fix) as clone:
         assert score(clone, case_repo.path, case, []).first_failure.startswith("no gates")
-        run_git(case_repo.path, "rm", "-q", "--cached", "docs/agents/testing.md")
-        (case_repo.path / "docs/agents/testing.md").write_text(doc)
-        case.fix = "f" * 40
+        case.fix = dated_commit(case_repo.path, {"docs/agents/testing.md": doc}, "add a setup step")
         assert score(clone, case_repo.path, case, [gates.Gate("x", "true")], only=[]).first_failure == "setup: exit 4"
+    run_git(case_repo.path, "rm", "-q", "--cached", "docs/agents/testing.md")
+    assert gates.setup_commands(case_repo.path, "f" * 40) == ["exit 4"]
 
 
-def test_a_command_past_its_limit_fails_with_a_note(tmp_path):
-    passed, tail = run_command("echo started; sleep 5", tmp_path, timeout=0.5)
+def alive(pid_file: Path) -> bool:
+    """Whether the process whose pid the file holds still runs (a zombie waiting to be reaped counts as gone)."""
+    state = subprocess.run(["ps", "-o", "stat=", "-p", pid_file.read_text().strip()], capture_output=True, text=True)
+    return state.stdout.strip() not in ("", "Z") and not state.stdout.startswith("Z")
+
+
+def test_a_command_past_its_limit_fails_with_a_note_and_takes_its_children_with_it(tmp_path):
+    pid = tmp_path / "child.pid"
+    passed, tail = run_command(f"sleep 300 & echo $! > {pid}; echo started; wait", tmp_path, timeout=0.5)
     assert not passed and "started" in tail and "timed out after 0.5s" in tail
+    assert not alive(pid)
+
+
+def test_an_interrupted_command_takes_its_children_with_it(tmp_path):
+    pid = tmp_path / "child.pid"
+
+    def interrupt(signum, frame):
+        raise KeyboardInterrupt
+
+    previous = signal.signal(signal.SIGALRM, interrupt)
+    signal.setitimer(signal.ITIMER_REAL, 0.5)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            run_command(f"sleep 300 & echo $! > {pid}; wait", tmp_path, timeout=30)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+    assert not alive(pid)
+
+
+def test_held_back_files_keep_their_mode_and_non_ascii_names(case_repo):
+    script = case_repo.path / "tests" / "run_test.sh"
+    script.write_text("#!/bin/sh\nexit 0\n")
+    script.chmod(0o755)
+    fix = dated_commit(case_repo.path, {"tests/test_é.py": BASE_TEST}, "Add checks (#13)")
+    case = captured(case_repo, fix)
+    assert case.tests == ["tests/run_test.sh", "tests/test_é.py"]
+    with sandbox.clone_at(case_repo.path, case.start) as clone:
+        sandbox.stage_tests(clone, case_repo.path, case)
+        assert os.access(clone / "tests/run_test.sh", os.X_OK) and not os.access(clone / "tests/test_é.py", os.X_OK)
+        sandbox.stage_tests(clone, case_repo.path, case, only=["tests/test_é.py"])
+        assert not (clone / "tests/run_test.sh").exists()
 
 
 def test_check_cli_without_an_attempt_reports_each_case(case_repo, tmp_path):

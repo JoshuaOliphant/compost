@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from casetools.gates import Gate, setup_commands
-from casetools.sandbox import altered_tests, stage_tests
+from casetools.sandbox import altered_tests, restore_tests, stage_tests
 from casetools.store import Case
 
 TAIL = 2000
@@ -34,24 +35,35 @@ def clean_env() -> dict[str, str]:
 
 
 def run_command(command: str, cwd: Path, timeout: float = COMMAND_TIMEOUT) -> tuple[bool, str]:
-    """Run one shell command in `cwd`; (passed, the last TAIL characters of its combined output)."""
+    """Run one shell command in `cwd`; (passed, the last TAIL characters of its combined output). The command runs in
+    its own process group, killed whole when it times out or the scorer is interrupted, so nothing it started lives on."""
+    process = subprocess.Popen(
+        ["bash", "-c", command],
+        cwd=cwd,
+        env=clean_env(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
     try:
-        done = subprocess.run(
-            ["bash", "-c", command],
-            cwd=cwd,
-            env=clean_env(),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            errors="replace",
-            timeout=timeout,
-            start_new_session=True,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as expired:
-        output = expired.stdout if isinstance(expired.stdout, str) else (expired.stdout or b"").decode(errors="replace")
-        return False, (output + f"\n[timed out after {timeout:g}s]")[-TAIL:]
-    return done.returncode == 0, done.stdout[-TAIL:]
+        output, _ = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        output = stop(process)
+        return False, (output.decode(errors="replace") + f"\n[timed out after {timeout:g}s]")[-TAIL:]
+    except BaseException:
+        stop(process)
+        raise
+    return process.returncode == 0, output.decode(errors="replace")[-TAIL:]
+
+
+def stop(process: subprocess.Popen) -> bytes:
+    """Kill `process`'s whole group and reap it; whatever it printed before."""
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:  # pragma: no cover - the group exited between the timeout and the kill
+        pass
+    output, _ = process.communicate()
+    return output or b""
 
 
 def score(
@@ -64,10 +76,13 @@ def score(
     tamper: Callable[[Path], None] | None = None,
     timeout: float = COMMAND_TIMEOUT,
 ) -> Score:
-    """Solved only when, with the held-back tests restored, the setup step and every gate pass. `only` restores just
-    those held-back files (the request-only check's attribution); `tamper` runs after setup (the grader control)."""
+    """Solved only when, with the held-back tests restored, the setup step and every gate pass. Test files the attempt
+    changed or deleted go back to the clone's commit first, so a skipped test or an edited conftest can't pass for it.
+    `only` restores just those held-back files and removes the rest (the request-only check's attribution); `tamper`
+    runs after setup (the grader control)."""
     if not gates:
         return Score(False, "no gates: docs/agents/testing.md has no Gates table with commands", "")
+    restore_tests(clone, repo, case)
     stage_tests(clone, repo, case, only)
     for command in setup_commands(repo, case.fix):
         passed, tail = run_command(command, clone, timeout)

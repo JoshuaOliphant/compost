@@ -66,6 +66,9 @@ def test_ac3_a_broken_store_is_reported_with_its_reason(case_repo, request_file,
     (tmp_path / "blocked" / "cases" / "old.json").write_text("{torn")
     code, said = cli(case_repo.path, "list")
     assert code == evalcases.STORE_ERROR and "old.json" in said and "unreadable case" in said
+    (tmp_path / "blocked" / "cases" / f"{case_repo.merge[:12]}.json").write_text("{torn")
+    code, said = cli(case_repo.path, "capture", "--fix", case_repo.merge, "--request-file", str(request_file))
+    assert code == evalcases.STORE_ERROR and "unreadable case" in said
 
 
 def test_ac3_an_unknown_fix_commit_is_an_error_not_a_crash(case_repo, request_file):

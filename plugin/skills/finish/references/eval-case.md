@@ -4,9 +4,13 @@ After a merge this skill made, record the merged change as a `captured` case in 
 store, so the project's own eval set grows with no one remembering to do it
 (`skills/setup/references/eval-cases.md` says what a case is and how it is used).
 
-1. **Name the landed commit.** With a pull request, read its `merge_commit_sha` through the
-   tracker doc's **Merge state** command (the merge commit, or the squash commit), then
-   `git fetch origin` so the commit is local. Without one, it is the merge commit you built.
+1. **Name the landed commit.** With a pull request, read the commit it landed as, which the
+   tracker doc's **Merge state** command does not return: on GitHub
+   `gh api repos/{owner}/{repo}/pulls/<n> --jq '{merge_commit_sha, commits}'`, on GitLab
+   `glab mr view <n> -F json --jq '{merge_commit_sha, squash_commit_sha}'` (the squash commit when
+   set). Then `git fetch origin` so it is local. Without a pull request, it is the merge commit
+   you built. The start defaults to its first parent, right for a merge or squash commit; for a
+   rebase merge of k commits pass `--start <sha>~<k>` in step 3.
 2. **Freeze the request.** Fetch the issue's body now, without its comments, through the tracker
    in `docs/agents/issue-tracker.md`: the issue the pull request closes, or the parent for a PR
    that closes a parent and its sub-issues. Write it to a temp file. With no issue, use the pull

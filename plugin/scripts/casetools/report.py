@@ -41,18 +41,19 @@ def summarize(cases: list[Case], trials: list[Trial]) -> dict:
 
 def metrics(arms: dict[str, dict]) -> dict[str, float | list[float]]:
     """Numbers `prereg.py score` can bar: each arm's solved rate and per-case rates (`<arm>_` prefixed unless the run
-    has one unnamed arm), and with two arms the gap each way."""
+    has one unnamed arm), and with two arms the gap each way. An arm that ran no trial has no rate, so a bar on it
+    finds its metric missing instead of reading a 0% that nothing measured."""
     found: dict[str, float | list[float]] = {}
     for arm, summary in arms.items():
+        if summary["solved_rate"] is None:
+            continue
         prefix = f"{arm}_" if arm else ""
-        found[f"{prefix}solved_rate"] = summary["solved_rate"] or 0.0
-        rates = [entry["solved"] / entry["n"] for entry in summary["cases"].values()]
-        if rates:
-            found[f"{prefix}case_solved_rates"] = rates
-    named = [arm for arm in arms if arm]
+        found[f"{prefix}solved_rate"] = summary["solved_rate"]
+        found[f"{prefix}case_solved_rates"] = [entry["solved"] / entry["n"] for entry in summary["cases"].values()]
+    named = [arm for arm in arms if arm and arms[arm]["solved_rate"] is not None]
     if len(named) == 2:
         first, second = named
-        gap = (arms[first]["solved_rate"] or 0.0) - (arms[second]["solved_rate"] or 0.0)
+        gap = arms[first]["solved_rate"] - arms[second]["solved_rate"]
         found[f"{first}_minus_{second}_solved_rate"] = round(gap, 4)
         found[f"{second}_minus_{first}_solved_rate"] = round(-gap, 4)
     return found

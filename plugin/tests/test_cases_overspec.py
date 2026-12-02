@@ -61,6 +61,21 @@ def test_ac7_an_attempt_that_read_the_answer_goes_to_review(case_repo, stub_agen
     assert overspec.flag_overspec(case_repo.path, case, agent, 30).state == "review"
 
 
+@pytest.mark.parametrize(
+    ("extra", "why"),
+    [
+        ("touch BROKEN", "the attempt fails with no held-back test in place: Lint"),
+        ("touch .git/index.lock", "unscorable"),
+    ],
+)
+def test_ac7_an_attempt_that_fails_on_its_own_goes_to_review_with_no_test_blamed(case_repo, stub_agent, extra, why):
+    case = healthy(case_repo)
+    overspec.flag_overspec(case_repo.path, case, [stub_agent(extra=extra)], 30)
+    assert (case.state, case.flagged) == ("review", [])
+    noted = [event["detail"] for event in case.history if event["kind"] in ("attempt", "overspec")]
+    assert any(why in str(detail) for detail in noted)
+
+
 def test_held_back_files_not_named_like_tests_are_support(case_repo):
     case = healthy(case_repo)
     assert overspec.test_modules(case) == ["tests/test_calc.py", "tests/test_fmt.py"]

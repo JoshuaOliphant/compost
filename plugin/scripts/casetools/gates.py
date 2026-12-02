@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from casetools.capture import doc_at, section
+from casetools.capture import doc_at, section, unfenced
 
 
 @dataclass(frozen=True)
@@ -16,14 +16,16 @@ class Gate:
 
 
 def gate_commands(repo: Path, commit: str) -> list[Gate]:
-    """Each row of the Gates table that names a command in backticks, in order: the first backtick span is the command."""
+    """Each row of the Gates table that names a command in backticks, in order: the first backtick span is the command.
+    A row whose Status reads `broken` is left out, as `compost:verify` leaves it out; `\\|` in a cell is a literal pipe."""
     gates = []
     for line in section(doc_at(repo, commit), "Gates").splitlines():
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if len(cells) < 2 or not line.lstrip().startswith("|"):
+        if not line.lstrip().startswith("|"):
             continue
-        command = re.search(r"`([^`]+)`", cells[1])
-        if command:
+        cells = [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+        command = re.search(r"`([^`]+)`", cells[1]) if len(cells) > 1 else None
+        broken = len(cells) > 2 and cells[2].lower().startswith("broken")
+        if command and not broken:
             gates.append(Gate(cells[0], command.group(1)))
     return gates
 
@@ -31,5 +33,5 @@ def gate_commands(repo: Path, commit: str) -> list[Gate]:
 def setup_commands(repo: Path, commit: str) -> list[str]:
     """The commands on testing.md's `Setup:` line (dependencies a fresh clone needs before its gates), in order;
     none when the line is missing or names no command in backticks."""
-    found = re.search(r"^[-*\s]*Setup(?: command)?s?:(.*)$", doc_at(repo, commit), re.MULTILINE)
+    found = re.search(r"^[-*\s]*Setup(?: command)?s?:(.*)$", unfenced(doc_at(repo, commit)), re.MULTILINE)
     return re.findall(r"`([^`]+)`", found.group(1)) if found else []

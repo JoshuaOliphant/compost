@@ -35,9 +35,12 @@ def test_store_defaults_under_the_cases_home_until_one_is_recorded(case_repo, ca
     assert store.recorded(case_repo.path)
 
 
-def test_a_store_inside_the_repository_is_refused(case_repo):
+def test_a_store_inside_the_repository_is_refused(case_repo, monkeypatch):
     with pytest.raises(store.CaseFileError, match="outside the repository"):
         store.record_store(case_repo.path, case_repo.path / ".cases")
+    monkeypatch.setenv("COMPOST_CASES_HOME", str(case_repo.path / "cases"))
+    with pytest.raises(store.CaseFileError, match="outside the repository"):
+        store.store_dir(case_repo.path)
 
 
 def case(case_id="abc123", **changes):

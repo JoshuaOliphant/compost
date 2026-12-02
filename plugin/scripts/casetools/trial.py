@@ -3,18 +3,17 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import signal
 import subprocess
 import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from casetools.gates import gate_commands
 from casetools.sandbox import clone_at
-from casetools.score import clean_env, score
+from casetools.score import clean_env, score, stop
 from casetools.store import Case, git
 
 # What a compost lane worker uses, minus the web: a trial must solve the request from the start commit alone.
@@ -61,14 +60,15 @@ def cost_of(transcript: str) -> float | None:
 
 
 def contaminated(transcript: str, case: Case) -> bool:
-    """Whether the transcript names the answer: the fix commit (12 characters or more of its SHA), the pull request
-    (`pull/<n>` or `#<n>`), or the branch it landed from."""
-    needles = [re.escape(case.fix[:12])]
+    """Whether the transcript names the answer: the fix commit (its 7-character short SHA or more), the pull request
+    (`pull/<n>`, `(#<n>)`, `PR #<n>` or `pull request #<n>`, not any `#<n>` in prose), or the branch it landed from
+    (8 characters or more; a shorter name such as `fix` would match ordinary words)."""
+    needles = [rf"(?<![0-9a-f]){re.escape(case.fix[:7])}"]
     if case.pr:
-        needles += [rf"pull/{case.pr}\b", rf"(?<![\w&])#{case.pr}\b"]
+        needles += [rf"pull/{case.pr}\b", rf"\(#{case.pr}\)", rf"\b(?:PR|pull request) ?#{case.pr}\b"]
     if case.branch and len(case.branch) >= 8:
         needles.append(re.escape(case.branch))
-    return re.search("|".join(needles), transcript) is not None
+    return re.search("|".join(needles), transcript, re.IGNORECASE) is not None
 
 
 def attempt_patch(clone: Path, start: str) -> bytes:
@@ -95,9 +95,11 @@ def run_agent(command: list[str], request: str, cwd: Path, out: Path, timeout: f
             process.communicate(request.encode(), timeout=timeout)
             return True
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
+            stop(process)
             return False
+        except BaseException:
+            stop(process)
+            raise
 
 
 def run_trial(repo: Path, case: Case, agent_cmd: list[str], timeout: float, transcripts: Path | None = None) -> Trial:
@@ -113,9 +115,23 @@ def run_trial(repo: Path, case: Case, agent_cmd: list[str], timeout: float, tran
         seconds = round(time.monotonic() - began, 1)
         text = out.read_text(errors="replace")
         kept = out if transcripts else None
-        common = {"cost_usd": cost_of(text), "seconds": seconds, "contaminated": contaminated(text, case)}
-        patch = attempt_patch(clone, case.start)
-        if not finished:
-            return Trial(case.id, False, "timeout", transcript=kept, patch=patch, **common)
-        result = score(clone, repo, case, gates)
+        common: dict[str, Any] = {
+            "cost_usd": cost_of(text),
+            "seconds": seconds,
+            "contaminated": contaminated(text, case),
+        }
+        try:
+            patch = attempt_patch(clone, case.start)
+            if not finished:
+                return Trial(case.id, False, "timeout", transcript=kept, patch=patch, **common)
+            result = score(clone, repo, case, gates)
+        except (subprocess.CalledProcessError, OSError) as error:
+            # The agent left the clone unscorable (a git lock, a test path made a directory): its failure, not the case's.
+            detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else str(error)
+            reason = f"unscorable: {text_of(detail)}"[:300]
+            return Trial(case.id, False, reason, transcript=kept, **common)
         return Trial(case.id, result.solved, result.first_failure or "solved", transcript=kept, patch=patch, **common)
+
+
+def text_of(output: str | bytes | None) -> str:
+    return (output.decode(errors="replace") if isinstance(output, bytes) else output or "").strip()

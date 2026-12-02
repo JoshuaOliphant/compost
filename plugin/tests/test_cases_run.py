@@ -11,6 +11,7 @@ from casetools.capture import capture
 from casetools.sandbox import fix_patch
 from casetools.store import load_cases, save_case, store_dir
 from conftest import run_git
+from test_cases_health import alive
 
 
 @pytest.fixture
@@ -96,7 +97,9 @@ def test_ac12_a_transcript_naming_the_answer_marks_the_trial_contaminated(case_r
         ("see pull/7 for it", True),
         ("PR #7 fixed it", True),
         ("on branch oli-9-fix-add", True),
-        ("colour &#7; and issue #77 and item 7", False),
+        ("Fix add (#7)", True),
+        ("pull request #7 landed it", True),
+        ("colour &#7; and issue #77 and item 7, step #7", False),
         ("nothing here", False),
     ],
 )
@@ -104,6 +107,8 @@ def test_ac12_the_scan_looks_for_the_sha_pr_and_branch(case_repo, text, dirty):
     case = capture(case_repo.path, case_repo.merge, "x", "issue", pr=7, branch="oli-9-fix-add")
     assert case is not None
     assert trial.contaminated(text, case) is dirty
+    assert trial.contaminated(f"{case.fix[:7]} Merge pull request", case)
+    assert not trial.contaminated(f"0{case.fix[:7]}", case)
 
 
 def test_ac13_a_trial_past_its_limit_is_stopped_removed_and_unsolved(case_repo, store, stub_agent, clones):
@@ -112,10 +117,50 @@ def test_ac13_a_trial_past_its_limit_is_stopped_removed_and_unsolved(case_repo, 
     assert list(clones.iterdir()) == []
 
 
-def test_ac14_an_interrupted_run_removes_its_clones(case_repo, store, stub_agent, clones):
-    code, said = run(case_repo, "--n", "3", "--agent-cmd", stub_agent(extra="kill -TERM $PPID; sleep 1"))
+def test_ac14_an_interrupted_run_removes_its_clones_and_stops_its_agent(case_repo, store, stub_agent, clones, tmp_path):
+    pid = tmp_path / "agent-child.pid"
+    agent = stub_agent(extra=f"sleep 300 & echo $! > {pid}; kill -TERM $PPID; wait")
+    code, said = run(case_repo, "--n", "3", "--agent-cmd", agent)
     assert code == evalcases.INTERRUPTED and "interrupted" in said
     assert list(clones.iterdir()) == []
+    assert not alive(pid)
+
+
+def test_ac11_an_attempt_cannot_pass_by_editing_test_files_that_are_not_held_back(case_repo, store, stub_agent, clones):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    # Without the restore, unittest would import this and exit 0 before running a test.
+    cheat = "printf 'import os\\nos._exit(0)\\n' > tests/__init__.py; rm tests/test_base.py"
+    found = trial.run_trial(case_repo.path, admitted, [stub_agent(extra=cheat)], 30)
+    assert not found.solved and found.reason.startswith("Suite")
+
+
+def test_an_agent_that_leaves_the_clone_unscorable_is_an_unsolved_trial(case_repo, store, stub_agent, clones):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    found = trial.run_trial(case_repo.path, admitted, [stub_agent(extra="touch .git/index.lock")], 30)
+    assert not found.solved and found.reason.startswith("unscorable: fatal: Unable to create")
+    assert list(clones.iterdir()) == [] and trial.text_of(None) == ""
+
+
+@pytest.mark.parametrize(
+    ("args", "error"),
+    [
+        (("--case", "nope"), "not admitted cases: nope"),
+        (("--arm", "b", "--n", "2"), "run this arm at the same n"),
+    ],
+)
+def test_run_refuses_unknown_cases_and_a_second_arm_at_another_n(case_repo, store, stub_agent, tmp_path, args, error):
+    results = tmp_path / "ab.json"
+    results.write_text(json.dumps({"n": 1, "arms": {}}))
+    code, said = run(case_repo, "--results", str(results), "--agent-cmd", stub_agent(), *args)
+    assert code == evalcases.STORE_ERROR and error in said
+
+
+@pytest.mark.parametrize("text", ["{torn", "[]"])
+def test_an_unreadable_results_file_is_a_store_error(case_repo, store, stub_agent, tmp_path, text):
+    results = tmp_path / "ab.json"
+    results.write_text(text)
+    code, said = run(case_repo, "--results", str(results), "--arm", "a", "--agent-cmd", stub_agent())
+    assert code == evalcases.STORE_ERROR and "not a results file" in said
 
 
 def test_the_cost_comes_from_the_last_result_line():
@@ -153,7 +198,8 @@ def test_ac15_arms_land_in_one_results_file_with_their_gap_and_the_summary_reads
     metrics = json.loads(results.read_text())["metrics"]
     assert metrics["release_solved_rate"] == 1.0 and metrics["regressed_solved_rate"] == 0.0
     assert metrics["release_minus_regressed_solved_rate"] == 1.0 and metrics["regressed_case_solved_rates"] == [0.0]
-    assert json.loads(results.read_text())["ref"] == "b" * 40
+    written = json.loads(results.read_text())
+    assert written["ref"] == "b" * 40 and written["arms"]["regressed"]["plugin_dir"] == ""
     out = io.StringIO()
     evalcases.main(["--repo", str(case_repo.path), "summary"], out)
     summary = json.loads(out.getvalue())
@@ -185,7 +231,13 @@ def test_the_ref_defaults_to_the_plugin_checkouts_head(case_repo, store, stub_ag
 def test_a_report_with_no_trials_has_no_rate():
     summary = report.summarize([], [])
     assert summary["solved_rate"] is None and "solved rate: n/a over 0 trials" in report.render(summary)
-    assert report.metrics({"": summary}) == {"solved_rate": 0.0}
+    # An arm that ran nothing has no rate: prereg.py finds the metric missing rather than scoring a 0% nobody measured.
+    assert report.metrics({"": summary}) == {}
+    ran = {**summary, "solved_rate": 1.0, "cases": {"a": {"solved": 1, "n": 1}}}
+    assert report.metrics({"release": ran, "empty": summary}) == {
+        "release_solved_rate": 1.0,
+        "release_case_solved_rates": [1.0],
+    }
 
 
 def test_the_default_agent_command_is_used_without_agent_cmd(monkeypatch, tmp_path):

@@ -25,8 +25,9 @@ def flag_overspec(
     repo: Path, case: Case, agent_cmd: list[str], timeout: float, transcripts: Path | None = None
 ) -> Case:
     """Run one request-only attempt and flag each held-back test file it fails, with the failure output. The case goes
-    to `review` when anything is flagged, its request came from a PR description, or the attempt read the answer;
-    else to `admitted`. The attempt's cost is recorded in the case's history."""
+    to `review` when anything is flagged, its request came from a PR description, the attempt read the answer, or it
+    failed in a way no test file explains (it breaks a gate on its own, or left the clone unscorable); else to
+    `admitted`. The attempt's cost is recorded in the case's history."""
     trial = run_trial(repo, case, agent_cmd, timeout, transcripts)
     case.note(
         "attempt",
@@ -37,17 +38,25 @@ def flag_overspec(
         contaminated=trial.contaminated,
     )
     flagged: list[dict] = []
+    unattributed = None
     if trial.reason == "timeout":
         flagged = [{"test": test, "output": "the attempt timed out"} for test in test_modules(case)]
+    elif trial.reason.startswith("unscorable"):
+        unattributed = trial.reason
     elif not trial.solved:
         modules = test_modules(case)
         support = [path for path in case.tests if path not in modules]
-        for test in modules:
-            alone = scored(repo, case, case.start, trial.patch, only=[*support, test])
-            if not alone.solved:
-                flagged.append({"test": test, "check": alone.first_failure, "output": alone.tail})
+        bare = scored(repo, case, case.start, trial.patch, only=support)
+        if bare.solved:
+            for test in modules:
+                alone = scored(repo, case, case.start, trial.patch, only=[*support, test])
+                if not alone.solved:
+                    flagged.append({"test": test, "check": alone.first_failure, "output": alone.tail})
+        else:
+            unattributed = f"the attempt fails with no held-back test in place: {bare.first_failure}"
+            case.note("overspec", unattributed=unattributed, tail=bare.tail)
     case.flagged = flagged
-    to_review = bool(flagged) or case.request_source == "pr-description" or trial.contaminated
+    to_review = bool(flagged) or case.request_source == "pr-description" or trial.contaminated or bool(unattributed)
     return case.move("review" if to_review else "admitted", "overspec", flagged=[entry["test"] for entry in flagged])
 
 

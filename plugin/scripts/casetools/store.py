@@ -82,7 +82,7 @@ def repo_key(repo: Path) -> str:
 
 
 def home() -> Path:
-    return Path(os.environ.get(HOME_VAR) or Path.home() / ".claude" / "compost-cases").expanduser()
+    return Path(os.environ.get(HOME_VAR) or Path.home() / ".claude" / "compost-cases").expanduser().resolve()
 
 
 def slug(key: str) -> str:
@@ -107,18 +107,29 @@ def recorded(repo: Path) -> bool:
 
 
 def store_dir(repo: Path) -> Path:
-    """Where `repo`'s cases live: the location recorded for its key, else `<home>/<slug of key>/`."""
+    """Where `repo`'s cases live: the location recorded for its key, else `<home>/<slug of key>/`. A location inside
+    the repository (a relative or in-repo COMPOST_CASES_HOME, a hand-edited index) is refused."""
     key = repo_key(repo)
     chosen = _index().get(key)
-    return Path(chosen).expanduser() if chosen else home() / slug(key)
+    return outside(repo, Path(chosen).expanduser().resolve() if chosen else home() / slug(key))
+
+
+def outside(repo: Path, path: Path) -> Path:
+    """`path`, when it lies outside every checkout of `repo` (this worktree and the main one); else CaseFileError, since
+    the agent under test, or a commit, must never see the store."""
+    tops = {
+        Path(git(repo, "rev-parse", "--show-toplevel")).resolve(),
+        Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve().parent,
+    }
+    for top in tops:
+        if path == top or top in path.parents:
+            raise CaseFileError(path, f"the store must live outside the repository {top}")
+    return path
 
 
 def record_store(repo: Path, path: Path) -> None:
     """Record `path` as `repo`'s store. A path inside the repository is refused: the agent under test must not see it."""
-    path = path.expanduser().resolve()
-    top = Path(git(repo, "rev-parse", "--show-toplevel")).resolve()
-    if path == top or top in path.parents:
-        raise CaseFileError(path, f"the store must live outside the repository {top}")
+    path = outside(repo, path.expanduser().resolve())
     index = _index()
     index[repo_key(repo)] = str(path)
     _write(home() / "stores.json", index)

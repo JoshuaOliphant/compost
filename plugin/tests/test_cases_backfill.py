@@ -104,7 +104,9 @@ def test_ac4b_a_budget_below_the_first_estimate_runs_nothing(case_repo, backfill
 
 def test_ac4b_an_unbounded_batch_checks_every_case_and_counts_each_state(case_repo, backfilled, stub_agent):
     funnel = backfill.run_batch(case_repo.path, float("inf"), [stub_agent(cost=None)], 30)
-    assert funnel["stopped_for_budget"] is False and funnel["spent_usd"] == 0.0
+    # Attempts that report no cost count at the first-attempt estimate, never as free.
+    assert funnel["stopped_for_budget"] is False and funnel["spent_usd"] == 2 * backfill.FIRST_ATTEMPT_ESTIMATE
+    assert (funnel["total_spent_usd"], funnel["attempts_cost_unknown"]) == (0.0, 2)
     assert (funnel["unhealthy"], funnel["review"], funnel["awaiting_check"]) == (2, 2, 0)
     again = backfill.run_batch(case_repo.path, 0.0, [stub_agent(cost=None)], 30)
     assert (again["stopped_for_budget"], again["review"]) == (False, 2)
@@ -115,6 +117,14 @@ def test_a_healthy_case_left_by_a_budget_stop_goes_straight_to_its_attempt(case_
     case.state = "healthy"
     backfill.check_case(case_repo.path, case, [stub_agent(cost=0.5)], 30)
     assert [event["kind"] for event in case.history] == ["captured", "attempt", "overspec"]
+
+
+def test_ac9_rechecking_an_admitted_case_keeps_it_admitted_when_its_controls_hold(case_repo, backfilled, stub_agent):
+    case = next(case for case in load_cases(backfilled) if case.fix == case_repo.merge)
+    case.state = "admitted"
+    backfill.check_case(case_repo.path, case, [stub_agent(cost=0.5)], 30)
+    assert case.state == "admitted" and [event["kind"] for event in case.history][-2:] == ["controls", "recheck"]
+    assert not any(event["kind"] == "attempt" for event in case.history)
 
 
 @pytest.mark.parametrize("stderr", [b"fatal: patch does not apply", "fatal: patch does not apply", None])

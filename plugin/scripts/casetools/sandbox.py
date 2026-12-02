@@ -9,6 +9,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
+from casetools.capture import doc_at, is_test, named_test_dirs
 from casetools.store import Case, git
 
 UPLOAD_PACK = "git -c uploadpack.allowAnySHA1InWant=true upload-pack"
@@ -48,11 +49,31 @@ def fixed_content(repo: Path, case: Case, path: str) -> bytes:
 
 
 def stage_tests(clone: Path, repo: Path, case: Case, only: list[str] | None = None) -> None:
-    """Write each held-back test file (or just `only`) into the clone at its fix-commit content."""
-    for path in case.tests if only is None else only:
+    """Write each held-back test file (or just `only`, removing the other held-back files) into the clone at its
+    fix-commit content and mode."""
+    for path in case.tests:
         target = clone / path
+        if only is not None and path not in only:
+            target.unlink(missing_ok=True)
+            continue
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(fixed_content(repo, case, path))
+        mode = git(repo, "ls-tree", "--full-tree", "--format=%(objectmode)", case.fix, "--", path)
+        target.chmod(0o755 if mode == "100755" else 0o644)
+
+
+def restore_tests(clone: Path, repo: Path, case: Case) -> None:
+    """Put every test file the clone's commit tracks back as committed, undoing what an attempt changed or deleted in
+    them (a skip, a conftest hook); test files it added, and deletions the fix made too, stay. Which paths are tests
+    follows `capture.is_test`."""
+    dirs = named_test_dirs(doc_at(repo, case.fix))
+    removed = set(
+        git(repo, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=D", case.start, case.fix).split("\0")
+    )
+    changed = git(clone, "diff", "--name-only", "-z", "HEAD").split("\0")
+    touched = [path for path in changed if path and path not in removed and is_test(path, dirs)]
+    if touched:
+        git(clone, "checkout", "HEAD", "--", *touched)
 
 
 def altered_tests(clone: Path, repo: Path, case: Case) -> list[str]:
