@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.62.1] - 2026-12-02
+
+### Changed
+
+- `compost:finish` sets the merge method on the PR as soon as the user picks one other than a merge commit, so a merge the user clicks by hand uses it too. Without it, a user who chose squash and then merged in the forge got the default merge commit, which kept a binary the squash was meant to drop in the default branch's history.
+
 ## [0.62.0] - 2026-12-02
 
 ### Added
