@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.63.0] - 2026-12-07
+
+### Added
+
+- `compost:subtract` runs the five-step algorithm on a process, workflow, pipeline, skill, or feature, in its fixed order: question every requirement and name its owner (one with no owner is a recommendation), delete every part that can go on a branch with one commit per part and a ledger of what came back and why, run another round when fewer than 1 in 10 deletions come back, then simplify only what survived, speed up only after measuring, and automate last. Docs, tests, module shape, and the user's working style go to `prune`, `thin`, `deepen`, and `automate-me` (OLI-289).
+
 ## [0.62.1] - 2026-12-02
 
 ### Changed

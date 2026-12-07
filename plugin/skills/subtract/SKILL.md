@@ -1,0 +1,93 @@
+---
+name: subtract
+description: Runs the five-step algorithm on a process, workflow, pipeline, skill, or feature in its fixed order - question every requirement and who owns it, delete every part that can go (if under a tenth of the deletions come back, it did not delete enough), simplify only what survived, then speed it up, then automate. Use when the user says "question the requirements", "what can we delete", "make the requirements less dumb", "strip this down", "simplify this process", "this workflow is too heavy", "run the algorithm on", or "before we automate this", or asks to speed up or automate something no one has yet tried to delete.
+---
+
+# Subtract
+
+The commonest mistake of a smart engineer is to optimize a thing that should not exist; an
+agent's is to automate it. This skill runs the five-step algorithm Musk repeats at Tesla and
+SpaceX (Walter Isaacson, *Elon Musk*, 2023): question the requirements, delete, simplify, speed
+up, automate. The order is the method. Each step works only on what the step before it left, so
+no step runs early and none is skipped: a step simplified before anyone tried to delete it is
+effort spent on a part that may go. The why is in
+[subtract before you add](../../canon/subtract-before-you-add.md).
+
+A target is anything made of parts or steps: a CI pipeline, a release process, a skill's steps, a
+hook, a feature's options, a config, a recurring chore. Some parts have a compost skill that
+deletes or reshapes that kind of thing with better evidence than this skill has; subtract finds
+them as parts and hands them on.
+
+## Steps
+
+1. **Pin the target and its check.** Name the target, what it is for (the outcome someone would
+   miss if it went), and the check that shows it still delivers: a gate, the smoke command in
+   `docs/agents/testing.md`'s `## Run`, an end-to-end run, a metric. Without a check, a deletion
+   can't be judged; build one first, or say in the report that the deletions are unproven. Then
+   list every part: each step, check, option, flag, file, hook, doc rule, scheduled run. Read the
+   code and `git log`, not only what the docs say the target does.
+
+2. **Question every requirement.** For each part, write the requirement it serves and that
+   requirement's owner: a named person, an issue, an ADR, or a commit whose author gave a reason.
+   "The team", "CI", "best practice", and "it was always there" are not owners, and a requirement with no owner is a recommendation,
+   not a rule. Sort each:
+   - **Hard:** physics, or a contract with someone outside the repo (a published interface, a
+     regulation, users' data), or a test pinning behavior its owner still wants.
+   - **Owned:** a named owner whose reason still holds today. Check the reason against now, not
+     against the day it was written.
+   - **Recommendation:** no owner, or an owner whose reason no longer holds. It may go.
+
+   Then make the requirements less dumb: merge duplicates, drop one that only serves another
+   already met, loosen one stated more precisely than anything needs. When the user owns a
+   requirement you would drop, ask them; when someone outside the session owns it (an upstream,
+   another team), file the question rather than decide it.
+
+3. **Delete every part you can.** Delete every recommendation, and every part whose requirement
+   another part already meets. Delete for real, on a branch, one commit per part so each can come
+   back alone, then run the step 1 check. Put a part back only on evidence: the check goes red for
+   a requirement that survived step 2, a real use turns up (a caller, a log line, a run that needs
+   it), or the owner says no. "Might need it", "cheap to keep", and unease are not evidence. Keep
+   a ledger, one row per part tried:
+
+   | Part | Requirement (owner) | Sort | Commit | Came back | Evidence |
+   |---|---|---|---|---|---|
+
+   The put-back rate is the share of deleted parts that came back. When fewer than 1 in 10 came
+   back (with under ten deletions, when none did), you were too careful: run another round over
+   what you kept, with the bar raised to "keep only what a hard or owned requirement needs".
+   Stop when a round puts back a tenth or more, or finds nothing new to delete, and say which.
+   Docs go to `compost:prune` and tests to `compost:thin`, which weigh their parts against the
+   code and a kill matrix; enter what they delete and keep in the ledger. A deletion that reaches
+   past the repo (data, a published interface, a job on a server) waits for the user's yes; inside
+   an unattended run, everything else stays on the branch for review.
+
+4. **Simplify what survived.** Work only on parts the ledger kept. Fewer moving parts, branches,
+   files, and options; plainer names; steps that always run together become one. A module whose
+   interface is the trouble goes to `compost:deepen`. When the simplest form of a part is no part,
+   go back to step 3: step 3 missed it, and adding an abstraction to tidy it is the mistake this
+   order exists to stop.
+
+5. **Speed up what is left.** Measure first: time each surviving step on a real run and work on
+   the slowest, by the method in diagnose's [benchmarks](../diagnose/references/benchmarks.md).
+   Count cycle time too, the wait until someone learns a change is wrong, since a slow loop is
+   paid on every change. Run the step 1 check after each speedup.
+
+6. **Automate last.** Automate only what survived steps 2 to 5 and repeats: a script, a hook, a
+   CI check, a scheduled run, a Jev check. An automated step is harder to question later, so a
+   part no one could justify in step 2 never gets automated. When a mistake keeps recurring,
+   prefer a check that makes it impossible
+   ([make mistakes impossible](../../canon/make-mistakes-impossible.md)). The user's own way of
+   working goes to `compost:automate-me`.
+
+7. **Report.** Lead with counts: parts before, deleted, put back, the put-back rate, and rounds.
+   Then the requirement table, the ledger, what was simplified, timings before and after, what
+   was automated, and what waits on whom. File an issue per change found but not made: an owner
+   who said wait, a deletion past the repo, a behavior change the user reviews first. Commit the
+   deletions on their own, before any simplifying, so each step's diff reads alone.
+
+## Next moves
+
+- `compost:verify` on the branch before calling any deletion done.
+- `compost:prune` and `compost:thin` for the docs and tests step 3 found.
+- `compost:deepen` when step 4 lands on a module's interface.
+- `compost:finish` to open the pull request.
