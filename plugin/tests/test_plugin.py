@@ -706,7 +706,8 @@ def test_verify_stamps_only_on_done_and_finish_sends_an_unstamped_head_back_to_v
 
 def test_readme_lists_every_skill():
     readme = (PLUGIN_ROOT / "README.md").read_text()
-    listed = set(re.findall(r"^\| `([a-z-]+)` \|", readme, re.M))
+    table = readme.split("| Skill | When |", 1)[1].split("\n\n", 1)[0]
+    listed = set(re.findall(r"^\| `([a-z-]+)` \|", table, re.M))
     assert {path.name for path in SKILLS} <= listed
 
 
@@ -732,19 +733,28 @@ def test_subtract_runs_the_five_steps_in_order():
         pytest.param(
             SUBTRACT_STEPS[1],
             (
+                "Try every part",
                 "one commit per part",
                 "ledger",
                 "1 in 10",
                 "another round",
+                "owner reaffirms",
+                "say which",
                 "not evidence",
                 "compost:prune",
                 "compost:thin",
             ),
             id="AC-4-ledger-and-put-back-bar",
         ),
-        pytest.param(SUBTRACT_STEPS[2], ("compost:deepen", "back to step"), id="AC-2-simplify-only-survivors"),
-        pytest.param(SUBTRACT_STEPS[3], ("Measure first", "benchmarks.md"), id="AC-2-speed-up-measured"),
-        pytest.param(SUBTRACT_STEPS[4], ("never gets automated", "compost:automate-me"), id="AC-5-automate-last"),
+        pytest.param(
+            SUBTRACT_STEPS[2],
+            ("ledger row", "Commit the deletions", "compost:deepen", "back to step"),
+            id="AC-2-simplify-only-survivors",
+        ),
+        pytest.param(SUBTRACT_STEPS[3], ("ledger row", "Measure first", "benchmarks.md"), id="AC-2-speed-up-measured"),
+        pytest.param(
+            SUBTRACT_STEPS[4], ("ledger row", "never gets automated", "`/compost:automate-me`"), id="AC-5-automate-last"
+        ),
     ],
 )
 def test_subtract_steps_keep_their_rules_and_hand_parts_to_the_specialists(step, phrases):

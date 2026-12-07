@@ -42,48 +42,53 @@ them as parts and hands them on.
    requirement you would drop, ask them; when someone outside the session owns it (an upstream,
    another team), file the question rather than decide it.
 
-3. **Delete every part you can.** Delete every recommendation, and every part whose requirement
-   another part already meets. Delete for real, on a branch, one commit per part so each can come
-   back alone, then run the step 1 check. Put a part back only on evidence: the check goes red for
-   a requirement that survived step 2, a real use turns up (a caller, a log line, a run that needs
-   it), or the owner says no. "Might need it", "cheap to keep", and unease are not evidence. Keep
-   a ledger, one row per part tried:
+3. **Delete every part you can.** Try every part, the hard and owned ones included, so each gets a
+   ledger row. Delete for real, on a branch, every recommendation and every part whose requirement
+   another part already meets, one commit per part so each can come back alone, then run the step
+   1 check. For a hard or owned part, write down what its deletion would break that nothing else
+   covers; when you can't name it, it is a recommendation after all and goes. Put a part back only
+   on evidence: the check goes red for a requirement that survived step 2, a real use turns up (a
+   caller, a log line, a run that needs it), or the owner says no. "Might need it", "cheap to
+   keep", and unease are not evidence. Keep a ledger, one row per part tried:
 
    | Part | Requirement (owner) | Sort | Commit | Came back | Evidence |
    |---|---|---|---|---|---|
 
-   The put-back rate is the share of deleted parts that came back. When fewer than 1 in 10 came
-   back (with under ten deletions, when none did), you were too careful: run another round over
-   what you kept, with the bar raised to "keep only what a hard or owned requirement needs".
-   Stop when a round puts back a tenth or more, or finds nothing new to delete, and say which.
-   Docs go to `compost:prune` and tests to `compost:thin`, which weigh their parts against the
-   code and a kill matrix; enter what they delete and keep in the ledger. A deletion that reaches
-   past the repo (data, a published interface, a job on a server) waits for the user's yes; inside
-   an unattended run, everything else stays on the branch for review.
+   The put-back rate is the share of deleted parts that came back, given as a count ("2 of 14").
+   When fewer than 1 in 10 came back (with under ten deletions, when none did), you were too
+   careful: run another round over what you kept, with a higher bar. An owned part stays only when
+   its owner reaffirms the reason today; a part pinned only by a test of the repo's own is owned,
+   not hard; a part another kept part could cover with a small change goes. Stop when a round puts
+   back a tenth or more, or finds nothing new to delete, and say which. Docs go to `compost:prune`
+   and tests to `compost:thin`, which weigh their parts against the code and a kill matrix; enter
+   what they delete and keep in the ledger. A deletion that reaches past the repo (data, a
+   published interface, a job on a server) waits for the user's yes; inside an unattended run,
+   everything else stays on the branch for review.
 
-4. **Simplify what survived.** Work only on parts the ledger kept. Fewer moving parts, branches,
-   files, and options; plainer names; steps that always run together become one. A module whose
-   interface is the trouble goes to `compost:deepen`. When the simplest form of a part is no part,
-   go back to step 3: step 3 missed it, and adding an abstraction to tidy it is the mistake this
-   order exists to stop.
+4. **Simplify what survived.** Commit the deletions first, so each step's diff reads alone. Then
+   work only on parts whose ledger row says kept. Fewer moving parts, branches, files, and
+   options; plainer names; steps that always run together become one. A module whose interface is
+   the trouble goes to `compost:deepen`. When the simplest form of a part is no part, go back to
+   step 3: step 3 missed it, and adding an abstraction to tidy it is the mistake this order exists
+   to stop.
 
-5. **Speed up what is left.** Measure first: time each surviving step on a real run and work on
-   the slowest, by the method in diagnose's [benchmarks](../diagnose/references/benchmarks.md).
-   Count cycle time too, the wait until someone learns a change is wrong, since a slow loop is
-   paid on every change. Run the step 1 check after each speedup.
+5. **Speed up what is left.** Only parts with a kept ledger row. Measure first: time each one on a
+   real run and work on the slowest, by the method in diagnose's
+   [benchmarks](../diagnose/references/benchmarks.md). Count cycle time too, the wait until
+   someone learns a change is wrong, since a slow loop is paid on every change. Run the step 1
+   check after each speedup.
 
-6. **Automate last.** Automate only what survived steps 2 to 5 and repeats: a script, a hook, a
-   CI check, a scheduled run, a Jev check. An automated step is harder to question later, so a
-   part no one could justify in step 2 never gets automated. When a mistake keeps recurring,
-   prefer a check that makes it impossible
-   ([make mistakes impossible](../../canon/make-mistakes-impossible.md)). The user's own way of
-   working goes to `compost:automate-me`.
+6. **Automate last.** Automate only what has a kept ledger row and repeats: a script, a hook, a CI
+   check, a scheduled run, a Jev check. An automated step is harder to question later, so a part
+   no one could justify in step 2 never gets automated. When a mistake keeps recurring, prefer a
+   check that makes it impossible ([make mistakes impossible](../../canon/make-mistakes-impossible.md)).
+   When the part is the user's own way of working, tell them to run `/compost:automate-me`, which
+   only they can start.
 
 7. **Report.** Lead with counts: parts before, deleted, put back, the put-back rate, and rounds.
-   Then the requirement table, the ledger, what was simplified, timings before and after, what
-   was automated, and what waits on whom. File an issue per change found but not made: an owner
-   who said wait, a deletion past the repo, a behavior change the user reviews first. Commit the
-   deletions on their own, before any simplifying, so each step's diff reads alone.
+   Then the requirement table with each owner, the ledger, what was simplified, timings before and
+   after, what was automated, and what waits on whom. File an issue per change found but not made:
+   an owner who said wait, a deletion past the repo, a behavior change the user reviews first.
 
 ## Next moves
 
