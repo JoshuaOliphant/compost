@@ -10,7 +10,7 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 ### Fixed
 
-- `/compost:review-changes` takes `dir`, the checkout under review, and tells every agent it spawns to run its commands there; `compost:review` passes the repo root. A session that started outside the repo (every cloud thread session starts in `/home/user`) had its scope agent read another checkout's git and report an empty diff, so reviews fell back to the by-hand path (OLI-291).
+- `/compost:review-changes` takes `dir`, the checkout under review, and tells every agent it spawns to run its commands there; `compost:review` passes the repo root, and its by-hand fallback tells its agents the same. A session that started outside the repo (every cloud thread session starts in `/home/user`) had its scope agent read another checkout's git and report an empty diff, so reviews fell back to the by-hand path (OLI-291).
 
 ### Removed
 
