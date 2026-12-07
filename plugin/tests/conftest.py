@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "scripts" / "lint"))
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts" / "review_diff"))
 
 import pile
+from casetools import sandbox
 from jevtools import core
 
 PLUGIN_ROOT = Path(__file__).parent.parent
@@ -83,6 +84,23 @@ def skill_drift_hit() -> dict:
 def private_jev_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(core, "CACHE", tmp_path / "jev-cache.json")
     return tmp_path / "jev-cache.json"
+
+
+REAL_LSOF = sandbox.LSOF
+
+
+@pytest.fixture(autouse=True)
+def reap_from_proc(monkeypatch):
+    """Where /proc exists, an eval clone's removal finds what still works in it from /proc (~1 ms) instead of lsof
+    (~25 ms a call, at least one per clone, ~8 s a suite). Both paths list the same processes; the tests that are
+    about lsof take `real_lsof`."""
+    if Path("/proc/self/cwd").exists():
+        monkeypatch.setattr(sandbox, "LSOF", "no-lsof-in-unit-tests")
+
+
+@pytest.fixture
+def real_lsof(monkeypatch):
+    monkeypatch.setattr(sandbox, "LSOF", REAL_LSOF)
 
 
 @pytest.fixture(autouse=True)

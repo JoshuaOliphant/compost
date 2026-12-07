@@ -263,7 +263,8 @@ def test_a_descendant_that_left_the_group_does_not_hang_the_timeout(tmp_path, mo
         os.kill(int(pid.read_text()), signal.SIGKILL)
 
 
-def test_a_clone_is_removed_with_what_still_works_in_it(case_repo, tmp_path):
+def test_a_clone_is_removed_with_what_still_works_in_it(case_repo, tmp_path, real_lsof, monkeypatch):
+    monkeypatch.setattr(sandbox, "SETTLE", 0.05)
     pid = tmp_path / "detached.pid"
     (tmp_path / "detach.py").write_text(DETACHED)
     with sandbox.clone_at(case_repo.path, case_repo.merge) as clone:
@@ -287,6 +288,7 @@ def test_without_lsof_the_processes_come_from_proc(tmp_path, monkeypatch):
     (proc / "3" / "cwd").write_text("not a link")
     monkeypatch.setattr(sandbox, "LSOF", "no-such-lsof-here")
     monkeypatch.setattr(sandbox, "PROC", proc)
+    monkeypatch.setattr(sandbox, "SETTLE", 0)  # the fake /proc keeps listing the killed sleeper: every pass settles
     sandbox.remove(clone)
     assert not clone.exists() and sleeper.wait(timeout=5) == -signal.SIGKILL
 
