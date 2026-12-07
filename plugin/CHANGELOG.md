@@ -6,7 +6,7 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 ### Added
 
-- `compost:subtract` runs the five-step algorithm on a process, workflow, pipeline, skill, or feature, in its fixed order: question every requirement and name its owner (one with no owner is a recommendation), delete every part that can go on a branch with one commit per part and a ledger of what came back and why, run another round when fewer than 1 in 10 deletions come back, then simplify only what survived, speed up only after measuring, and automate last. Every part gets a ledger row, the hard and owned ones too; the second round keeps an owned part only when its owner reaffirms it. Docs, tests, and module shape go to `prune`, `thin`, and `deepen`, and the user is pointed to `/compost:automate-me` for their own working style (OLI-289).
+- `compost:subtract` runs the five-step algorithm on a process, workflow, pipeline, skill, or feature, in its fixed order: question every requirement and name its owner (one with no owner is a recommendation), delete every part that can go on a branch with one commit per part and a ledger of what came back and why, run another round when fewer than 1 in 10 deletions come back, then simplify only what survived, speed up only after measuring, and automate last. Every part gets a ledger row, the hard and owned ones too; the second round keeps a part the user owns only when they reaffirm it, and one owned by a document only when its reason still holds. Docs, tests, and module shape go to `prune`, `thin`, and `deepen`, and the user is pointed to `/compost:automate-me` for their own working style (OLI-289).
 
 ## [0.62.1] - 2026-12-02
 

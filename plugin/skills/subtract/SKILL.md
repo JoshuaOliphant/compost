@@ -51,14 +51,19 @@ them as parts and hands them on.
    caller, a log line, a run that needs it), or the owner says no. "Might need it", "cheap to
    keep", and unease are not evidence. Keep a ledger, one row per part tried:
 
-   | Part | Requirement (owner) | Sort | Commit | Came back | Evidence |
+   | Part | Requirement (owner) | Sort | Commit | Outcome | Evidence |
    |---|---|---|---|---|---|
+
+   Outcome is `deleted`, `came back`, or `kept` (argued for, never deleted); the parts that
+   survive are those whose row says `came back` or `kept`.
 
    The put-back rate is the share of deleted parts that came back, given as a count ("2 of 14").
    When fewer than 1 in 10 came back (with under ten deletions, when none did), you were too
-   careful: run another round over what you kept, with a higher bar. An owned part stays only when
-   its owner reaffirms the reason today; a part pinned only by a test of the repo's own is owned,
-   not hard; a part another kept part could cover with a small change goes. Stop when a round puts
+   careful: run another round over what you kept, with a higher bar. A part the user owns stays only
+   when they reaffirm the reason today; one owned by an issue, ADR, or commit stays only when its
+   reason still holds against today's code, checked again; one owned outside the session stays,
+   with its question filed. A part pinned only by a test of the repo's own is owned, not hard; a
+   part another surviving part could cover with a small change goes. Stop when a round puts
    back a tenth or more, or finds nothing new to delete, and say which. Docs go to `compost:prune`
    and tests to `compost:thin`, which weigh their parts against the code and a kill matrix; enter
    what they delete and keep in the ledger. A deletion that reaches past the repo (data, a
@@ -66,19 +71,19 @@ them as parts and hands them on.
    everything else stays on the branch for review.
 
 4. **Simplify what survived.** Commit the deletions first, so each step's diff reads alone. Then
-   work only on parts whose ledger row says kept. Fewer moving parts, branches, files, and
+   work only on parts whose ledger row survived. Fewer moving parts, branches, files, and
    options; plainer names; steps that always run together become one. A module whose interface is
    the trouble goes to `compost:deepen`. When the simplest form of a part is no part, go back to
    step 3: step 3 missed it, and adding an abstraction to tidy it is the mistake this order exists
    to stop.
 
-5. **Speed up what is left.** Only parts with a kept ledger row. Measure first: time each one on a
+5. **Speed up what is left.** Only parts whose ledger row survived. Measure first: time each one on a
    real run and work on the slowest, by the method in diagnose's
    [benchmarks](../diagnose/references/benchmarks.md). Count cycle time too, the wait until
    someone learns a change is wrong, since a slow loop is paid on every change. Run the step 1
    check after each speedup.
 
-6. **Automate last.** Automate only what has a kept ledger row and repeats: a script, a hook, a CI
+6. **Automate last.** Automate only what has a surviving ledger row and repeats: a script, a hook, a CI
    check, a scheduled run, a Jev check. An automated step is harder to question later, so a part
    no one could justify in step 2 never gets automated. When a mistake keeps recurring, prefer a
    check that makes it impossible ([make mistakes impossible](../../canon/make-mistakes-impossible.md)).
