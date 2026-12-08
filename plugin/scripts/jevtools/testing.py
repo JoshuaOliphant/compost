@@ -1,4 +1,4 @@
-# ABOUTME: Jev tools for fitting tests into a suite and proving them: find-test, duplicate-test, ac-exercised,
+# ABOUTME: Jev tools for fitting tests into a suite and proving them: find-test, duplicate-test,
 # ABOUTME: test-value, and claim-backed. Code gathers the candidates; Jev picks or checks; thresholds below decide.
 import ast
 import asyncio
@@ -22,7 +22,6 @@ NEIGHBOURS = 5
 DUPLICATE = 0.5
 WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+")
 
-EXERCISED = 0.5
 
 CONTEXT_LINES = 4
 EXCLUDE_BELOW = 1.5
@@ -209,62 +208,6 @@ async def compare(jev, change: dict) -> dict:
 async def duplicate_test(jev, gathered: dict) -> dict:
     tests = await asyncio.gather(*(compare(jev, change) for change in gathered["changes"]))
     return {"base": gathered["base"], "tests": list(tests)}
-
-
-def gather_mapped(payload: dict) -> dict:
-    criteria = payload.get("criteria")
-    if not isinstance(criteria, list) or not criteria:
-        raise BadInput("input needs `criteria`: a list of {id, text, test}")
-    for criterion in criteria:
-        require(criterion, "id", "text", "test")
-    tests = suite.collect(Path(payload.get("repo", ".")), FULL_SOURCE_CHARS)
-    return {"criteria": [mapped(criterion, tests) for criterion in criteria]}
-
-
-def mapped(criterion: dict, tests: dict[str, str]) -> dict:
-    """A case rides on the node id as pytest's `test[case]` or Go's `TestX/case` subtest. A test whose own name
-    holds a slash (a JS `it("a/b")`) matches whole before any slash is read as a subtest."""
-    function, _, case = criterion["test"].partition("[")
-    case = case.removesuffix("]")
-    path, separator, name = function.rpartition("::")
-    if not case and function not in tests and "/" in name:
-        name, _, case = name.partition("/")
-        function = f"{path}{separator}{name}"
-    return {**criterion, "case": case or None, "source": tests.get(function)}
-
-
-ASSERTS_THEN = Noul(
-    instructions=(
-        "`criterion` is an acceptance criterion in Given/When/Then form. `test.source` is the test mapped to it. "
-        "When `test.case` is set, only the parametrized case with that id is mapped: judge that one row and "
-        "ignore the others. Do the test's assertions check the outcome the criterion's Then states, in the "
-        "situation its Given and When describe? Answer no when the test runs the code without asserting that "
-        "outcome, asserts a different outcome, or sets up a different situation."
-    )
-)
-
-
-async def exercise(jev, criterion: dict) -> dict:
-    found = {"id": criterion["id"], "test": criterion["test"]}
-    if criterion["source"] is None:
-        return {**found, "exercised": False, "probability": None, "reason": "no test with this node id"}
-    state = {
-        "criterion": criterion["text"],
-        "test": {"id": criterion["test"], "case": criterion["case"], "source": criterion["source"]},
-    }
-    answers = await jev.ask("ac-exercised", state, {"asserts_then": ASSERTS_THEN})
-    probability = answers.noul("asserts_then")
-    return {**found, "exercised": probability >= EXERCISED, "probability": round(probability, 3)}
-
-
-@tool(
-    "ac-exercised",
-    "Whether the test mapped to each acceptance criterion actually asserts the criterion's Then.",
-    gather_mapped,
-)
-async def ac_exercised(jev, gathered: dict) -> dict:
-    results = await asyncio.gather(*(exercise(jev, c) for c in gathered["criteria"]))
-    return {"criteria": list(results), "to_read": [r["id"] for r in results if not r["exercised"]]}
 
 
 TEST_VALUE_LEVELS = [

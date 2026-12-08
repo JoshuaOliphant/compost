@@ -1,9 +1,7 @@
-# ABOUTME: Live evals for the review Jev tools against labeled cases in compost-evals (COMPOST_EVALS) (real findings, commits, and files
-# ABOUTME: from claude-plugins, where compost lived until 0.33.0; CLAUDE_PLUGINS points at a checkout). Marked jev, so they only run with `pytest -m jev`; each prints its measurements and asserts a floor.
+# ABOUTME: Live evals for the review Jev tools (canon-pick, locate) against labeled cases in compost-evals (COMPOST_EVALS).
+# ABOUTME: Marked jev, so they only run with `pytest -m jev`; each prints its measurements and asserts a floor.
 import asyncio
 import json
-import os
-from collections import defaultdict
 
 import jev
 import pytest
@@ -11,14 +9,6 @@ from conftest import evals_dir
 from jevtools import review
 
 pytestmark = pytest.mark.jev
-
-
-def claude_plugins() -> str:
-    """The review-risk cases name commits from compost's years in claude-plugins, so they run against a checkout of it."""
-    configured = os.environ.get("CLAUDE_PLUGINS")
-    if not configured:
-        pytest.skip("set CLAUDE_PLUGINS to a checkout of JoshuaOliphant/claude-plugins to run the review-risk evals")
-    return configured
 
 
 def cases(name: str) -> list[dict]:
@@ -29,52 +19,6 @@ def run(name: str, payload: dict) -> dict:
     result = asyncio.run(jev.run(name, payload))
     print(f"{name}: {result['jev']['input_tokens']} input tokens")
     return result
-
-
-def test_triage_finding_sends_serious_findings_to_a_skeptic():
-    labeled = cases("triage-finding")
-    findings = [{key: case[key] for key in ("file", "line", "claim", "evidence", "hunk")} for case in labeled]
-    triaged = run("triage-finding", {"findings": findings})["findings"]
-    exact = sum(case["severity"] == got["severity"] for case, got in zip(labeled, triaged, strict=True))
-    serious = [got for case, got in zip(labeled, triaged, strict=True) if case["severity"] in ("blocker", "major")]
-    light = [got for case, got in zip(labeled, triaged, strict=True) if case["severity"] not in ("blocker", "major")]
-    for case, got in zip(labeled, triaged, strict=True):
-        p = got["probabilities"]
-        print(
-            f"{case['severity']:>13} -> {got['severity']:<13} serious={p['blocker'] + p['major']:.2f} "
-            f"conf={got['confidence']:.2f} skeptic={got['worth_skeptic']}  {case['claim'][:60]}"
-        )
-    caught = sum(got["worth_skeptic"] for got in serious)
-    spared = sum(not got["worth_skeptic"] for got in light)
-    print(
-        f"exact severity {exact}/{len(labeled)}; serious sent to a skeptic {caught}/{len(serious)}; "
-        f"minor or not-a-finding spared one {spared}/{len(light)}"
-    )
-    assert caught / len(serious) >= 0.9
-    assert spared / len(light) >= 0.6
-
-
-def test_review_risk_flags_structural_files():
-    labeled = cases("review-risk")
-    by_range = defaultdict(list)
-    for case in labeled:
-        by_range[(case["base"], case["head"])].append(case)
-    scored = []
-    for (base, head), group in by_range.items():
-        files = {
-            entry["file"]: entry
-            for entry in run("review-risk", {"repo": claude_plugins(), "base": base, "head": head})["files"]
-        }
-        scored.extend((case, files[case["file"]]) for case in group)
-    for case, got in sorted(scored, key=lambda pair: pair[1]["score"]):
-        print(f"level {case['level']} structural={case['structural']!s:5} score={got['score']:.2f}  {case['file']}")
-    right = sum(case["structural"] == got["structural"] for case, got in scored)
-    flagged = [case for case, got in scored if got["structural"]]
-    structural = [case for case, _ in scored if case["structural"]]
-    precision = sum(case["structural"] for case in flagged) / max(len(flagged), 1)
-    recall = sum(got["structural"] for case, got in scored if case["structural"]) / len(structural)
-    print(f"accuracy {right}/{len(scored)}; precision {precision:.2f}; recall {recall:.2f} at {review.STRUCTURAL}")
-    assert right / len(scored) >= 0.8
 
 
 def test_canon_pick_loads_the_essays_a_reviewer_needs():

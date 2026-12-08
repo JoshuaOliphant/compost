@@ -1,9 +1,9 @@
 // ABOUTME: Compost's review workflow: Standards and Spec reviewers in parallel over a branch diff, or one reviewer on both for a small one.
-// ABOUTME: Skeptics try to refute each finding worth one (Jev's triage, else every blocker and major); survivors, refutations, and unjudged findings come back side by side.
+// ABOUTME: Skeptics try to refute each blocker and major finding; survivors, refutations, and unjudged findings come back side by side.
 export const meta = {
   name: 'review-changes',
-  description: 'Review a branch along two axes, Standards and Spec (one reviewer on both for a small, non-structural diff), then have skeptics try to refute every finding worth one (by Jev triage, else every blocker and major)',
-  whenToUse: 'compost:review is the normal entry point: it runs this workflow, runs the harness code review beside it, and works through the findings; call this directly only for the two axes alone. After verify passes on an issue, or whenever a branch or work-in-progress diff needs review, whatever its size. Pass {base, head, issue, spec, since, prior, skeptics, jev, full}, all optional: base defaults to the merge-base with the default branch, head to HEAD, issue to one found in the commits or branch name, spec (the issue text, fetched by the caller; scope then fetches nothing) to none, since (the head the last review round reviewed; reviewers then judge only what changed after it) and prior (the findings and rulings of that round, which reviewers and skeptics are told) to none, skeptics (votes per finding worth a skeptic) to 1, jev (the path to compost scripts/jev.py, which ranks files by structural risk) to this plugin\'s own copy, full (force separate Standards and Spec reviewers on a small diff) to false. A diff of 50 changed lines or fewer that Jev ranks and finds not structural gets one reviewer covering both axes. A bare string is treated as base.',
+  description: 'Review a branch along two axes, Standards and Spec (one reviewer on both for a small, non-structural diff), then have skeptics try to refute every blocker and major finding',
+  whenToUse: 'compost:review is the normal entry point: it runs this workflow, runs the harness code review beside it, and works through the findings; call this directly only for the two axes alone. After verify passes on an issue, or whenever a branch or work-in-progress diff needs review, whatever its size. Pass {base, head, issue, spec, since, prior, skeptics, full}, all optional: base defaults to the merge-base with the default branch, head to HEAD, issue to one found in the commits or branch name, spec (the issue text, fetched by the caller; scope then fetches nothing) to none, since (the head the last review round reviewed; reviewers then judge only what changed after it) and prior (the findings and rulings of that round, which reviewers and skeptics are told) to none, skeptics (votes per finding worth a skeptic) to 1, full (force separate Standards and Spec reviewers on a small diff) to false. A diff of 50 changed lines or fewer that the scope agent rates and finds not structural gets one reviewer covering both axes. A bare string is treated as base.',
   phases: [
     { title: 'Scope', detail: 'pin the base, the diff, the spec, and the standards sources; rank files by structural risk' },
     { title: 'Standards', detail: 'reviewer against instructions files, CONTEXT.md, ADRs, the canon, and the REVIEW.md checks the diff triggers (on a small diff, one light reviewer covers both axes here); skeptics refute each finding worth one' },
@@ -14,7 +14,6 @@ export const meta = {
 const input = typeof args === 'object' && args !== null ? args : { base: args }
 const skepticsPerFinding = input.skeptics || 1
 const head = input.head || 'HEAD'
-const jevScript = input.jev || ''
 // A caller holding the issue text (one whose tracker the lean scope agent cannot read, such as an MCP-only one) passes it in.
 const givenSpec = typeof input.spec === 'string' && input.spec.trim() ? input.spec : ''
 // The workflow runs the two axes and their skeptics; the harness's own code review is the caller's to run.
@@ -23,7 +22,7 @@ const forceFull = Boolean(input.full)
 // A re-review round names the head the last round reviewed (since) and that round's findings with their rulings (prior).
 const since = typeof input.since === 'string' ? input.since.trim() : ''
 const prior = typeof input.prior === 'string' ? input.prior.trim() : ''
-// At or under this many changed lines, with Jev finding no structural file, one reviewer covers both axes.
+// At or under this many changed lines, with no file rated structural, one reviewer covers both axes.
 const LIGHT_MAX_CHANGED_LINES = 50
 
 // The new-side lines a diff changed, per file: what tells a finding about this diff from one about code it left alone.
@@ -106,10 +105,10 @@ const SCOPE_SCHEMA = {
     problem: { type: 'string', description: 'Why scoping failed; empty on success' },
     risk: {
       type: 'object',
-      description: 'Copied from jev.py review-risk; omit when no jev path was given',
+      description: 'Your structural risk rating of each changed file (step 4)',
       required: ['ranked', 'structural', 'files'],
       properties: {
-        ranked: { type: 'boolean', description: 'false when review-risk exited non-zero' },
+        ranked: { type: 'boolean', description: 'false when you could not rate every changed file' },
         structural: { type: 'boolean' },
         files: {
           type: 'array',
@@ -119,7 +118,7 @@ const SCOPE_SCHEMA = {
             properties: { file: { type: 'string' }, score: { type: 'number' }, structural: { type: 'boolean' } },
           },
         },
-        problem: { type: 'string', description: 'The first line of stderr when review-risk failed' },
+        problem: { type: 'string', description: 'Why a file could not be rated, when ranked is false' },
       },
     },
   },
@@ -159,7 +158,6 @@ const FINDINGS_SCHEMA = {
           },
           claim: { type: 'string' },
           evidence: { type: 'string', description: 'The rule or AC-N quoted with its file, plus the code quoted at file:line' },
-          skeptic: { type: 'boolean', description: 'worth_skeptic from jev.py triage-finding; omit when Jev was unavailable' },
         },
       },
     },
@@ -266,11 +264,10 @@ const specStep = givenSpec
   ? 'The spec was passed in by the caller: do not fetch any issue or spec file. Set spec to `{found: false, source: "", id: "", text: ""}`; the workflow uses the text it was given.'
   : `${issueHint} Fetch it, with its comments, using the read command docs/agents/issue-tracker.md gives for this repo's tracker, and pass the id to it exactly as written: it may be dotted (bd-a1b2.3) or name another project (group/project#12), so never turn it into a number or drop its project. Only if that file is missing, use \`gh api repos/{owner}/{repo}/issues/<n>\` and \`gh api repos/{owner}/{repo}/issues/<n>/comments --paginate\`. Wherever the read goes through \`gh\`, use \`gh api\` (REST): \`gh issue view\` goes through GraphQL, which cloud sessions block. Copy the spec into spec.text with every heading in it, verbatim: its user stories, every AC-N, and any interfaces, under the headings they sit under (a heading can say which repository a criterion belongs to). If an issue was given and fetching it fails, set spec to \`{found: false, source: "", id: "", text: "", problem: "<the error you got>"}\` and carry on with the rest. Set spec.id to the id of the issue you fetched, as the tracker writes it, or "" for a spec file.`
 
-const jevCommand = jevScript ? `\`uv run ${jevScript} review-risk --input <file>\`` : 'review-risk with the jev.py your agent definition names'
 const deltaStep = since
   ? `\n5. This is a re-review: the last round reviewed \`${since}\`. Resolve it with \`git rev-parse\` and check \`git merge-base --is-ancestor <since-sha> <head-sha>\`. If it does not resolve or is not an ancestor (the branch was rebased), set delta to \`{used: false, since: "${since}", changed: [], problem: "<why>"}\`. Otherwise set delta to \`{used: true, since: "<since-sha>", changed}\`, reading changed from \`git diff -U0 <since-sha> <head-sha> -- <the changed files>\` the same way as in step 1.`
   : ''
-const riskStep = `\n4. Rank the changed files by structural risk: write \`{"base": "<base-sha>", "head": "<head-sha>"}\` to a temp file and run ${jevCommand}. Set risk to \`{ranked: true, structural, files}\` from its output, keeping each file's file, score, and structural. If it exits non-zero, set risk to \`{ranked: false, structural: false, files: [], problem: "<first line of stderr>"}\`.`
+const riskStep = `\n4. Rate each changed file's structural risk from its part of \`git diff <base-sha>...<head-sha>\`, with every changed file in view: what could the change break beyond the lines shown? Score it 0 to 4. 0: cosmetic (formatting, comments, documentation wording, a rename), no change in behavior. 1: local logic, behavior changes inside existing functions or tests, callers and interfaces untouched. 2: new behavior inside one module (new private functions, branches, or cases other modules do not see). 3: an interface change (a public function's signature, a CLI, a schema, a config or file format, or an instruction contract other code, agents, or users rely on). 4: new structure (a new module or component boundary, shared or global state, a new external dependency, or a new data flow between components). A file is structural at 3 or more. Set risk to \`{ranked: true, structural, files}\`, files riskiest first, each with file, score, and structural, and structural true when any file is. If you cannot read a changed file's diff, set risk to \`{ranked: false, structural: false, files: [], problem: "<why>"}\`.`
 
 const scope = await agent(
   `Scope a code review of the changes up to \`${head}\`. Do not review anything yet.
@@ -320,12 +317,12 @@ const risk = scope.risk && scope.risk.ranked
 
 function riskProblem() {
   if (!scope.risk) return 'the scoping agent returned no risk ranking'
-  return scope.risk.problem || 'review-risk failed'
+  return scope.risk.problem || 'the scoping agent could not rate every file'
 }
 
 const fileList = risk.ranked
-  ? `Changed files, riskiest first (structural risk 0-4 from Jev; read the top ones first):
-${risk.files.map(f => `${f.file} (${f.score.toFixed(2)}${f.structural ? ', structural' : ''})`).join('\n')}`
+  ? `Changed files, riskiest first (structural risk 0-4 from scope; read the top ones first):
+${risk.files.map(f => `${f.file} (${f.score}${f.structural ? ', structural' : ''})`).join('\n')}`
   : `Changed files:
 ${scope.files.join('\n')}`
 
@@ -606,7 +603,7 @@ function routePreExisting(findings) {
   for (const finding of findings) {
     if (finding.severity !== 'pre-existing') routed.kept.push(finding)
     else if (placedOutsideDiff(finding)) routed.preExisting.push(finding)
-    else routed.kept.push({ ...finding, severity: 'major', skeptic: true })
+    else routed.kept.push({ ...finding, severity: 'major' })
   }
   return routed
 }
@@ -614,7 +611,7 @@ function routePreExisting(findings) {
 const listingKey = finding => `${finding.file}:${finding.line}:${finding.claim}`
 
 function worthSkeptic(finding) {
-  return typeof finding.skeptic === 'boolean' ? finding.skeptic : finding.severity !== 'minor'
+  return finding.severity !== 'minor'
 }
 
 function unjudgedAfterThrow(finding) {
@@ -849,20 +846,19 @@ if (outsideSpec.length) {
 }
 
 // The guide's minor cap holds for the whole review: Standards' minors first, each axis in the order its reviewer
-// listed them. Unjudged minors count too, since the caller treats them as survivors. A finding a skeptic lowered to
+// listed them. A finding a skeptic lowered to
 // minor is exempt: the reviewer graded it higher, and the cap is for the reviewer's own small findings.
 let minorBudget = minorCap
 let minorsCut = 0
 for (const axisResult of [standards, spec]) {
   const listed = axisResult.listed || []
-  const minors = [...axisResult.survivors, ...axisResult.unjudged]
+  const minors = axisResult.survivors
     .filter(finding => finding.severity === 'minor' && !finding.reviewerSeverity)
     .sort((a, b) => listed.indexOf(listingKey(a)) - listed.indexOf(listingKey(b)))
   const cut = minors.slice(minorBudget)
   minorBudget = Math.max(0, minorBudget - minors.length)
   minorsCut += cut.length
   axisResult.survivors = axisResult.survivors.filter(finding => !cut.includes(finding))
-  axisResult.unjudged = axisResult.unjudged.filter(finding => !cut.includes(finding))
   if (cut.length) axisResult.status += `, ${cut.length} minors cut by the cap`
   delete axisResult.listed
 }

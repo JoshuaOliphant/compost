@@ -135,7 +135,7 @@ def test_each_jev_script_under_bare_python_without_uv_exits_3_without_a_tracebac
 def test_jev_py_under_bare_python_re_execs_under_uv_and_lists_the_tools():
     ran = bare_python(str(SCRIPTS / "jev.py"), "list", path=os.environ["PATH"])
     assert ran.returncode == 0, ran.stderr
-    assert "review-risk" in ran.stdout
+    assert "locate" in ran.stdout
 
 
 class Refuses(BaseHTTPRequestHandler):

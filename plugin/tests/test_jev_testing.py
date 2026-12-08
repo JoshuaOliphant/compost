@@ -1,5 +1,5 @@
 # ABOUTME: Tests the suite gatherer (Python, JS/TS, Go, Rust and JVM test discovery, now and at a git revision) and the testing
-# ABOUTME: family's decisions: find-test, duplicate-test, ac-exercised, test-value, and claim-backed.
+# ABOUTME: family's decisions: find-test, duplicate-test, test-value, and claim-backed.
 import asyncio
 import json
 
@@ -396,57 +396,6 @@ def test_duplicate_test_folds_a_test_into_its_likeliest_duplicate():
     assert folded["neighbours"][2] == {"test": "x.py::test_c", "same_behavior": 0.49, "similarity": 0.4}
     assert (kept["recommendation"], kept["duplicates"]) == ("keep", [])
     assert jev.calls[0][1]["added"] == {"test": "x.py::test_new", "source": "def test_new(): ..."}
-
-
-@pytest.mark.parametrize(
-    ("payload", "message"),
-    [
-        ({}, "needs `criteria`"),
-        ({"criteria": []}, "needs `criteria`"),
-        ({"criteria": [{"id": "AC-1", "text": "t"}]}, "missing test"),
-    ],
-)
-def test_gather_mapped_needs_criteria_with_a_test_each(repo, payload, message):
-    with pytest.raises(BadInput, match=message):
-        testing.gather_mapped({"repo": str(repo), **payload})
-
-
-def test_gather_mapped_reads_each_mapped_test_and_its_parametrized_case(repo):
-    gathered = testing.gather_mapped(
-        {
-            "repo": str(repo),
-            "criteria": [
-                {"id": "AC-1", "text": "t", "test": "tests/test_export.py::test_csv_has_header[with-bom]"},
-                {"id": "AC-2", "text": "t", "test": "tests/test_export.py::test_gone"},
-                {"id": "AC-3", "text": "t", "test": "cart/cart_test.go::TestTotal/empty_cart"},
-                {"id": "AC-4", "text": "t", "test": "web/list.test.ts::sorts by title/author"},
-            ],
-        }
-    )
-    header, gone, subtest, slashed = gathered["criteria"]
-    assert (header["case"], header["source"].startswith("def test_csv_has_header")) == ("with-bom", True)
-    assert (gone["case"], gone["source"]) == (None, None)
-    assert (subtest["case"], subtest["source"].startswith("func TestTotal")) == ("empty_cart", True)
-    assert (slashed["case"], slashed["source"].startswith("  it('sorts by title/author'")) == (None, True)
-
-
-def test_ac_exercised_sends_low_and_unmapped_criteria_to_be_read():
-    probability = {"AC-1": testing.EXERCISED, "AC-2": testing.EXERCISED - 0.01}
-    jev = StubJev(lambda tool, state, questions: {"asserts_then": noul(probability[state["criterion"]])})
-    criteria = [
-        {"id": "AC-1", "text": "AC-1", "test": "t.py::test_a[row]", "case": "row", "source": "src"},
-        {"id": "AC-2", "text": "AC-2", "test": "t.py::test_b", "case": None, "source": "src"},
-        {"id": "AC-3", "text": "AC-3", "test": "t.py::test_gone", "case": None, "source": None},
-    ]
-    result = asyncio.run(testing.ac_exercised(jev, {"criteria": criteria}))
-    assert [(r["exercised"], r["probability"]) for r in result["criteria"]] == [
-        (True, 0.5),
-        (False, 0.49),
-        (False, None),
-    ]
-    assert result["criteria"][2]["reason"] == "no test with this node id"
-    assert result["to_read"] == ["AC-2", "AC-3"]
-    assert jev.calls[0][1]["test"] == {"id": "t.py::test_a[row]", "case": "row", "source": "src"}
 
 
 SHIPPING = """def rate(weight):

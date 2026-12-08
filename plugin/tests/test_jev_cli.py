@@ -32,7 +32,7 @@ def placing(state, questions):
 def test_status_reports_a_key_without_calling_the_api(monkeypatch, capsys):
     monkeypatch.setenv("TYPESAFE_API_KEY", "k")
     assert jev.main(["status"]) == 0
-    assert capsys.readouterr().out.startswith("jev ready: jev-latest at https://api.typesafe.ai; 17 tools available")
+    assert capsys.readouterr().out.startswith("jev ready: jev-latest at https://api.typesafe.ai; 11 tools available")
 
 
 def test_status_against_a_local_server_needs_no_key(monkeypatch, capsys):

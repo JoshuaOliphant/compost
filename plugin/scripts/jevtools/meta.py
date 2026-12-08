@@ -1,10 +1,9 @@
-# ABOUTME: Jev tools about compost itself and its runs: classify-change, route, rulings-lint, stop-guard.
-# ABOUTME: Code gathers diffs, descriptions, passages, and final messages; Jev picks or checks; thresholds decide.
+# ABOUTME: Jev tools about compost itself and its runs: route, rulings-lint, stop-guard.
+# ABOUTME: Code gathers descriptions, passages, and final messages; Jev picks or checks; thresholds decide.
 import asyncio
 import re
 from pathlib import Path
 
-import pile
 from typesafe_sdk import Choice, Noul
 
 from jevtools.registry import BadInput, require, tool
@@ -35,30 +34,6 @@ def allowed_stops(contract_stops: list[str]) -> list[str]:
     return [*ALLOWED_STOPS, *(stop for stop in dict.fromkeys(contract_stops) if stop not in ALLOWED_STOPS)]
 
 
-RULINGS = [
-    (
-        "Decide, record the ruling (what, why, cost if wrong) as an issue comment, and proceed. Stop for the user "
-        "only for: " + "; ".join(ALLOWED_STOPS) + "."
-    ),
-    (
-        "Never ask permission to spawn subagents or agent teams; only a self-written Claude Code workflow needs the "
-        "user's ask. Review is always done by subagents."
-    ),
-    "Every change is reviewed: a diff's size picks the review path, never whether review runs.",
-    (
-        "No test-first ritual: writing the test or the code first is the agent's call, but every new or changed "
-        "test must be seen failing for the right reason."
-    ),
-    "Fit tests into the existing suite: extend, parametrize, or update existing tests; a duplicate test is a defect.",
-    "Track work in the repo's issue tracker: never beads, TodoWrite, or markdown plan or ledger files.",
-    "Never size work by time or context-window budget; the model judges what fits.",
-    "Never tell the agent to redact secrets or personal data; a hook does it.",
-    "No ALL-CAPS rules, Iron Laws, HARD-GATE tags, or threats: state the rule and its reason.",
-    "Refactors replace, never deprecate: no compatibility shims.",
-    "100% line coverage is a negotiable gate: propose an exclusion rather than tests that prove nothing.",
-]
-
-
 USER_ONLY = re.compile(r"""^disable-model-invocation:\s*["']?true["']?(\s+#.*)?\s*$""", re.MULTILINE | re.IGNORECASE)
 
 
@@ -79,119 +54,6 @@ def skill_descriptions(root: Path = PLUGIN_ROOT, *, model_invoked: bool = False)
         if match := re.search(r"^description: (.*)$", text, re.MULTILINE):
             descriptions[path.parent.name] = match.group(1).strip()
     return descriptions
-
-
-def skill_texts(skills: list[str], root: Path = PLUGIN_ROOT) -> dict[str, str]:
-    paths = {skill: root / "skills" / skill / "SKILL.md" for skill in skills}
-    if "canon" in paths:
-        paths["canon"] = root / "canon" / "README.md"
-    return {skill: path.read_text() for skill, path in paths.items() if path.exists()}
-
-
-VERDICTS = {
-    "adopt": (
-        "Better than what `compost_skills` says and fits compost as written: a sharper step, a fixed bug, a "
-        "clearer example, or a check compost lacks, with nothing in it that `rulings` forbid."
-    ),
-    "adapt": (
-        "A good idea compost lacks, in a form that conflicts with `rulings`: it arrives inside an approval gate, "
-        "a test-first ritual, beads or ledger files, or a size rule. Take the idea, not the text."
-    ),
-    "ignore": (
-        "Nothing for compost to take: rewording or trimming, churn, tooling, model names, or setup specific to the "
-        "source, or an idea `compost_skills` already covers."
-    ),
-}
-VERDICT = Choice(
-    instructions=(
-        "`change.diff` is an upstream change to `change.path` in `source`, a skill collection compost was built "
-        "from. `compost_skills` holds the compost skills that file fed (empty when it fed none; `compost_catalog` "
-        "lists every compost skill), and `rulings` are compost's settled rules. compost was rewritten from these "
-        "sources, so much of what an upstream change adds is already in `compost_skills` in different words; that "
-        "is ignore. Only what compost does not already say can be adopt or adapt. What should compost do with "
-        "this change?"
-    ),
-    criteria=VERDICTS,
-)
-DIFF_CHARS = 12000
-RECORD_IGNORE_AT = 0.6
-
-
-def fed_targets(path: str, feeds: dict[str, list[str]]) -> list[str]:
-    by_target, _ = pile.map_changes([path], feeds)
-    return sorted(by_target)
-
-
-def describe_changes(source: str, changes: list[dict], root: Path = PLUGIN_ROOT) -> dict:
-    # classify-change judges skill text only; turn reads mechanism targets (`hooks`, `hooks/<mod>`) by hand.
-    fed = sorted({target for change in changes for target in change["targets"] if not pile.is_mechanism(target)})
-    return {
-        "source": source,
-        "changes": [change | {"diff": change["diff"][:DIFF_CHARS]} for change in changes],
-        "skill_texts": skill_texts(fed, root),
-        "catalog": skill_descriptions(root),
-    }
-
-
-def gather_changes(payload: dict) -> dict:
-    require(payload, "source", "paths")
-    if not payload["paths"]:
-        raise BadInput("`paths` is empty")
-    try:
-        sources = {source.name: source for source in pile.load(Path(payload.get("pile", pile.PILE))).sources}
-        if payload["source"] not in sources:
-            raise BadInput(f"no source named {payload['source']!r} in pile.toml")
-        source = sources[payload["source"]]
-        clone = pile.clone_path(source.repo)
-        if not (clone / ".git").exists():
-            pile.sync_clone(source.repo)
-        pin = payload.get("pin", source.pin)
-        head = payload.get("head") or pile.git("-C", str(clone), "rev-parse", "origin/HEAD").strip()
-        diffs = {path: pile.git("-C", str(clone), "diff", pin, head, "--", path) for path in payload["paths"]}
-    except pile.PileError as error:
-        raise BadInput(str(error)) from error
-    changes = [{"path": path, "targets": fed_targets(path, source.feeds), "diff": diff} for path, diff in diffs.items()]
-    return describe_changes(source.name, changes)
-
-
-async def classify(jev, gathered: dict, change: dict) -> dict:
-    decided = {"path": change["path"], "targets": change["targets"]}
-    if not change["diff"].strip():
-        return decided | {"verdict": "ignore", "confidence": 1.0, "probabilities": {}, "needs_reading": False}
-    state = {
-        "source": gathered["source"],
-        "change": {"path": change["path"], "diff": change["diff"]},
-        "compost_skills": {
-            target: gathered["skill_texts"][target] for target in change["targets"] if target in gathered["skill_texts"]
-        },
-        "compost_catalog": gathered["catalog"],
-        "rulings": RULINGS,
-    }
-    answers = await jev.ask("classify-change", state, {"verdict": VERDICT})
-    [(verdict, confidence)] = answers.ranked("verdict", 1)
-    return decided | {
-        "verdict": verdict,
-        "confidence": round(confidence, 3),
-        "probabilities": {name: round(value, 3) for name, value in answers.probabilities("verdict").items()},
-        # Jev never sees a mechanism's text, so its ignore cannot clear a change that feeds one.
-        "needs_reading": verdict != "ignore"
-        or confidence < RECORD_IGNORE_AT
-        or any(pile.is_mechanism(target) for target in change["targets"]),
-    }
-
-
-@tool(
-    "classify-change",
-    "Sort upstream changes into adopt, adapt, or ignore; confident ignores need no reading.",
-    gather_changes,
-)
-async def classify_change(jev, gathered: dict) -> dict:
-    changes = await asyncio.gather(*(classify(jev, gathered, change) for change in gathered["changes"]))
-    return {
-        "source": gathered["source"],
-        "changes": list(changes),
-        "to_read": [change["path"] for change in changes if change["needs_reading"]],
-    }
 
 
 NO_SKILL = "none"

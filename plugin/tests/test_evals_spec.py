@@ -36,23 +36,6 @@ def report(tool: str, predicted: list[bool], expected: list[bool], output: dict)
     return accuracy
 
 
-def test_spec_class():
-    labeled = cases("spec-class")
-    output = live("spec-class", {"requests": [{"request": c["request"], "survey": c["survey"]} for c in labeled]})
-    results = output["classifications"]
-    for case, result in zip(labeled, results, strict=True):
-        print(case["expected"], result["class"], result["jev_pick"], result["confidence"], case["request"][:60])
-    correct = sum(r["class"] == c["expected"] for c, r in zip(labeled, results, strict=True))
-    print(f"\nspec-class: {correct}/{len(labeled)}, input tokens {output['jev']['input_tokens']}")
-    too_light = [
-        r
-        for c, r in zip(labeled, results, strict=True)
-        if r["class"] != c["expected"] and c["expected"] == "architectural"
-    ]
-    assert correct / len(labeled) >= 0.9
-    assert not too_light
-
-
 def test_question_value():
     predicted, expected, tokens = [], [], 0
     for group in cases("question-value"):
@@ -66,17 +49,6 @@ def test_question_value():
             predicted.append(scored["decision"] != "assume")
             expected.append(question["ask"])
     assert report("question-value", predicted, expected, {"jev": {"input_tokens": tokens}}) >= 0.9
-
-
-def test_ac_quality():
-    labeled = cases("ac-quality")
-    output = live("ac-quality", {"criteria": [c["text"] for c in labeled]})
-    results = output["criteria"]
-    for case, result in zip(labeled, results, strict=True):
-        scores = [result[name] for name in ("observable_then", "specific_given", "single_behavior")]
-        print(case["rewrite"], result["rewrite"], result["combined"], scores, case["text"][:50])
-    predicted = [r["rewrite"] for r in results]
-    assert report("ac-quality", predicted, [c["rewrite"] for c in labeled], output) >= 0.9
 
 
 def test_adr_worthy():

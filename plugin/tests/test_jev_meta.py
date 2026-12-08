@@ -1,9 +1,9 @@
-# ABOUTME: Tests the meta family's gatherers (upstream diffs, skill descriptions, markdown passages, final messages)
-# ABOUTME: and the thresholds each judge applies to Jev's answers: classify-change, route, rulings-lint, stop-guard.
+# ABOUTME: Tests the meta family's gatherers (skill descriptions, markdown passages, final messages)
+# ABOUTME: and the thresholds each judge applies to Jev's answers: route, rulings-lint, stop-guard.
 import asyncio
 
 import pytest
-from conftest import PLUGIN_ROOT, StubJev, commit, noul, run_git
+from conftest import PLUGIN_ROOT, StubJev, noul
 from jevtools import meta
 from jevtools.registry import TOOLS, BadInput
 
@@ -29,119 +29,12 @@ def plugin(tmp_path):
     return root
 
 
-def test_meta_registers_its_four_tools():
-    assert {"classify-change", "route", "rulings-lint", "stop-guard"} <= set(TOOLS)
+def test_meta_registers_its_three_tools():
+    assert {"route", "rulings-lint", "stop-guard"} <= set(TOOLS)
 
 
-def test_skill_descriptions_skip_skills_without_one_and_texts_read_the_canon_readme(plugin):
+def test_skill_descriptions_skip_skills_without_one(plugin):
     assert meta.skill_descriptions(plugin) == {"spec": "Turns a fuzzy idea into a spec. Use when asked to spec it out."}
-    texts = meta.skill_texts(["spec", "canon", "gone"], plugin)
-    assert sorted(texts) == ["canon", "spec"]
-    assert texts["canon"].startswith("# Canon")
-
-
-def test_gather_changes_diffs_each_path_from_the_pin_to_upstream_head(upstream, pile_file):
-    commit(upstream, {"skills/to-spec/SKILL.md": "spec v2\n"}, "sharpen to-spec")
-    payload = {"source": "acme", "paths": ["skills/to-spec/SKILL.md", "README.md"], "pile": str(pile_file)}
-    gathered = meta.gather_changes(payload)
-    spec_change, readme = gathered["changes"]
-    assert (spec_change["path"], spec_change["targets"]) == ("skills/to-spec/SKILL.md", ["spec"])
-    assert "+spec v2" in spec_change["diff"]
-    assert (readme["targets"], readme["diff"]) == ([], "")
-    assert gathered["source"] == "acme"
-    assert list(gathered["skill_texts"]) == ["spec"]
-    assert "implement" in gathered["catalog"]
-
-    first = run_git(upstream, "rev-list", "--max-parents=0", "HEAD")
-    again = meta.gather_changes(payload | {"head": first})
-    assert [change["diff"] for change in again["changes"]] == ["", ""]
-
-
-def test_describe_changes_cuts_long_diffs_and_sends_no_mechanism_as_skill_text(monkeypatch, plugin):
-    monkeypatch.setattr(meta, "DIFF_CHARS", 5)
-    (plugin / "skills" / "hooks").mkdir()
-    (plugin / "skills" / "hooks" / "SKILL.md").write_text("a skill dir named like a mechanism\n")
-    change = {"path": "a", "targets": ["hooks", "spec"], "diff": "0123456789"}
-    described = meta.describe_changes("acme", [change], plugin)
-    assert described["changes"] == [change | {"diff": "01234"}]
-    assert list(described["skill_texts"]) == ["spec"]
-
-
-@pytest.mark.parametrize(
-    ("payload", "message"),
-    [
-        ({"paths": ["a"]}, "missing source"),
-        ({"source": "acme", "paths": []}, "`paths` is empty"),
-        ({"source": "nobody", "paths": ["a"]}, "no source named 'nobody'"),
-        ({"source": "acme", "paths": ["a"], "pin": "0" * 40}, "failed"),
-    ],
-    ids=["no source", "no paths", "unknown source", "pin not upstream"],
-)
-def test_gather_changes_turns_bad_input_and_git_failures_into_bad_input(pile_file, payload, message):
-    with pytest.raises(BadInput, match=message):
-        meta.gather_changes(payload | {"pile": str(pile_file)})
-
-
-def classifying(probabilities: dict[str, float]):
-    def answer(tool, state, questions):
-        return {"verdict": choice_of(probabilities)}
-
-    return answer
-
-
-@pytest.mark.parametrize(
-    ("probabilities", "verdict", "needs_reading", "targets"),
-    [
-        ({"adopt": 0.1, "adapt": 0.3, "ignore": 0.6}, "ignore", False, ["spec"]),
-        ({"adopt": 0.11, "adapt": 0.3, "ignore": 0.59}, "ignore", True, ["spec"]),
-        ({"adopt": 0.9, "adapt": 0.05, "ignore": 0.05}, "adopt", True, ["spec"]),
-        ({"adopt": 0.05, "adapt": 0.9, "ignore": 0.05}, "adapt", True, ["spec"]),
-        ({"adopt": 0.0, "adapt": 0.0, "ignore": 1.0}, "ignore", True, ["spec", "hooks/skill-drift"]),
-    ],
-    ids=[
-        "confident ignore is recorded",
-        "unsure ignore is read",
-        "adopt is read",
-        "adapt is read",
-        "a change feeding a mechanism is always read",
-    ],
-)
-def test_classify_change_records_only_confident_ignores(probabilities, verdict, needs_reading, targets):
-    gathered = {
-        "source": "acme",
-        "changes": [{"path": "skills/to-spec/SKILL.md", "targets": targets, "diff": "+spec v2"}],
-        "skill_texts": {"spec": "spec text"},
-        "catalog": {"spec": "spec description"},
-    }
-    jev = StubJev(classifying(probabilities))
-    result = asyncio.run(meta.classify_change(jev, gathered))
-    [change] = result["changes"]
-    assert (change["verdict"], change["needs_reading"]) == (verdict, needs_reading)
-    assert change["probabilities"] == probabilities
-    assert result["to_read"] == (["skills/to-spec/SKILL.md"] if needs_reading else [])
-    tool, state, questions = jev.calls[0]
-    assert (tool, state["compost_skills"], state["rulings"]) == ("classify-change", {"spec": "spec text"}, meta.RULINGS)
-    assert set(questions["verdict"].criteria) == {"adopt", "adapt", "ignore"}
-
-
-def test_an_unchanged_path_is_ignored_without_asking_jev():
-    gathered = {
-        "source": "acme",
-        "changes": [{"path": "README.md", "targets": [], "diff": "\n"}],
-        "skill_texts": {},
-        "catalog": {},
-    }
-    jev = StubJev(classifying({"ignore": 1.0}))
-    result = asyncio.run(meta.classify_change(jev, gathered))
-    assert result["changes"][0] | {"targets": None} == {
-        "path": "README.md",
-        "targets": None,
-        "verdict": "ignore",
-        "confidence": 1.0,
-        "probabilities": {},
-        "needs_reading": False,
-    }
-    assert jev.calls == []
 
 
 def test_gather_route_takes_one_prompt_or_many_and_needs_skills(plugin, tmp_path):

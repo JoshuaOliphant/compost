@@ -68,47 +68,29 @@ test('a confirmed blocker survives and a minor finding is kept unverified withou
   assert.match(result.summary, /Standards: reviewed: 2 findings raised, 1 left unverified, 2 survived, 0 refuted, 0 unjudged; worst blocker/)
 })
 
-test('with Jev triage, the skeptic flag decides who gets a skeptic, whatever the severity', async () => {
-  const confidentMajor = { ...BLOCKER, severity: 'major', line: 20, skeptic: false }
-  const unsureMinor = { ...MINOR, skeptic: true }
-  const { result, prompts } = await run({}, reviewers({ standards: { findings: [confidentMajor, unsureMinor], checked: STANDARDS_CHECKED } }))
-  assert.deepEqual(Object.keys(prompts).filter(label => label.includes('skeptic')), ['Standards skeptic 1.1'])
-  assert.match(prompts['Standards skeptic 1.1'], /name drifts from CONTEXT\.md/)
-  assert.deepEqual(result.standards.survivors.map(f => [f.line, f.unverified === true]), [[3, false], [20, true]])
-})
-
-test('given a jev path, scope ranks files by structural risk and reviewers read the riskiest first', async () => {
+test('scope rates files by structural risk and reviewers read the riskiest first', async () => {
   const risk = {
     ranked: true,
     structural: true,
-    files: [{ file: 'app/cache.py', score: 3.4, structural: true }, { file: 'app/export.py', score: 1.2, structural: false }],
+    files: [{ file: 'app/cache.py', score: 3, structural: true }, { file: 'app/export.py', score: 1, structural: false }],
   }
-  const { result, prompts } = await run({ jev: '/plugin/scripts/jev.py' }, reviewers({ scope: { ...SCOPE, risk } }))
-  assert.match(prompts.scope, /uv run \/plugin\/scripts\/jev\.py review-risk --input/)
-  assert.match(prompts['Standards reviewer'], /riskiest first[^\n]*\napp\/cache\.py \(3\.40, structural\)\napp\/export\.py \(1\.20\)/)
-  assert.deepEqual(result.risk, risk)
-})
-
-test('without a jev path, the scope agent ranks with the jev.py its agent definition names', async () => {
-  const risk = { ranked: true, structural: false, files: [{ file: 'app/export.py', score: 1.2, structural: false }] }
   const { result, prompts } = await run({}, reviewers({ scope: { ...SCOPE, risk } }))
-  assert.match(prompts.scope, /run review-risk with the jev\.py your agent definition names/)
-  assert.doesNotMatch(prompts.scope, /uv run  review-risk/)
+  assert.match(prompts.scope, /Rate each changed file's structural risk[^\n]*A file is structural at 3 or more/)
+  assert.doesNotMatch(prompts.scope, /jev/i)
+  assert.match(prompts['Standards reviewer'], /riskiest first[^\n]*\napp\/cache\.py \(3, structural\)\napp\/export\.py \(1\)/)
   assert.deepEqual(result.risk, risk)
 })
 
-test('when review-risk fails or returns nothing, files keep scope order and structural risk is unknown', async () => {
+test('when scope cannot rate the files, they keep scope order and structural risk is unknown', async () => {
   const plain = await run({}, reviewers())
   assert.match(plain.prompts['Standards reviewer'], /Changed files:\napp\/export\.py/)
   assert.deepEqual(plain.result.risk, { ranked: false, structural: null, files: [], problem: 'the scoping agent returned no risk ranking' })
-  const failedRisk = { ranked: false, structural: false, files: [], problem: 'jev unavailable: no key' }
-  const failed = await run({ jev: '/plugin/scripts/jev.py' }, reviewers({ scope: { ...SCOPE, risk: failedRisk } }))
+  const failedRisk = { ranked: false, structural: false, files: [], problem: 'could not read app/export.py' }
+  const failed = await run({}, reviewers({ scope: { ...SCOPE, risk: failedRisk } }))
   assert.equal(failed.result.risk.structural, null)
-  assert.equal(failed.result.risk.problem, 'jev unavailable: no key')
-  const silent = await run({ jev: '/plugin/scripts/jev.py' }, reviewers({ scope: { ...SCOPE, risk: { ...failedRisk, problem: undefined } } }))
-  assert.equal(silent.result.risk.problem, 'review-risk failed')
-  const unranked = await run({ jev: '/plugin/scripts/jev.py' }, reviewers())
-  assert.equal(unranked.result.risk.problem, 'the scoping agent returned no risk ranking')
+  assert.equal(failed.result.risk.problem, 'could not read app/export.py')
+  const silent = await run({}, reviewers({ scope: { ...SCOPE, risk: { ...failedRisk, problem: undefined } } }))
+  assert.equal(silent.result.risk.problem, 'the scoping agent could not rate every file')
 })
 
 test('scope and skeptics run as their own lean agent types, beside the reviewers', async () => {
@@ -159,7 +141,7 @@ test('a pre-existing finding at a line the diff left alone is recorded apart, wi
   assert.match(full.result.summary, /Standards: reviewed: 3 findings raised, 0 left unverified, 2 pre-existing, 1 survived/)
   assert.deepEqual(full.result.spec.preExisting, [])
 
-  const light = await run(JEV, reviewers({
+  const light = await run({}, reviewers({
     scope: { ...SMALL, changed: CHANGED },
     light: { findings: [{ ...PRE_EXISTING, axis: 'Spec' }], checked: CHECKED },
   }))
@@ -214,7 +196,7 @@ test('on a re-review, findings at lines untouched since the last round are dropp
     const answer = path === 'light'
       ? reviewers({ scope, light: { findings: findings.map(f => ({ ...f, axis: 'Standards' })), checked: CHECKED } })
       : reviewers({ scope, standards: { findings, checked: STANDARDS_CHECKED } })
-    const { result, prompts } = await run({ ...JEV, since: 'abc1234' }, answer)
+    const { result, prompts } = await run({ since: 'abc1234' }, answer)
     assert.equal(result.path, path)
     assert.deepEqual(result.standards.survivors.map(f => f.line), [12, null], path)
     assert.deepEqual(result.standards.preExisting.map(f => f.claim), [PRE_EXISTING.claim], path)
@@ -327,18 +309,6 @@ test('the minor cap keeps the reviewer\'s listed order, however the survivors we
   assert.match(result.standards.status, /2 minors cut by the cap/)
 })
 
-test('an unjudged minor counts against the cap like a survivor, in the reviewer\'s listed order', async () => {
-  const [unsure, plain] = minors(2)
-  const { result } = await run({}, reviewers({
-    scope: { ...SCOPE, guide: { source: 'defaults', minorCap: 1 } },
-    standards: { findings: [{ ...unsure, skeptic: true }, plain], checked: STANDARDS_CHECKED },
-    skeptic: null,
-  }))
-  assert.deepEqual(result.standards.unjudged.map(f => f.claim), [unsure.claim])
-  assert.deepEqual(result.standards.survivors.map(f => f.claim), [])
-  assert.match(result.summary, /minor cap 1, 1 cut/)
-})
-
 test('the default guide the reviewers get is the one the REVIEW.md starter writes out', async () => {
   const starter = readFileSync(new URL('../skills/setup/references/review-md.md', import.meta.url), 'utf8')
   const { prompts } = await run({}, reviewers())
@@ -388,7 +358,7 @@ test('each check in the base REVIEW.md is listed triggered or not, with why, and
   assert.doesNotMatch(prompts['Spec reviewer'], /csv-escaping/)
   assert.equal(result.complete, true)
 
-  const light = await run({ ...JEV, issue: 7 }, reviewers({ scope: { ...SMALL, guide: CHECKS_GUIDE, triggers: TRIGGERS }, light: { findings: [], checked: { ...CHECKED, Standards: CHECK_ANSWERS } } }))
+  const light = await run({ issue: 7 }, reviewers({ scope: { ...SMALL, guide: CHECKS_GUIDE, triggers: TRIGGERS }, light: { findings: [], checked: { ...CHECKED, Standards: CHECK_ANSWERS } } }))
   assert.equal(light.result.path, 'light')
   assert.match(light.prompts['Light reviewer'], /## Standards axis[\s\S]*- \*\*csv-escaping\*\*[\s\S]*## Spec axis/)
   assert.equal(light.result.complete, true)
@@ -424,7 +394,7 @@ test('a triggered check the Standards reviewer does not answer at a file:line fa
   const named = await run({ issue: 7 }, reviewers({ scope, standards: { findings: [finding], checked: [CHECK_ANSWERS[1]] } }))
   assert.match(named.result.standards.status, /^failed: the reviewer did not answer check csv-escaping/, 'a finding does not stand in for the checked entry')
 
-  const light = await run({ ...JEV, issue: 7 }, reviewers({ scope: { ...SMALL, guide: CHECKS_GUIDE, triggers: TRIGGERS }, light: { findings: [], checked: CHECKED } }))
+  const light = await run({ issue: 7 }, reviewers({ scope: { ...SMALL, guide: CHECKS_GUIDE, triggers: TRIGGERS }, light: { findings: [], checked: CHECKED } }))
   assert.equal(light.result.standards.status, 'failed: the reviewer did not answer checks csv-escaping, Unbolded check at a file:line')
   assert.equal(light.result.spec.complete, true)
   assert.equal(light.result.complete, false)
@@ -753,16 +723,15 @@ test('a bare string is the base, and a head other than HEAD tells every agent to
   assert.match(pinned.prompts['Standards skeptic 1.1'], /git show h{40}:<path>/)
 })
 
-const NOT_STRUCTURAL = { ranked: true, structural: false, files: [{ file: 'app/export.py', score: 0.4, structural: false }] }
+const NOT_STRUCTURAL = { ranked: true, structural: false, files: [{ file: 'app/export.py', score: 1, structural: false }] }
 const SMALL = { ...SCOPE, shortstat: ' 3 files changed, 40 insertions(+), 10 deletions(-)', risk: NOT_STRUCTURAL }
-const JEV = { jev: '/plugin/scripts/jev.py' }
 const CHECKED = { Standards: STANDARDS_CHECKED, Spec: SPEC_CHECKED }
 const reviewerLabels = prompts => Object.keys(prompts).filter(label => label.endsWith('reviewer'))
 
-test('a diff of 50 changed lines or fewer that Jev ranks not structural gets one reviewer on both axes, split by axis tag', async () => {
+test('a diff of 50 changed lines or fewer that scope rates not structural gets one reviewer on both axes, split by axis tag', async () => {
   const specBlocker = { ...BLOCKER, line: 30, claim: 'AC-1 has no test', axis: 'Spec' }
   const light = { findings: [{ ...BLOCKER, axis: 'Standards' }, { ...MINOR, axis: 'Standards' }, specBlocker], checked: CHECKED }
-  const { result, prompts, schemas } = await run({ ...JEV, issue: 7 }, reviewers({ scope: SMALL, light }))
+  const { result, prompts, schemas } = await run({ issue: 7 }, reviewers({ scope: SMALL, light }))
   assert.equal(result.path, 'light')
   assert.deepEqual(reviewerLabels(prompts), ['Light reviewer'])
   assert.deepEqual(schemas['Light reviewer'].properties.findings.items.properties.axis.enum, ['Standards', 'Spec'])
@@ -788,22 +757,21 @@ test('the changed line count is insertions plus deletions parsed from the scope 
     [undefined, 'full'],
   ]
   for (const [shortstat, path] of cases) {
-    const { result } = await run(JEV, reviewers({ scope: { ...SMALL, shortstat }, light: { findings: [], checked: CHECKED } }))
+    const { result } = await run({}, reviewers({ scope: { ...SMALL, shortstat }, light: { findings: [], checked: CHECKED } }))
     assert.equal(result.path, path, JSON.stringify(shortstat))
   }
   const { prompts } = await run({}, reviewers())
   assert.match(prompts.scope, /git diff --shortstat/)
 })
 
-test('a structural file, Jev unavailable or never run, or a truthy full runs the two-reviewer path', async () => {
-  const structural = { ranked: true, structural: true, files: [{ file: 'app/export.py', score: 3.1, structural: true }] }
+test('a structural file, an unrated diff, or a truthy full runs the two-reviewer path', async () => {
+  const structural = { ranked: true, structural: true, files: [{ file: 'app/export.py', score: 3, structural: true }] }
   const cases = [
-    [JEV, { ...SMALL, risk: structural }],
+    [{}, { ...SMALL, risk: structural }],
     [{}, { ...SMALL, risk: undefined }],
-    [JEV, { ...SMALL, risk: { ranked: false, structural: false, files: [], problem: 'jev unavailable' } }],
-    [JEV, { ...SMALL, risk: undefined }],
-    [{ ...JEV, full: true }, SMALL],
-    [{ ...JEV, full: 'true' }, SMALL],
+    [{}, { ...SMALL, risk: { ranked: false, structural: false, files: [], problem: 'could not read a diff' } }],
+    [{ full: true }, SMALL],
+    [{ full: 'true' }, SMALL],
   ]
   for (const [args, scope] of cases) {
     const { result, prompts } = await run(args, reviewers({ scope }))
@@ -814,7 +782,7 @@ test('a structural file, Jev unavailable or never run, or a truthy full runs the
 
 test('on the light path, a reviewer that returns nothing or throws fails every active axis', async () => {
   for (const light of [null, () => { throw new Error('boom') }]) {
-    const { result } = await run({ ...JEV, issue: 7 }, reviewers({ scope: SMALL, light }))
+    const { result } = await run({ issue: 7 }, reviewers({ scope: SMALL, light }))
     assert.equal(result.standards.status, 'failed: the reviewer did not return')
     assert.equal(result.spec.status, 'failed: the reviewer did not return')
     assert.equal(result.complete, false)
@@ -823,7 +791,7 @@ test('on the light path, a reviewer that returns nothing or throws fails every a
 
 test('on the light path, an axis the reviewer did not say it checked fails, however few its findings', async () => {
   const light = { findings: [{ ...MINOR, axis: 'Standards' }], checked: { Standards: CHECKED.Standards, Spec: [] } }
-  const { result } = await run({ ...JEV, issue: 7 }, reviewers({ scope: SMALL, light }))
+  const { result } = await run({ issue: 7 }, reviewers({ scope: SMALL, light }))
   assert.equal(result.standards.complete, true)
   assert.equal(result.spec.status, 'failed: the reviewer returned no findings and no record of what it checked')
   assert.equal(result.complete, false)
@@ -832,7 +800,7 @@ test('on the light path, an axis the reviewer did not say it checked fails, howe
 test('on the light path, an unfetchable issue fails the Spec axis, a missing spec skips it, and only active axes can be tagged', async () => {
   const unfetched = { ...SMALL, spec: { found: false, source: '', id: '', text: '', problem: 'gh: not authenticated' } }
   const standardsOnly = { findings: [{ ...MINOR, axis: 'Standards' }], checked: { Standards: CHECKED.Standards } }
-  const failed = await run({ ...JEV, issue: 42 }, reviewers({ scope: unfetched, light: standardsOnly }))
+  const failed = await run({ issue: 42 }, reviewers({ scope: unfetched, light: standardsOnly }))
   assert.equal(failed.result.spec.status, 'failed: issue #42 could not be fetched: gh: not authenticated')
   assert.equal(failed.result.standards.survivors.length, 1)
   assert.doesNotMatch(failed.prompts['Light reviewer'], /Spec axis/)
@@ -842,7 +810,7 @@ test('on the light path, an unfetchable issue fails the Spec axis, a missing spe
 
   const missing = { ...SMALL, spec: { found: false, source: '', id: '', text: '' } }
   const strayTag = { ...standardsOnly, findings: [{ ...MINOR, axis: 'Spec' }, { ...BLOCKER }] }
-  const skipped = await run(JEV, reviewers({ scope: missing, light: strayTag }))
+  const skipped = await run({}, reviewers({ scope: missing, light: strayTag }))
   assert.equal(skipped.result.spec.status, 'skipped: no spec found')
   assert.equal(skipped.result.standards.survivors.length, 2, 'findings tagged for no active axis stay under Standards')
   assert.equal(skipped.result.complete, true)
@@ -942,7 +910,7 @@ test('an AC-N the spec places in another repo is listed as not verifiable here, 
   assert.doesNotMatch(none.prompts['Spec skeptic 1.1'], /another repository/, 'with nothing placed elsewhere, skeptics get no repo rule')
 
   const light = { findings: [], checked: { ...CHECKED, Spec: AC3_CHECKED }, elsewhere: [ELSEWHERE] }
-  const small = await run({ ...JEV, issue: 7 }, reviewers({ scope: { ...SMALL, ...SPLIT_SCOPE }, light }))
+  const small = await run({ issue: 7 }, reviewers({ scope: { ...SMALL, ...SPLIT_SCOPE }, light }))
   assert.equal(small.result.path, 'light')
   assert.equal(small.result.complete, true)
   assert.deepEqual(small.result.spec.elsewhere, [ELSEWHERE])

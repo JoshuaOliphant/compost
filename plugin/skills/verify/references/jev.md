@@ -1,8 +1,7 @@
 # Jev calls in verify
 
-Three checks in verify go to Jev first: whether a coverage gap is worth a test, whether each
-acceptance criterion's test asserts its Then, and whether the report's claims are backed by the
-output you captured. Jev is a typed model that answers in a second or two for a fraction of a cent.
+Two checks in verify go to Jev first: whether a coverage gap is worth a test, and whether the
+report's claims are backed by the output you captured. Jev is a typed model that answers in a second or two for a fraction of a cent.
 Write the input JSON to a temp file and run:
 
 ```sh
@@ -45,34 +44,6 @@ exclusion to bring to the user. Every `test` block goes back to `compost:build`.
 
 Measured on 24 real blocks from compost and skill-atlas: every block sorted right at 1.5, with no
 block between 1.24 and 2.02.
-
-## ac-exercised (step 5)
-
-Input: the repo root and the AC table, each AC-N with its Given/When/Then and the node id of its
-test, parametrized case included when a row stands for it: `test_x[case]` in pytest, `TestX/case`
-for a Go subtest, with spaces in the `t.Run` name turned to underscores as `go test` prints
-them (`TestTotal/with_discount`). Node ids follow [build's table](../../build/references/jev.md#find-test-step-4-and-diagnose-step-7);
-a suite in another language gets `probability: null` for every row, so read those yourself.
-
-```json
-{"repo": ".", "criteria": [
-  {"id": "AC-2", "text": "Given a token whose expires_at is exactly now, When it is authorized, Then the decision is Denied(\"expired\").",
-   "test": "tests/test_auth.py::test_authorize_denies[expired-at-exact-instant]"}]}
-```
-
-Output: `exercised` per criterion, with Jev's `probability` that the test's assertions check the
-Then (true at 0.5 or more). `to_read` lists the criteria to read yourself: every one Jev doubts, and
-every one whose node id matched no test (`probability: null`). A criterion you confirm unmet goes
-back to `compost:build`.
-
-```json
-{"criteria": [{"id": "AC-2", "test": "tests/test_auth.py::test_authorize_denies[expired-at-exact-instant]",
-               "exercised": true, "probability": 0.85}],
- "to_read": []}
-```
-
-Measured on 22 labeled pairs: 20 right. The misses were a test whose constant hid the environment
-variable the criterion named, and a mock-based test of a nearby expiry instead of the exact one.
 
 ## claim-backed (step 10)
 

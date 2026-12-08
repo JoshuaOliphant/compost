@@ -28,9 +28,7 @@ a quick lookup can answer.
    If the request already lives in an issue, thread, or doc that settles the decisions, synthesize
    the spec from it without an interview: classify it and deepen the ask (step 2), then skip to step 6.
 
-2. **Classify in one line, out loud,** so the user can override it. Ask Jev first: run `spec-class`
-   with the request and what the survey found ([jev](references/jev.md)), state its `class` and its
-   probability, and act on it. Exit 3 means Jev is unavailable: classify by the definitions below.
+2. **Classify in one line, out loud,** so the user can override it, by these definitions:
    - **Spike**: a feasibility question ("can we...", "is it possible..."). Its output is an
      answer, not code you keep.
    - **Bounded**: a well-scoped change to a flow that already exists in this repo (a flag, a small
@@ -158,10 +156,8 @@ a quick lookup can answer.
    - ambiguity: any requirement two readers could build differently; pick one reading and state it
    - verifiability: every Then observable by a test
 
-   For the criteria, ask Jev first: `ac-quality` grades each AC-N on an observable Then, a
-   specific Given, and one behavior, and flags the ones to `rewrite` with their `weakest`
-   dimension ([jev](references/jev.md)). Rewrite those. Exit 3: check every criterion against
-   [acceptance criteria](references/acceptance-criteria.md) yourself.
+   Check every criterion against [acceptance criteria](references/acceptance-criteria.md): an
+   observable Then, a specific Given, one behavior. Rewrite each that fails, its weakest part first.
 
    Then run the builder check: a fresh subagent reads the spec as someone who must plan the build
    without talking to you, and reports the questions where a wrong guess would matter, ranked.

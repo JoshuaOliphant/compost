@@ -1,9 +1,9 @@
-# ABOUTME: Tests the review Jev tools' gathering (git hunks, per-file diffs, canon openings, numbered lines) and
-# ABOUTME: their decisions at each threshold's edge: skeptic-worthy findings, structural files, canon picks, located lines.
+# ABOUTME: Tests the review Jev tools' gathering (canon openings, change summaries, numbered lines) and
+# ABOUTME: their decisions at each threshold's edge: canon picks and located lines.
 import asyncio
 
 import pytest
-from conftest import StubJev, choice, commit, noul, run_git, score
+from conftest import StubJev, choice, commit, noul, run_git
 from jevtools import core, review
 from jevtools.registry import BadInput
 
@@ -22,112 +22,6 @@ def repo(tmp_path):
     return {"path": tmp_path, "base": base, "head": head}
 
 
-def severity(probabilities: dict[str, float], confidence: float) -> dict:
-    return {
-        "type": "choice",
-        "choice": max(probabilities, key=probabilities.get),
-        "probabilities": probabilities,
-        "confidence": confidence,
-    }
-
-
-def serious(probability: float) -> dict[str, float]:
-    return {"blocker": probability / 2, "major": probability / 2, "minor": 1 - probability, "not-a-finding": 0.0}
-
-
-def test_hunk_around_picks_the_hunk_holding_the_line():
-    diff = "diff --git a/x b/x\n@@ -1,2 +1,3 @@\n a\n+b\n c\n@@ -9 +10 @@\n-y\n+z\n"
-    assert review.hunk_around(diff, 2).startswith("@@ -1,2 +1,3 @@")
-    assert review.hunk_around(diff, 10) == "@@ -9 +10 @@\n-y\n+z\n"
-    assert review.hunk_around(diff, 5) == ""
-    assert review.hunk_around(diff, None) == diff
-
-
-def test_gather_findings_extracts_the_hunk_from_the_diff_unless_one_is_given(repo):
-    payload = {
-        "repo": str(repo["path"]),
-        "base": repo["base"],
-        "head": repo["head"],
-        "findings": [
-            {"file": "app/export.py", "line": 15, "claim": "changed", "evidence": "line 15"},
-            {"file": "app/export.py", "line": 1, "claim": "outside the diff"},
-            {"file": "app/cache.py", "line": 1, "claim": "given", "hunk": "@@ given @@"},
-        ],
-    }
-    changed, outside, given = review.gather_findings(payload)["findings"]
-    assert "+line 15 changed" in changed["hunk"] and changed["evidence"] == "line 15"
-    assert (outside["hunk"], outside["evidence"]) == ("", "")
-    assert given["hunk"] == "@@ given @@"
-
-
-def test_gather_findings_without_a_base_sends_no_hunk():
-    gathered = review.gather_findings({"findings": [{"file": "a.py", "claim": "c"}]})
-    assert gathered["findings"] == [{"file": "a.py", "line": None, "claim": "c", "evidence": "", "hunk": ""}]
-
-
-@pytest.mark.parametrize(
-    ("payload", "message"),
-    [
-        ({}, "missing findings"),
-        ({"findings": []}, "non-empty list"),
-        ({"findings": [{"file": "a.py"}]}, "missing claim"),
-        ({"findings": [{"file": "a.py", "claim": "c"}], "base": "no-such-ref"}, "git diff"),
-    ],
-)
-def test_gather_findings_rejects_bad_input(payload, message):
-    with pytest.raises(BadInput, match=message):
-        review.gather_findings(payload)
-
-
-@pytest.mark.parametrize(
-    ("probabilities", "confidence", "worth"),
-    [
-        (serious(review.SKEPTIC_SEVERITY), 0.9, True),
-        (serious(review.SKEPTIC_SEVERITY - 0.01), 0.9, False),
-        (serious(0.1), review.SKEPTIC_CONFIDENCE - 0.01, True),
-        (serious(0.1), review.SKEPTIC_CONFIDENCE, False),
-    ],
-    ids=["serious at the threshold", "serious just under", "unsure", "sure enough"],
-)
-def test_a_skeptic_is_worth_it_for_probable_blockers_and_majors_or_unsure_calls(probabilities, confidence, worth):
-    jev = StubJev(lambda tool, state, questions: {"severity": severity(probabilities, confidence)})
-    gathered = {"findings": [{"file": "a.py", "line": 3, "claim": "c", "evidence": "e", "hunk": "h"}]}
-    result = asyncio.run(review.triage_finding(jev, gathered))
-    [finding] = result["findings"]
-    assert (finding["worth_skeptic"], result["skeptics"]) == (worth, int(worth))
-    assert finding["severity"] == max(probabilities, key=probabilities.get)
-    assert jev.calls[0][1] == {"finding": {"file": "a.py", "line": 3, "claim": "c", "evidence": "e"}, "hunk": "h"}
-
-
-def test_gather_diff_lists_each_changed_file_with_its_status_and_diff(repo):
-    gathered = review.gather_diff({"repo": str(repo["path"]), "base": repo["base"], "head": repo["head"]})
-    statuses = {changed["file"]: changed["status"] for changed in gathered["files"]}
-    assert statuses == {"app/cache.py": "added", "app/export.py": "modified", "app/old.py": "deleted"}
-    assert "+STATE = {}" in gathered["files"][0]["diff"]
-
-
-def test_gather_diff_needs_a_base_and_a_non_empty_diff(repo):
-    with pytest.raises(BadInput, match="missing base"):
-        review.gather_diff({})
-    with pytest.raises(BadInput, match="is empty"):
-        review.gather_diff({"repo": str(repo["path"]), "base": repo["head"], "head": repo["head"]})
-
-
-def test_review_risk_ranks_files_and_flags_structural_ones_from_the_threshold():
-    scores = {"a.py": review.STRUCTURAL - 0.01, "b.py": review.STRUCTURAL, "c.md": 0.2, "d.py": 3.8}
-    jev = StubJev(lambda tool, state, questions: {"risk": score(scores[state["file"]], 5)})
-    files = [{"file": name, "status": "modified", "diff": "d"} for name in scores]
-    result = asyncio.run(review.review_risk(jev, {"files": files}))
-    assert [(entry["file"], entry["structural"]) for entry in result["files"]] == [
-        ("d.py", True),
-        ("b.py", True),
-        ("a.py", False),
-        ("c.md", False),
-    ]
-    assert result["structural"] is True
-    assert jev.calls[0][1]["changed_files"] == ["a.py", "b.py", "c.md", "d.py"]
-
-
 def test_essay_heads_reads_each_title_and_opening_paragraph_but_not_the_readme():
     heads = review.essay_heads(review.CANON)
     assert "README" not in heads
@@ -143,6 +37,8 @@ def test_gather_change_takes_a_summary_or_summarizes_the_range(repo, tmp_path_fa
     assert "+STATE = {}" in summarized["change"]
     with pytest.raises(BadInput, match="needs `summary` or `base`"):
         review.gather_change({})
+    with pytest.raises(BadInput, match="git log .* failed"):
+        review.gather_change({"repo": str(repo["path"]), "base": "no-such-ref"})
     with pytest.raises(BadInput, match="no canon essays"):
         review.gather_change({"summary": "s", "canon": str(tmp_path_factory.mktemp("empty"))})
 
