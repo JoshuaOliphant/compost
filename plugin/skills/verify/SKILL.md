@@ -168,7 +168,7 @@ the fact the change is safe because of.
     when every gate is green and every row is met, or is `unreachable` or `could_not_boot` and
     put to the user ([stamp](references/stamp.md)). Otherwise state the actual status.
     When you say "done", and never otherwise, stamp the commit you verified for `compost:finish`
-    and the verify gate (fields, and how they record those two outcomes: [stamp](references/stamp.md)):
+    (fields, and how they record those two outcomes: [stamp](references/stamp.md)):
 
     ```bash
     uv run ${CLAUDE_PLUGIN_ROOT}/scripts/stamp.py write --json \
