@@ -163,7 +163,7 @@ def test_stage_copies_the_marketplace_and_plugin_without_hard_links_or_venvs(tmp
     (source / "plugin" / ".venv" / "lib").write_text("x")
     (source / "plugin" / "a.md").write_text("a")
     os.link(source / "plugin" / "a.md", source / "plugin" / "b.md")
-    (source / "experiments").mkdir()
+    (source / "evals").mkdir()
     staged = smoke.stage(source, tmp_path / "src")
     assert sorted(str(path.relative_to(staged)) for path in staged.rglob("*")) == [
         ".claude-plugin",

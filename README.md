@@ -32,7 +32,6 @@ Then run `/compost:setup` in each repo. compost is also listed in the
 - [plugin/README.md](plugin/README.md): every skill, when it runs, and how they connect
 - [plugin/canon/](plugin/canon/): the essays the skills point to
 - [plugin/pile.toml](plugin/pile.toml) and [plugin/NOTICE](plugin/NOTICE): where compost came from
-- [experiments/](experiments/): measured runs behind skill changes
 - [plugin/CHANGELOG.md](plugin/CHANGELOG.md)
 
 MIT licensed.

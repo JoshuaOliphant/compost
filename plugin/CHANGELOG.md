@@ -9,6 +9,12 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 - The verify-gate hook (`scripts/verify_gate.py`, OLI-292). It ran in observe mode for two weeks and left no readable record: no log on the Mac, cloud sessions logged into containers that are thrown away, and no repo had a stamp on its remote. A preregistered eval (compost-evals `evals/verify-gate/results/2026-12-08-oli292`, 30 runs, Opus 5.5) found enforce mode caught 0 bad pushes against observe's 0 out of 5, and cost 1.7 times as much on legitimate pushes (a typo fix, a merge of main) because every push was blocked until compost:verify reran gates the agent had already run. The gate also blocked a `stamp.py write && git push` line before the stamp in it existed. `COMPOST_VERIFY_GATE` no longer does anything. Stamps stay: `compost:finish` still reads the one on HEAD.
 - `compost:finish` no longer stamps the merge commit of a local merge; that stamp existed only for the gate.
 
+## [0.63.1] - 2026-12-08
+
+### Changed
+
+- `compost:experiment` step 2 sends a new harness to `evals/<name>/` in compost-evals instead of `experiments/<name>/` in compost. The seven finished harnesses (diagnose A/Bs and the interruptions count) moved there with their results; compost no longer carries an `experiments/` directory (OLI-296).
+
 ## [0.62.1] - 2026-12-02
 
 ### Changed
