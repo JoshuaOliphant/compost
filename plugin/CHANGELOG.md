@@ -2,15 +2,29 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.65.0] - 2026-12-08
+## [0.68.0] - 2026-12-08
 
 ### Changed
 
-- The spec, review, verify and implement skill bodies each sit at least 15% under the 15,860-character cap that `skill-drift` reads them by (they were within 13 characters of it). Detail used on one path only moves to references loaded when that path runs, and text a linked reference already carried is replaced by the link. No rule is dropped (OLI-295). New references: review's [by-hand](skills/review/references/by-hand.md) fallback and [elsewhere criteria](skills/review/references/elsewhere.md), verify's [coverage by stack](skills/verify/references/coverage.md), and implement's [frontier states](skills/implement/references/frontier.md); spec's rules-as-a-table and several-repositories guidance, verify's unreached-lines walk and AC-row retirement join existing references.
+- The spec, review, verify and implement skill bodies each sit at least 15% under the 15,860-character cap that `skill-drift` reads them by (they were within 13 characters of it). Detail used on one path only moves to references loaded when that path runs, and text a linked reference already carried is replaced by the link. No rule is dropped (OLI-295). New references: review's [by-hand](skills/review/references/by-hand.md) fallback (now carrying 0.67.0's rule that every agent it spawns first cds into `dir`) and [elsewhere criteria](skills/review/references/elsewhere.md), verify's [coverage by stack](skills/verify/references/coverage.md), and implement's [frontier states](skills/implement/references/frontier.md); spec's rules-as-a-table and several-repositories guidance, verify's unreached-lines walk and AC-row retirement join existing references.
 
 ### Fixed
 
 - `compost:spec` step 1 no longer tells an agent without the compound-knowledge plugin to skip the whole step; it skips only the lookup and says nothing about it (OLI-295).
+
+## [0.67.0] - 2026-12-08
+
+### Added
+
+- `compost:subtract` runs the five-step algorithm on a process, workflow, pipeline, skill, or feature, in its fixed order: question every requirement and name its owner (one with no owner is a recommendation), delete every part that can go on a branch with one commit per part and a ledger of what came back and why, run another round when fewer than 1 in 10 deletions come back, then simplify only what survived, speed up only after measuring, and automate last. Every part gets a ledger row, the hard and owned ones too; the second round keeps a part the user owns only when they reaffirm it, and one owned by a document only when its reason still holds. Docs, tests, and module shape go to `prune`, `thin`, and `deepen`, and the user is pointed to `/compost:automate-me` for their own working style. Step 6 puts a step on a trigger or schedule only once 9 of 10 of its latest real outputs were usable with no hand fix, and reports the count (OLI-289).
+
+### Fixed
+
+- `/compost:review-changes` takes `dir`, the checkout under review, and tells every agent it spawns to run its commands there; `compost:review` passes the repo root, and its by-hand fallback tells its agents the same. A session that started outside the repo (every cloud thread session starts in `/home/user`) had its scope agent read another checkout's git and report an empty diff, so reviews fell back to the by-hand path (OLI-291).
+
+### Removed
+
+- `compost:review` no longer points at `vet` for large diffs: compost doesn't install it, and the plugin it came with is on compost's own `[replaces]` list (OLI-290).
 
 ## [0.64.0] - 2026-12-08
 

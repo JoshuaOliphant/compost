@@ -1,7 +1,8 @@
 # Review by hand
 
 When the review workflow can't run (the Workflow tool is unavailable, as inside a subagent, or the
-system denies its call), step 1 runs the same review by hand.
+system denies its call), step 1 runs the same review by hand. Tell every agent you spawn to cd
+into `dir` (step 1's `git rev-parse --show-toplevel`) first, since it may start in another checkout.
 
 1. Run `review-risk` yourself ([Jev tools](jev-tools.md)) to rank the changed files.
 2. Spawn two `compost:reviewer` agents in one message, one per axis. Give each the ranked files and

@@ -28,6 +28,7 @@ with review done by subagents every time, and records its rulings on the issue.
 | `reframe` | You can't name what you're building: the expert terms, checked sources, borrowed fields, and your description rewritten (you invoke it) |
 | `deepen` | Module and interface design, refactoring for testability |
 | `prune` | Docs that drifted from the code: move what's worth keeping into the code, keep only the core docs |
+| `subtract` | The five-step algorithm on a process, workflow or feature, in order: question each requirement and its owner, delete (put back at least a tenth, or delete more), simplify, speed up, automate last |
 | `thin` | Tests no mutant needs: find them with a kill matrix, confirm each by hand, fold or delete |
 | `pause` | Stop at a safe point and pick the work back up later |
 | `wait-what` | You lost the thread: Claude re-pitches it with the missing context, in glossary terms (you invoke it) |
