@@ -115,3 +115,12 @@ carry something the paragraph doesn't.
 
 If the spec contradicts an existing ADR, say so in the spec rather than overriding it quietly:
 "Contradicts ADR-0007 (event-sourced orders), reopened because..."
+
+## Rules as a table
+
+When the answers turn out to be mostly rules (pricing, routing, permissions, schedules:
+combinations of inputs and the outcome each gets), capture them as one table in the glossary's
+terms, the Examples of a single scenario outline, rather than a run of near-identical criteria.
+Note in the spec that the table is a candidate for a
+[domain language](../../../canon/domain-languages.md), so the build reads the rules as data
+instead of hand-coding a branch per row.

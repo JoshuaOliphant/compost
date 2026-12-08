@@ -5,10 +5,9 @@ description: Turns a request for new behavior, a fuzzy idea, or a rough doc into
 
 # Spec
 
-A spec turns what someone asked for into what "done" means, before any code exists. It is the
-record every later stage argues from: slice cuts issues from its acceptance criteria, build
-fits a test to each one, verify maps each one to a passing test. A spec that leaves a decision
-open pushes it into the code, where it gets made by accident. So the job is to find every open
+A spec turns what someone asked for into what "done" means, before any code exists; slice,
+build and verify all argue from its acceptance criteria. A decision it leaves open gets made in
+the code, by accident. So the job is to find every open
 decision, get it settled, and write the result down in behavior terms that won't go stale.
 
 Facts are yours to find; decisions are the user's to make. Never ask what the code, the docs, or
@@ -22,9 +21,9 @@ a quick lookup can answer.
    the area, the relevant code, and recent commits. Use the glossary's terms from here on
    ([ubiquitous language](../../canon/ubiquitous-language.md)). Send subagents after facts you
    still need and keep going while they run; only the questions that depend on a fact wait for it.
-   If the compound-knowledge plugin is installed, use `compound-knowledge:compound-retrieve` on the
+   With the compound-knowledge plugin installed, run `compound-knowledge:compound-retrieve` on the
    request's topic; each lesson that applies enters the spec as a constraint, an edge case, or a
-   settled decision. Without the plugin, skip this step and say nothing about it.
+   settled decision. Without it, say nothing about it.
    If the request already lives in an issue, thread, or doc that settles the decisions, synthesize
    the spec from it without an interview: classify it and deepen the ask (step 2), then skip to step 6.
 
@@ -42,13 +41,12 @@ a quick lookup can answer.
    found mid-spec upgrades the class, and nothing downgrades. If the request holds several
    independent subsystems, say so now and spec the first one; the rest become their own specs.
 
-   For Bounded and Architectural requests, then deepen the ask. Load `compost:deeper-ask`
-   ([deeper ask](../deeper-ask/SKILL.md)) now, answer its four questions (what a professional would
-   do, the rawest material, the methods and tools, what independent check would show the result
-   right), and show the answers before the first round. They go into the parent issue under Deeper
-   ask. Do this yourself, in this session, even when the interview is skipped or unattended, and a
-   subagent that writes the spec gets the four answers in its prompt. Your closing message to the
-   user lists the four answers again, one line each. Spikes skip it.
+   For Bounded and Architectural requests, then deepen the ask: load `compost:deeper-ask`
+   ([deeper ask](../deeper-ask/SKILL.md)) now, answer its four questions, and show the answers
+   before the first round; they go into the parent issue under Deeper ask. Do this yourself, in
+   this session, even when the interview is skipped or unattended; a subagent that writes the spec
+   gets the four answers in its prompt. Your closing message lists them again, one line each.
+   Spikes skip it.
 
 3. **Spike: state the question and the probe, then run it.** Two or three sentences on what you
    will try, then find out as cheaply as correctness allows, usually with a throwaway prototype
@@ -65,90 +63,70 @@ a quick lookup can answer.
    ones to `assume` ([jev](references/jev.md)). Exit 3: cut by the rules in
    [questions](references/questions.md).
 
-   When the deeper ask ran, its adoption question joins the first round and its outcome becomes a
-   bullet in the refined prompt.
+   When the deeper ask ran, its adoption question joins the first round, its outcome a bullet in
+   the refined prompt.
 
-   One question stands in every interview's first round, with a recommended answer like any
-   other: what would make this a failure even if it technically works (a slower checkout, a
-   setting nobody finds, a second source of truth). The answers are the spec's Anti-goals, the
-   outcomes the acceptance criteria could all pass and still produce.
+   Every first round asks one standing question, with a recommended answer: what would make this
+   a failure even if it technically works (a slower checkout, a setting nobody finds)? The answers are the spec's Anti-goals.
 
-   Gaps too small to be worth a question become assumptions: pick the conservative reading, list
-   it, and keep going. The user corrects assumptions by reading the spec.
+   Gaps too small for a question become assumptions: pick the conservative reading, list it, and
+   keep going; the user corrects them by reading the spec.
 
    After every round, show the refined prompt: the original request word for word plus one bullet
    per settled answer, following [refine-prompt](references/refine-prompt.md). It becomes the
-   Clarifications section of the parent issue, so the record of what was asked for never drifts.
+   Clarifications section of the parent issue.
 
    The interview ends when the frontier is empty: every branch visited, nothing silently
-   assumed. That is the stopping rule, not the user saying "enough" and not a series of approval
-   gates. If nobody is there to answer (an unattended run), take your recommended answers, mark
-   each bullet in the refined prompt as an assumption, and continue. If the user says "enough",
-   do the same for the frontier still open: each recommendation becomes a bullet marked
-   (assumed).
+   assumed; not when the user says "enough", and not after a series of approval gates. With
+   nobody to answer (unattended), or once the user says "enough", each recommendation for the
+   frontier still open becomes a bullet in the refined prompt marked (assumed).
 
-5. **Sharpen the domain as it settles.** While the rounds run, do the domain modeling inline, as
-   described in [domain docs](references/domain-docs.md):
-   - Call out a term that conflicts with `CONTEXT.md` the moment it appears, and propose one
-     canonical word for a fuzzy or overloaded one.
-   - Stress-test relationships with invented scenarios that probe the boundaries between
-     concepts; when the user's account of the system disagrees with the code, surface it.
-   - Write each resolved term into `CONTEXT.md` right away, creating the file with the first term.
-     It holds the glossary and the context's semantic invariants, nothing else.
-   - When the user states a rule as absolute ("never", "no matter what fails"), ask whether it is
-     a law of what the thing means or a policy that could change, and which side to err on when
-     it can't be decided. A law goes under Semantic invariants in `CONTEXT.md`; a policy stays in
-     the spec ([domain docs](references/domain-docs.md)).
-   - Write an ADR in `docs/adr/` only when a decision is hard to reverse, surprising without
-     context, and the result of a real trade-off. Missing any one of the three, skip it. Ask Jev
-     first with `adr-worthy` and offer the ADR only on `offer_adr` ([jev](references/jev.md));
-     exit 3, apply the three tests yourself.
-
-   When the answers turn out to be mostly rules (pricing, routing, permissions, schedules:
-   combinations of inputs and the outcome each gets), capture them as one table in the glossary's
-   terms, the Examples of a single scenario outline, rather than a run of near-identical criteria.
-   Note in the spec that the table is a candidate for a
-   [domain language](../../canon/domain-languages.md), so the build reads the rules as data
-   instead of hand-coding a branch per row.
-
-   When prose cannot settle a decision (a state model that looks fine on paper, a layout nobody
-   can picture), build a throwaway prototype, keep it on a `prototype/<slug>` branch as evidence,
-   and link the branch from the spec ([prototype](references/prototype.md)).
+5. **Sharpen the domain as it settles.** While the rounds run, model the domain inline as
+   [domain docs](references/domain-docs.md) describes: call out a term that conflicts with
+   `CONTEXT.md` the moment it appears, propose one canonical word for a fuzzy one, probe concept
+   boundaries with invented scenarios, and surface where the user's account disagrees with the code.
+   Write each resolved term into `CONTEXT.md` right away, creating it with the first term.
+   - When the user states a rule as absolute ("never", "no matter what fails"), ask whether it is a
+     law of what the thing means or a policy that could change, and which side to err on. A law goes
+     under Semantic invariants in `CONTEXT.md`; a policy stays in the spec.
+   - Offer an ADR in `docs/adr/` only on Jev's `adr-worthy` `offer_adr` ([jev](references/jev.md));
+     exit 3, apply domain docs' three tests yourself.
+   - When the answers are mostly rules (pricing, routing, permissions, schedules), capture them as
+     one table, per [rules as a table](references/domain-docs.md#rules-as-a-table).
+   - When prose cannot settle a decision, build a throwaway prototype on a `prototype/<slug>`
+     branch and link it from the spec ([prototype](references/prototype.md)).
 
 6. **Propose approaches.** Architectural work gets two or three. Give each its trade-offs, lead
    with the one you recommend and why, and cut every feature nobody asked for from all of them
    ([subtract before you add](../../canon/subtract-before-you-add.md)). Bounded work with more than
    one defensible way to build it gets the same, as a recommendation rather than a gate: name the
    one you will build and why, list the others in a line each, and go on unless the user picks
-   another; one obvious way skips this step. For architectural work, break the recommended design
-   into units that each have one purpose and a well-defined interface, so each can be understood
-   and tested without reading its internals. In existing code, follow the patterns already there,
-   and include targeted improvements only where they serve this change.
+   another; one obvious way skips this step. For architectural work, break the design into units
+   with one purpose and a well-defined interface each. In existing code, follow the patterns
+   already there.
 
 7. **Write the spec** with the template in [parent issue](references/parent-issue.md): the
    concise sections for bounded work, the full ones for architectural work.
-   - User stories: "As an <actor>, I want <feature>, so that <benefit>". The story says why.
+   - User stories: "As an <actor>, I want <feature>, so that <benefit>".
    - Under each story, its acceptance criteria AC-N in Given/When/Then: the happy path first,
      then the cases the [edge-case checklist](references/edge-case-checklist.md) turns up, with
      three or more cases of the same shape merged into one scenario outline. A failure mode a
      semantic invariant already decides is an assumption citing it, not a question, and gets a
-     criterion for its failure side. The scenarios say what done means. Format and
+     criterion for its failure side. Format and
      anti-patterns are in [acceptance criteria](references/acceptance-criteria.md).
    - When the request changes a rendered page or component, add the Frontend section, and give each
      user-visible Then its e2e test.
-   - When the work spans several repositories, name the repo each AC-N lives in, in a heading
-     over its group of criteria (`## In agent-plugins`) or on its line before its id. Each repo's review judges only its own criteria and lists the
-     rest as not verifiable there, and only a criterion the spec places in another repo counts.
+   - When the work spans several repositories, name the repo each AC-N lives in, as
+     [several repos](references/acceptance-criteria.md#several-repositories) shows.
    - Describe behavior and decisions, never file paths or code: both go stale within days. The
-     exception is a prototype snippet that pins a decision more precisely than prose can (a state
-     machine, a schema, a type shape), trimmed to the decision and marked as from the prototype.
+     one exception, a prototype snippet that pins a decision, is in the template.
    - When the deeper ask ran, the Deeper ask section holds its four answers, and at least one AC-N names the independent check from the fourth.
    - Name the seams the tests will use: prefer existing ones, the highest one that works, and as
      few as possible ([seams](../../canon/seams.md)).
 
 8. **Add Gherkin feature files when the project wants a BDD suite:** `docs/agents/testing.md`
    names a BDD runner, or one is already in the project's dependencies. Each AC-N becomes a
-   scenario tagged `@ac-N`, so the spec is also a suite. The mapping and runner layout are in
+   scenario tagged `@ac-N`. The mapping and runner layout are in
    [gherkin](references/gherkin.md). Step definitions are test code and belong to `compost:build`.
 
 9. **Self-review, then ask what is left.** Read the spec fresh and fix inline:
@@ -158,17 +136,14 @@ a quick lookup can answer.
    - ambiguity: any requirement two readers could build differently; pick one reading and state it
    - verifiability: every Then observable by a test
 
-   For the criteria, ask Jev first: `ac-quality` grades each AC-N on an observable Then, a
-   specific Given, and one behavior, and flags the ones to `rewrite` with their `weakest`
+   For the criteria, ask Jev first: `ac-quality` flags each AC-N to `rewrite` with its `weakest`
    dimension ([jev](references/jev.md)). Rewrite those. Exit 3: check every criterion against
    [acceptance criteria](references/acceptance-criteria.md) yourself.
 
    Then run the builder check: a fresh subagent reads the spec as someone who must plan the build
    without talking to you, and reports the questions where a wrong guess would matter, ranked.
-   Sort each one: already answered goes into the spec, minor gets settled and marked `(assumed)`
-   in the refined prompt, and the user's to decide joins the open questions. The prompt, the
-   sort, and the fallback without a subagent tool are in
-   [builder check](references/builder-check.md).
+   Sort each into the spec, the refined prompt as `(assumed)`, or the open questions, per
+   [builder check](references/builder-check.md), which also has the prompt and the fallback.
 
    Then list any open questions, each quoting the spec line it concerns, in the format in
    [questions](references/questions.md). Answers go back into the spec and the refined prompt. No
@@ -182,8 +157,7 @@ a quick lookup can answer.
     keep the result for the readiness record step 11 posts. It ends with the
     [defaults-to-veto](references/readiness.md#defaults-to-veto) list.
 
-11. **Post the parent issue** with the tracker from `docs/agents/issue-tracker.md` (for GitHub,
-    its REST create command with the `spec` label; a local tracker writes `.scratch/<slug>/spec.md`),
+11. **Post the parent issue** with the tracker from `docs/agents/issue-tracker.md`, labelled `spec`,
     then its readiness record. Commit `CONTEXT.md` and ADR changes, with any Gherkin feature files
     from step 8, as their own `docs:` commit. Bounded work hands off with no approval: name slice or
     build as the next skill. Architectural work stops: link the issue, ask for approval once,
@@ -194,7 +168,6 @@ a quick lookup can answer.
 
 ## Next moves
 
-- `compost:deeper-ask` on its own when you want a request made deeper, not bigger, before any spec.
 - `compost:slice` when the parent issue and its readiness record are posted (and approved, for
   architectural work) and the work spans more than one tracer bullet.
 - `compost:build` when bounded work fits in one issue: the parent issue carries its own criteria.
