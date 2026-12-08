@@ -78,7 +78,7 @@ the fact the change is safe because of.
    coverage one, under the same unattended rule. There is no score to reach; a survivor left
    unsorted fails the step, and so does a run that mutated nothing on lines the tool covers. With a
    tool that edits files in place, run `git diff` after the run and restore any mutant left behind.
-   Lines the tool doesn't reach, and a repo with no tool, get the walk check in the reference.
+   With no tool recorded, skip this step. Lines the tool doesn't reach get the reference's walk check.
 
 5. **Map every acceptance criterion to a passing test.** Build a table from this run's results:
    AC-N, the test's node id, and pass or fail. Find the tests in the AC table

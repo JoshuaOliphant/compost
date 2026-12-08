@@ -6,7 +6,11 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 ### Changed
 
-- The spec, review, verify and implement skill bodies each sit at least 15% under the 15,860-character cap that `skill-drift` reads them by (they were within 13 characters of it). Detail used on one path only moves to references loaded when that path runs, and text a linked reference already carried is replaced by the link. Behaviour is unchanged (OLI-295). New references: review's [by-hand](skills/review/references/by-hand.md) fallback and [elsewhere criteria](skills/review/references/elsewhere.md), verify's [coverage by stack](skills/verify/references/coverage.md), and implement's [frontier states](skills/implement/references/frontier.md); spec's rules-as-a-table and several-repositories guidance, verify's unreached-lines walk and AC-row retirement join existing references. Spec's compound-knowledge line no longer tells an agent without the plugin to skip the whole read step.
+- The spec, review, verify and implement skill bodies each sit at least 15% under the 15,860-character cap that `skill-drift` reads them by (they were within 13 characters of it). Detail used on one path only moves to references loaded when that path runs, and text a linked reference already carried is replaced by the link. No rule is dropped (OLI-295). New references: review's [by-hand](skills/review/references/by-hand.md) fallback and [elsewhere criteria](skills/review/references/elsewhere.md), verify's [coverage by stack](skills/verify/references/coverage.md), and implement's [frontier states](skills/implement/references/frontier.md); spec's rules-as-a-table and several-repositories guidance, verify's unreached-lines walk and AC-row retirement join existing references.
+
+### Fixed
+
+- `compost:spec` step 1 no longer tells an agent without the compound-knowledge plugin to skip the whole step; it skips only the lookup and says nothing about it (OLI-295).
 
 ## [0.62.1] - 2026-12-02
 

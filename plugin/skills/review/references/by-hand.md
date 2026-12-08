@@ -1,9 +1,7 @@
 # Review by hand
 
 When the review workflow can't run (the Workflow tool is unavailable, as inside a subagent, or the
-system denies its call), step 1 runs the same review by hand. A denied call is not a skipped review,
-and this procedure is the fallback, not a retry. Say in the step 6 comment that the review ran by
-hand and why.
+system denies its call), step 1 runs the same review by hand.
 
 1. Run `review-risk` yourself ([Jev tools](jev-tools.md)) to rank the changed files.
 2. Spawn two `compost:reviewer` agents in one message, one per axis. Give each the ranked files and

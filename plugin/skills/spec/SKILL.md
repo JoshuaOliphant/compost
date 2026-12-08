@@ -63,14 +63,13 @@ a quick lookup can answer.
    ones to `assume` ([jev](references/jev.md)). Exit 3: cut by the rules in
    [questions](references/questions.md).
 
-   When the deeper ask ran, its adoption question joins the first round, its outcome a bullet in
-   the refined prompt.
+   A deeper ask's adoption question joins the first round, its outcome a refined-prompt bullet.
 
    Every first round asks one standing question, with a recommended answer: what would make this
-   a failure even if it technically works (a slower checkout, a setting nobody finds)? The answers are the spec's Anti-goals.
+   a failure even if it technically works (a slower checkout, say)? The answers are the spec's Anti-goals.
 
    Gaps too small for a question become assumptions: pick the conservative reading, list it, and
-   keep going; the user corrects them by reading the spec.
+   keep going.
 
    After every round, show the refined prompt: the original request word for word plus one bullet
    per settled answer, following [refine-prompt](references/refine-prompt.md). It becomes the
@@ -103,7 +102,7 @@ a quick lookup can answer.
    one you will build and why, list the others in a line each, and go on unless the user picks
    another; one obvious way skips this step. For architectural work, break the design into units
    with one purpose and a well-defined interface each. In existing code, follow the patterns
-   already there.
+   already there, improving only what serves this change.
 
 7. **Write the spec** with the template in [parent issue](references/parent-issue.md): the
    concise sections for bounded work, the full ones for architectural work.
@@ -127,7 +126,7 @@ a quick lookup can answer.
 8. **Add Gherkin feature files when the project wants a BDD suite:** `docs/agents/testing.md`
    names a BDD runner, or one is already in the project's dependencies. Each AC-N becomes a
    scenario tagged `@ac-N`. The mapping and runner layout are in
-   [gherkin](references/gherkin.md). Step definitions are test code and belong to `compost:build`.
+   [gherkin](references/gherkin.md). Step definitions belong to `compost:build`.
 
 9. **Self-review, then ask what is left.** Read the spec fresh and fix inline:
    - placeholders: "TBD", "TODO", "handle errors appropriately", sections left thin
@@ -168,6 +167,7 @@ a quick lookup can answer.
 
 ## Next moves
 
+- `compost:deeper-ask` alone, to deepen a request before any spec.
 - `compost:slice` when the parent issue and its readiness record are posted (and approved, for
   architectural work) and the work spans more than one tracer bullet.
 - `compost:build` when bounded work fits in one issue: the parent issue carries its own criteria.

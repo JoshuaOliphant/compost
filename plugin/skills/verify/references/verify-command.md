@@ -1,6 +1,7 @@
 # Building the verify command
 
-Depth for `compost:verify` step 1, when `docs/agents/testing.md` names no verify command.
+Depth for `compost:verify` step 1, when `docs/agents/testing.md` names no verify command, and
+step 5, when a row is retired.
 
 Build one before running anything: a `scripts/verify`, or a target in the repo's task runner, that
 - runs every gate in order and exits non-zero on the first failure;
@@ -27,7 +28,6 @@ Build one before running anything: a `scripts/verify`, or a target in the repo's
   moves on every comment or label change and would make the warning noise. A table edited
   outside verify won't reach the cache otherwise. With hundreds of issues, a call per issue is
   slow and runs into rate limits.
-
 
 ## Retiring a row
 

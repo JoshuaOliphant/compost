@@ -12,8 +12,8 @@ each issue goes through `compost:build`, `compost:verify`, and `compost:review`,
 everything a reasonable colleague would decide, writing each ruling down on the issue instead of
 stopping to ask.
 
-Keep the orchestration light: ceremony around a plain agent working an issue (ledgers, status
-files, pilot runs, verifier agents) costs more than it buys. The tracker and git are the only
+Keep the orchestration light: ceremony around a plain agent (ledgers, status files, pilot runs,
+verifier agents) costs more than it buys. The tracker and git are the only
 records. Order the work so each step can be checked before the next builds on it
 ([sequence verifiable units](../../canon/sequence-verifiable-units.md)).
 
@@ -58,7 +58,7 @@ records. Order the work so each step can be checked before the next builds on it
    `git fetch origin <default>:<default>` when none does, and branch from it; when uncommitted
    changes block that merge, branch from `origin/<default>` and rule on it too. A resumed run
    fetches and merges a moved `origin/<default>` into the feature branch before any lane starts. Open a draft PR only when the tracker closes work
-   through PRs or the user asks, once the first issue lands (step 5), since the forge rejects a PR
+   through PRs (its tracker doc says so) or the user asks, once the first issue lands (step 5), since the forge rejects a PR
    with no commits. Committing, pushing this branch, and the draft PR need no one's OK; merging the PR
    does.
 
