@@ -28,3 +28,15 @@ Build one before running anything: a `scripts/verify`, or a target in the repo's
   outside verify won't reach the cache otherwise. With hundreds of issues, a call per issue is
   slow and runs into rate limits.
 
+
+## Retiring a row
+
+When an issue replaces an earlier issue's behaviour on purpose and removes or rewrites the test its
+AC table names, retire that row instead of weakening the command: set its test cell to
+`superseded by #N`, with N this issue, refresh the cache if the command keeps one, and post a
+ruling on this issue naming the retired row. The row edit and the ruling are the record; a row that
+just disappears, or a check that stops reading closed issues, is not.
+
+As a `compost:implement` worker, put the retirement in your report instead of editing the other
+issue's table: two lanes editing one comment lose one of the edits, so the orchestrator applies
+retirements after it lands each lane.
