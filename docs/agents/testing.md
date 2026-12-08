@@ -7,8 +7,7 @@ pytest, adopted from the existing suite.
 - The plugin's tests live in `plugin/tests/`. Shared fixtures are in `plugin/tests/conftest.py`,
   which also puts `plugin/scripts/` on the import path.
 - The repo-level scripts (version check, smoke) keep their tests in `scripts/tests/`, collected
-  by the root `pytest` run, which also collects the experiment harnesses' tests under
-  `experiments/`.
+  by the root `pytest` run. Eval harnesses live in compost-evals, not here.
 - Each acceptance criterion AC-N maps to a test node id or parametrize id, recorded in the
   issue's AC table.
 - BDD feature files: no.
@@ -20,7 +19,7 @@ pytest, adopted from the existing suite.
 | Gate | Command | Status |
 |---|---|---|
 | Coverage | `cd plugin && uv run --group dev pytest` | passing |
-| Repo tests | `uv run --group dev pytest -q` (version check, smoke script, experiment harnesses) | passing |
+| Repo tests | `uv run --group dev pytest -q` (version check, smoke script) | passing |
 | Lint | `uv run --group dev ruff check .` | passing |
 | Format | `uv run --group dev ruff format --check .` | passing |
 
@@ -51,8 +50,8 @@ in its docstring and `scripts/smoke --help`.
 
 ## Coverage
 
-Threshold: 100% line coverage, enforced by `fail_under = 100` in `plugin/pyproject.toml`. The repo-level scripts and
-experiments are not gated; new Python there still aims for 100%. It is a gate, not a target to pad: when reaching it would take
+Threshold: 100% line coverage, enforced by `fail_under = 100` in `plugin/pyproject.toml`. The repo-level scripts
+are not gated; new Python there still aims for 100%. It is a gate, not a target to pad: when reaching it would take
 tests that prove nothing, bring the uncovered lines to the user with a proposed exclusion or a
 lower threshold. When running unattended, under `compost:implement`, or as a worker, post the
 proposal as a ruling comment on the issue, list it in the PR's Risk section, and continue; the
