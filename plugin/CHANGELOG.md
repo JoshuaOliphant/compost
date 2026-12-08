@@ -2,6 +2,16 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.65.0] - 2026-12-08
+
+### Removed
+
+- Six Jev tools that scored below the agent making the same call in context (compost-evals jev-ablation, OLI-293): `spec-class`, `ac-quality`, `ac-exercised`, `triage-finding`, `review-risk` and `classify-change`. Each step now has one path. spec classifies the request and checks its criteria itself; verify reads each mapped test's assertions against its Then; turn reads every mapped diff; the review-changes scope agent rates each file's structural risk 0 to 4 itself, which still picks the light path; and every blocker and major gets a skeptic, minors none. The `jev` input to `/compost:review-changes` is gone.
+
+### Changed
+
+- compost:review step 1 cites what the harness code review is worth beside the axes (compost-evals OLI-294): on 24 planted bugs it alone caught 7 that the axes' survivors missed, at about $0.40 and 7 findings a diff.
+
 ## [0.62.1] - 2026-12-02
 
 ### Changed
