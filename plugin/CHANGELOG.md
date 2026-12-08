@@ -11,6 +11,11 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 ### Changed
 
 - compost:review step 1 cites what the harness code review is worth beside the axes (compost-evals OLI-294): on 24 planted bugs it alone caught 7 that the axes' survivors missed, at about $0.40 and 7 findings a diff.
+## [0.63.1] - 2026-12-08
+
+### Changed
+
+- `compost:experiment` step 2 sends a new harness to `evals/<name>/` in compost-evals instead of `experiments/<name>/` in compost. The seven finished harnesses (diagnose A/Bs and the interruptions count) moved there with their results; compost no longer carries an `experiments/` directory (OLI-296).
 
 ## [0.62.1] - 2026-12-02
 
