@@ -42,8 +42,9 @@ a quick lookup can answer.
    independent subsystems, say so now and spec the first one; the rest become their own specs.
 
    For Bounded and Architectural requests, then deepen the ask: load `compost:deeper-ask`
-   ([deeper ask](../deeper-ask/SKILL.md)) now, answer its four questions, and show the answers
-   before the first round; they go into the parent issue under Deeper ask. Do this yourself, in
+   ([deeper ask](../deeper-ask/SKILL.md)) now, answer its four questions (what a professional
+   would do, the rawest material, the methods and tools, what independent check would show the
+   result right), and show the answers before the first round; they go into the parent issue under Deeper ask. Do this yourself, in
    this session, even when the interview is skipped or unattended; a subagent that writes the spec
    gets the four answers in its prompt. Your closing message lists them again, one line each.
    Spikes skip it.
@@ -51,7 +52,7 @@ a quick lookup can answer.
 3. **Spike: state the question and the probe, then run it.** Two or three sentences on what you
    will try, then find out as cheaply as correctness allows, usually with a throwaway prototype
    ([prototype](references/prototype.md)). Report the answer as a recommendation. Anything you
-   built stays labelled throwaway; building on it for real is a fresh request, so classify it.
+   built stays throwaway; building on it is a fresh request.
 
 4. **Ask in rounds until no open decisions remain.** First say its rung on the rework
    ladder; migrate or can't-undo gets the [early critique](references/early-critique.md). Map the open decisions as a tree: each
@@ -128,12 +129,10 @@ a quick lookup can answer.
    scenario tagged `@ac-N`. The mapping and runner layout are in
    [gherkin](references/gherkin.md). Step definitions belong to `compost:build`.
 
-9. **Self-review, then ask what is left.** Read the spec fresh and fix inline:
-   - placeholders: "TBD", "TODO", "handle errors appropriately", sections left thin
-   - contradictions between sections, or between a story and its criteria
-   - scope: one spec's worth, or several independent pieces
-   - ambiguity: any requirement two readers could build differently; pick one reading and state it
-   - verifiability: every Then observable by a test
+9. **Self-review, then ask what is left.** Read the spec fresh and fix inline: placeholders
+   ("TBD", "handle errors appropriately", thin sections), contradictions between sections or a
+   story and its criteria, scope past one spec's worth, any requirement two readers could build
+   differently (pick one reading and state it), and any Then no test could observe.
 
    For the criteria, ask Jev first: `ac-quality` flags each AC-N to `rewrite` with its `weakest`
    dimension ([jev](references/jev.md)). Rewrite those. Exit 3: check every criterion against
