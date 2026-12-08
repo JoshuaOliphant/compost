@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.63.1] - 2026-12-08
+
+### Changed
+
+- `compost:experiment` step 2 sends a new harness to `evals/<name>/` in compost-evals instead of `experiments/<name>/` in compost. The seven finished harnesses (diagnose A/Bs and the interruptions count) moved there with their results; compost no longer carries an `experiments/` directory (OLI-296).
+
 ## [0.62.1] - 2026-12-02
 
 ### Changed

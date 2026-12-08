@@ -20,11 +20,10 @@ compost/
 │   ├── .claude-plugin/plugin.json    # the version's source of truth
 │   ├── CHANGELOG.md CONTEXT.md NOTICE README.md pile.toml
 │   └── pyproject.toml                # the plugin's dev group and its 100% coverage gate
-├── experiments/                      # eval harnesses and results; never installed
 ├── scripts/check_version_bumps.py    # CI on PRs into main: version above main's, with a changelog entry
 ├── scripts/smoke                     # installs the working tree into a throwaway config and drives one turn
 ├── docs/agents/                      # how the compost skills work in this repo
-└── pyproject.toml                    # root dev group (pytest, ruff) for scripts/ and experiments/
+└── pyproject.toml                    # root dev group (pytest, ruff) for scripts/
 ```
 
 compost has no state machine: each skill ends with Next moves naming the skills that usually
