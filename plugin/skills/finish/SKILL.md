@@ -146,9 +146,7 @@ yours to do without asking.
      If the merge stops on conflicts, the target moved after step 4: `git merge --abort`,
      `git switch "$branch"`, and go back to step 4. Otherwise run the suite on the result. If it
      is red, `git switch "$branch"` and stop with the branch and worktree in place and nothing
-     pushed. If it is green, stamp the merge commit with that run, as verify's step 10 does
-     (`stamp.py write --json '{"gates": "<green>/<run>", "merge_of": "<branch head>"}'`), so the
-     verify gate passes it, then `git push origin HEAD:<target>` and push the notes as in step 5. A rejected push also means the
+     pushed. If it is green, `git push origin HEAD:<target>`. A rejected push also means the
      target moved: `git switch "$branch"` and go back to step 4. Then close the issue, or the
      parent, the way the tracker says (for a local tracker, `Status: closed` and a closing note
      naming the merge commit).

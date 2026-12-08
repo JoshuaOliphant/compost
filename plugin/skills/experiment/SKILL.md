@@ -40,7 +40,8 @@ commit, so editing the file afterwards changes nothing.
      --arm <name> --ref <subject.ref> --results <file>`; an arm with an instruction change runs
      from a checkout carrying it. `prereg.py score` reads the file: metrics `<arm>_solved_rate`,
      `<arm>_case_solved_rates`, and `<a>_minus_<b>_solved_rate`;
-   - an `experiments/<name>/` harness in compost when none of these fits.
+   - an `evals/<name>/` harness in compost-evals when none of these fits; compost carries no
+     harnesses of its own.
 
    If the scorer leaves a judgement to a reader (a free-text reason sorted by hand, a judge model's
    call), that judgement is part of the instrument: fix its rule now, in the preregistration.
