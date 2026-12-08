@@ -1002,3 +1002,16 @@ test('meta is a pure literal naming every phase the script uses', () => {
   assert.equal(meta.name, 'review-changes')
   assert.deepEqual(meta.phases.map(phase => phase.title), ['Scope', 'Standards', 'Spec'])
 })
+
+test('given dir, every agent is told to run its commands in that checkout; without it, none is (OLI-291)', async () => {
+  const dir = '/home/user/compost'
+  const told = new RegExp(`^Run every command in \`${dir}\``)
+  const { prompts } = await run({ dir }, reviewers())
+  for (const label of ['scope', 'Standards reviewer', 'Spec reviewer', 'Standards skeptic 1.1']) {
+    assert.match(prompts[label], told, `${label} is not told the checkout`)
+  }
+  const light = await run({ dir }, reviewers({ scope: { ...SCOPE, shortstat: ' 1 file changed, 3 insertions(+)', risk: { ranked: true, structural: false, files: [] } } }))
+  assert.match(light.prompts['Light reviewer'], told)
+  const plain = await run({}, reviewers())
+  assert.ok(Object.values(plain.prompts).every(prompt => !prompt.startsWith('Run every command in')))
+})

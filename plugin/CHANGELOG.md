@@ -2,7 +2,7 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.66.0] - 2026-12-08
+## [0.68.0] - 2026-12-08
 
 ### Removed
 
@@ -11,6 +11,27 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 ### Changed
 
 - compost:review step 1 cites what the harness code review is worth beside the axes (compost-evals OLI-294): on 24 planted bugs it alone caught 7 that the axes' survivors missed, at about $0.40 and 7 findings a diff.
+## [0.67.0] - 2026-12-08
+
+### Added
+
+- `compost:subtract` runs the five-step algorithm on a process, workflow, pipeline, skill, or feature, in its fixed order: question every requirement and name its owner (one with no owner is a recommendation), delete every part that can go on a branch with one commit per part and a ledger of what came back and why, run another round when fewer than 1 in 10 deletions come back, then simplify only what survived, speed up only after measuring, and automate last. Every part gets a ledger row, the hard and owned ones too; the second round keeps a part the user owns only when they reaffirm it, and one owned by a document only when its reason still holds. Docs, tests, and module shape go to `prune`, `thin`, and `deepen`, and the user is pointed to `/compost:automate-me` for their own working style. Step 6 puts a step on a trigger or schedule only once 9 of 10 of its latest real outputs were usable with no hand fix, and reports the count (OLI-289).
+
+### Fixed
+
+- `/compost:review-changes` takes `dir`, the checkout under review, and tells every agent it spawns to run its commands there; `compost:review` passes the repo root, and its by-hand fallback tells its agents the same. A session that started outside the repo (every cloud thread session starts in `/home/user`) had its scope agent read another checkout's git and report an empty diff, so reviews fell back to the by-hand path (OLI-291).
+
+### Removed
+
+- `compost:review` no longer points at `vet` for large diffs: compost doesn't install it, and the plugin it came with is on compost's own `[replaces]` list (OLI-290).
+
+## [0.64.0] - 2026-12-08
+
+### Removed
+
+- The verify-gate hook (`scripts/verify_gate.py`, OLI-292). It ran in observe mode for two weeks and left no readable record: no log on the Mac, cloud sessions logged into containers that are thrown away, and no repo had a stamp on its remote. A preregistered eval (compost-evals `evals/verify-gate/results/2026-12-08-oli292`, 30 runs, Opus 5.5) found enforce mode caught 0 bad pushes against observe's 0 out of 5, and cost 1.7 times as much on legitimate pushes (a typo fix, a merge of main) because every push was blocked until compost:verify reran gates the agent had already run. The gate also blocked a `stamp.py write && git push` line before the stamp in it existed. `COMPOST_VERIFY_GATE` no longer does anything. Stamps stay: `compost:finish` still reads the one on HEAD.
+- `compost:finish` no longer stamps the merge commit of a local merge; that stamp existed only for the gate.
+
 ## [0.63.1] - 2026-12-08
 
 ### Changed

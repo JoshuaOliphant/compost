@@ -702,3 +702,66 @@ def test_verify_stamps_only_on_done_and_finish_sends_an_unstamped_head_back_to_v
     assert json.loads(shown())["ac"] == "7/7"
     commit(work_repo, {"file.txt": "after verify\n"}, "a commit after verify")
     assert shown() == "none"
+
+
+def test_readme_lists_every_skill():
+    readme = (PLUGIN_ROOT / "README.md").read_text()
+    table = readme.split("| Skill | When |", 1)[1].split("\n\n", 1)[0]
+    listed = set(re.findall(r"^\| `([a-z-]+)` \|", table, re.M))
+    assert {path.name for path in SKILLS} <= listed
+
+
+SUBTRACT_STEPS = (
+    "Question every requirement.",
+    "Delete every part you can.",
+    "Simplify what survived.",
+    "Speed up what is left.",
+    "Automate last.",
+)
+
+
+def test_subtract_runs_the_five_steps_in_order():
+    text = " ".join((PLUGIN_ROOT / "skills" / "subtract" / "SKILL.md").read_text().split())
+    positions = [text.find(f"**{title}**") for title in SUBTRACT_STEPS]
+    assert -1 not in positions and positions == sorted(positions)
+
+
+@pytest.mark.parametrize(
+    ("step", "phrases"),
+    [
+        pytest.param(SUBTRACT_STEPS[0], ("owner", "recommendation", "not owners"), id="AC-3-requirements-have-owners"),
+        pytest.param(
+            SUBTRACT_STEPS[1],
+            (
+                "Try every part",
+                "one commit per part",
+                "ledger",
+                "1 in 10",
+                "another round",
+                "they reaffirm",
+                "question filed",
+                "Outcome",
+                "say which",
+                "not evidence",
+                "compost:prune",
+                "compost:thin",
+            ),
+            id="AC-4-ledger-and-put-back-bar",
+        ),
+        pytest.param(
+            SUBTRACT_STEPS[2],
+            ("ledger row", "Commit the deletions", "compost:deepen", "back to step"),
+            id="AC-2-simplify-only-survivors",
+        ),
+        pytest.param(SUBTRACT_STEPS[3], ("ledger row", "Measure first", "benchmarks.md"), id="AC-2-speed-up-measured"),
+        pytest.param(
+            SUBTRACT_STEPS[4],
+            ("ledger row", "never gets automated", "`/compost:automate-me`", "9 of 10", "usable"),
+            id="AC-5-automate-last",
+        ),
+    ],
+)
+def test_subtract_steps_keep_their_rules_and_hand_parts_to_the_specialists(step, phrases):
+    rule = step_text("subtract", step)
+    for phrase in phrases:
+        assert phrase in rule, f"subtract's {step!r} step lacks {phrase!r}"

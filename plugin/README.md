@@ -28,6 +28,7 @@ with review done by subagents every time, and records its rulings on the issue.
 | `reframe` | You can't name what you're building: the expert terms, checked sources, borrowed fields, and your description rewritten (you invoke it) |
 | `deepen` | Module and interface design, refactoring for testability |
 | `prune` | Docs that drifted from the code: move what's worth keeping into the code, keep only the core docs |
+| `subtract` | The five-step algorithm on a process, workflow or feature, in order: question each requirement and its owner, delete (put back at least a tenth, or delete more), simplify, speed up, automate last |
 | `thin` | Tests no mutant needs: find them with a kill matrix, confirm each by hand, fold or delete |
 | `pause` | Stop at a safe point and pick the work back up later |
 | `wait-what` | You lost the thread: Claude re-pitches it with the missing context, in glossary terms (you invoke it) |
@@ -137,15 +138,7 @@ the conversation only.
 
 `compost:verify` stamps the commit it says done on: a git note under `refs/notes/compost-verify`
 holding its summary (`scripts/stamp.py`; `show <rev>` prints it or `none`, `log <range>` lists a
-range). `compost:finish` reads the stamp on HEAD and pushes the notes after the branch. The
-`verify-gate` hook (`scripts/verify_gate.py`, a plain-Python PreToolUse hook on Bash) watches `git
-push`, `gh pr create`, `gh api .../pulls` creates, and `glab mr create`: when the commit sent (the
-push's first refspec source, else HEAD) has no stamp it appends a line to
-`~/.claude/verify-gate/log.jsonl`. `COMPOST_VERIFY_GATE` sets its mode: `observe` (the default)
-only logs, `enforce` blocks with a reason naming `compost:verify` and, after two blocks in a
-session, lets every later attempt in that session through as a logged `bypass`, and `off` does
-nothing. Commits made
-during build are not gated; the gate sits where work leaves the machine.
+range). `compost:finish` reads the stamp on HEAD and pushes the notes after the branch.
 
 Thresholds were chosen from the same labeled cases they are measured on, so treat the numbers as
 upper bounds until the tools have run on real work. The labeled cases are drawn from private
