@@ -755,7 +755,9 @@ def test_subtract_runs_the_five_steps_in_order():
         ),
         pytest.param(SUBTRACT_STEPS[3], ("ledger row", "Measure first", "benchmarks.md"), id="AC-2-speed-up-measured"),
         pytest.param(
-            SUBTRACT_STEPS[4], ("ledger row", "never gets automated", "`/compost:automate-me`"), id="AC-5-automate-last"
+            SUBTRACT_STEPS[4],
+            ("ledger row", "never gets automated", "`/compost:automate-me`", "9 of 10", "usable"),
+            id="AC-5-automate-last",
         ),
     ],
 )

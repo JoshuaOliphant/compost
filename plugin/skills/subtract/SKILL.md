@@ -85,8 +85,10 @@ them as parts and hands them on.
 
 6. **Automate last.** Automate only what has a surviving ledger row and repeats: a script, a hook, a CI
    check, a scheduled run, a Jev check. An automated step is harder to question later, so a part
-   no one could justify in step 2 never gets automated. When a mistake keeps recurring, prefer a
-   check that makes it impossible ([make mistakes impossible](../../canon/make-mistakes-impossible.md)).
+   no one could justify in step 2 never gets automated. Put a step on a trigger or schedule only
+   once 9 of 10 of its latest real outputs were usable as they came, with no hand fix; count them and
+   give the count in the report. Under 10 runs, or under 9 usable, it stays a step someone runs
+   and checks. When a mistake keeps recurring, prefer a check that makes it impossible ([make mistakes impossible](../../canon/make-mistakes-impossible.md)).
    When the part is the user's own way of working, tell them to run `/compost:automate-me`, which
    only they can start.
 
