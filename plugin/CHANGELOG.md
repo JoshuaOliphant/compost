@@ -12,6 +12,12 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 - `compost:spec` step 1 no longer tells an agent without the compound-knowledge plugin to skip the whole step; it skips only the lookup and says nothing about it (OLI-295).
 
+## [0.63.1] - 2026-12-08
+
+### Changed
+
+- `compost:experiment` step 2 sends a new harness to `evals/<name>/` in compost-evals instead of `experiments/<name>/` in compost. The seven finished harnesses (diagnose A/Bs and the interruptions count) moved there with their results; compost no longer carries an `experiments/` directory (OLI-296).
+
 ## [0.62.1] - 2026-12-02
 
 ### Changed
