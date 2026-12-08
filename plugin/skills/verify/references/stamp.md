@@ -1,6 +1,6 @@
 # The verify stamp
 
-Depth for step 10 of `compost:verify`. The stamp is the record `compost:finish` and the verify gate read
+Depth for step 10 of `compost:verify`. The stamp is the record `compost:finish` reads
 instead of anyone's memory of the run, so it says exactly what was proven.
 
 ```bash
