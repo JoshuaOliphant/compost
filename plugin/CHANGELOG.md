@@ -2,7 +2,7 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.68.0] - 2026-12-08
+## [0.69.0] - 2026-12-08
 
 ### Removed
 
