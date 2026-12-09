@@ -47,6 +47,7 @@ def test_gather_route_takes_one_prompt_or_many_and_needs_skills(plugin, tmp_path
     assert sorted(one["skills"]) == ["spec"], "a skill only the user can invoke is never a route"
     gathered = meta.gather_route({"prompts": ["a", "b"]})
     assert gathered["prompts"] == ["a", "b"]
+    assert meta.gather_route({"prompt": ["a", "b"]})["prompts"] == ["a", "b"], "a repeated key=value is a list"
     assert gathered["skills"] == meta.skill_descriptions(PLUGIN_ROOT, model_invoked=True)
     assert "ketchup" in meta.skill_descriptions(PLUGIN_ROOT) and "ketchup" not in gathered["skills"]
     with pytest.raises(BadInput, match="needs `prompt` or `prompts`"):
@@ -130,6 +131,8 @@ def test_gather_passages_lints_skills_canon_agents_and_readme_by_default(plugin)
     assert [unit["file"] for unit in gathered["passages"]] == ["skills/spec/SKILL.md", "canon/README.md", "README.md"]
     chosen = meta.gather_passages({"plugin": str(plugin), "paths": ["README.md"]})
     assert [unit["file"] for unit in chosen["passages"]] == ["README.md"]
+    one = meta.gather_passages({"plugin": str(plugin), "path": "README.md"})
+    assert [unit["file"] for unit in one["passages"]] == ["README.md"], "one path from the command line is a string"
 
 
 def test_gather_passages_rejects_missing_files_and_empty_text(plugin):

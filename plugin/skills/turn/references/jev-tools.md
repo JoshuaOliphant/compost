@@ -1,8 +1,11 @@
 # Jev tools for turn
 
 Two typed judgments that `turn` calls through
-`uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> --input <file>`. Write the input JSON to a file
-from `mktemp`; the output is JSON on stdout. Code gathers the descriptions and passages and
+`uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> key=value ...`; the output is JSON on stdout.
+Pass the input as arguments, not a file: `key=value` sets a string, `key:=value` a number or
+boolean (`start:=40`), and a repeated key builds a list. Quote values that hold spaces. Keep the
+command free of `$(...)`, `>` redirects, heredocs and braces: Claude Code's permission checks refuse
+those outside bypass mode, and a refused call quietly becomes the manual fallback. Code gathers the descriptions and passages and
 applies the thresholds; Jev only picks or checks. Every answer carries its raw probabilities, so you
 can overrule a decision you disagree with.
 

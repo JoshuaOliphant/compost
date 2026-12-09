@@ -2,11 +2,17 @@
 
 Two judgments in build go to Jev first: where each acceptance criterion's test belongs, and whether
 a test you added re-covers one that already exists. Jev is a typed model that answers in a second
-or two for a fraction of a cent. Write the input JSON to a temp file and run:
+or two for a fraction of a cent. Run:
 
 ```sh
-uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> --input <file>
+uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> key=value ...
 ```
+
+Pass the input as arguments, not a file: `key=value` sets a string, `key:=value` a number or
+boolean (`start:=40`), and a repeated key builds a list. Quote values that hold spaces. Keep the
+command free of `$(...)`, `>` redirects, heredocs and braces: Claude Code's permission checks refuse
+those outside bypass mode, and a refused call quietly becomes the manual fallback.
+An input with a list of objects goes in a JSON file written with your file tool, passed as `--input <file>`.
 
 Exit 0 prints the judgment as JSON. Exit 2 means the input is malformed: fix it, unless find-test
 says `no tests found`, which means Jev cannot read this suite (or it has no tests yet): do the step
@@ -37,10 +43,10 @@ is not its own node; pass the enclosing function and name the case in your place
 tests that read as one id in a file (same-named methods on two Go suites or `@Nested` classes)
 come back as `name` and `name#2`.
 
-```json
-{"repo": ".",
- "criteria": ["AC-2: Given pile.toml names a source whose license is empty, When pile.py loads it, Then it fails naming the license field.",
-              "AC-3: Given a pile.toml source with role vendored, When pile.py loads it, Then it fails listing the allowed roles."]}
+```sh
+uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py find-test repo=. \
+  criteria='AC-2: Given pile.toml names a source whose license is empty, When pile.py loads it, Then it fails naming the license field.' \
+  criteria='AC-3: Given a pile.toml source with role vendored, When pile.py loads it, Then it fails listing the allowed roles.'
 ```
 
 Output: one placement per criterion. `action: "extend"` means the chosen test already exercises the
@@ -69,8 +75,8 @@ Input: the repo root and the base ref the change started from. Every test added 
 `base` (working tree included) is paired with its five nearest tests by shared words, and Jev
 judges each pair.
 
-```json
-{"repo": ".", "base": "main"}
+```sh
+uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py duplicate-test repo=. base=main
 ```
 
 Output: per added or changed test, `recommendation` is `"keep"` or `"fold into <node id>"`, with

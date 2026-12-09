@@ -4,7 +4,7 @@ import asyncio
 
 from typesafe_sdk import Noul, Score
 
-from jevtools.registry import BadInput, tool
+from jevtools.registry import BadInput, listed, tool
 
 VALUE_LEVELS = [
     (
@@ -51,8 +51,8 @@ ADR_THRESHOLDS = {"hard_to_reverse": 0.65, "surprising": 0.5, "trade_off": 0.6}
 
 
 def items_of(payload: dict, single: str, plural: str) -> list:
-    items = payload.get(plural) or ([payload[single]] if single in payload else [])
-    if not items or not isinstance(items, list):
+    items = listed(payload, single, plural)
+    if not items:
         raise BadInput(f"input needs `{single}` or a non-empty `{plural}` list")
     return items
 
