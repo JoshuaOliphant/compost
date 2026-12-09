@@ -1,18 +1,14 @@
 # ABOUTME: Tests that compost's Jev scripts run under plain python3: they re-exec under uv when typesafe-sdk is
 # ABOUTME: missing, and exit 3 with one line saying how to run them when uv can't help, never with a traceback.
-import json
 import os
 import shutil
 import subprocess
 import sys
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import needs_uv
 import pytest
 from conftest import PLUGIN_ROOT
-from test_stop_guard import LOADS_IMPLEMENT, said
 
 SCRIPTS = PLUGIN_ROOT / "scripts"
 MISSING = "compost_no_such_module"
@@ -118,9 +114,9 @@ def bare_python(*args, path, stdin=None, home=None):
 
 
 def test_the_scripts_that_need_typesafe_sdk_are_the_ones_found():
-    """stop_guard.py imports needs_uv itself when the SDK is missing, before it reads stdin; a new script with the
-    header joins the next test."""
-    assert JEV_SCRIPTS == ["jev.py", "lint/jev_lint.py", "lint/run_eval.py", "stop_guard.py"]
+    """A new script with the header joins the next test. stop_guard.py left the list when its judge moved from Jev to
+    claude -p (OLI-306)."""
+    assert JEV_SCRIPTS == ["jev.py", "lint/jev_lint.py", "lint/run_eval.py"]
 
 
 @pytest.mark.parametrize("script", JEV_SCRIPTS)
@@ -136,38 +132,3 @@ def test_jev_py_under_bare_python_re_execs_under_uv_and_lists_the_tools():
     ran = bare_python(str(SCRIPTS / "jev.py"), "list", path=os.environ["PATH"])
     assert ran.returncode == 0, ran.stderr
     assert "locate" in ran.stdout
-
-
-class Refuses(BaseHTTPRequestHandler):
-    """Answers every request 400, which the SDK does not retry, so Jev is Unavailable at once and offline."""
-
-    def do_POST(self):
-        self.send_response(400)
-        self.end_headers()
-
-    def log_message(self, *args):
-        pass
-
-
-@pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv on PATH")
-def test_stop_guard_under_bare_python_re_execs_under_uv_before_reading_its_input(tmp_path, monkeypatch):
-    """stop_guard.py reads the hook's input on stdin; a re-exec after that read would leave the new process none."""
-    transcript = tmp_path / "session.jsonl"
-    transcript.write_text(
-        "".join(json.dumps(entry) + "\n" for entry in (LOADS_IMPLEMENT, said("m1", "Which library?")))
-    )
-    # A message to judge, so the guard reaches Jev; a local server that refuses keeps the judgment offline. A closed
-    # port would do too, but the SDK retries a connection error with backoff, which cost this test 1.5s.
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Refuses)
-    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
-    monkeypatch.setenv("TYPESAFE_BASE_URL", f"http://127.0.0.1:{server.server_port}")
-    monkeypatch.setenv("TYPESAFE_API_KEY", "unit-test")
-    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
-    hook = json.dumps({"transcript_path": str(transcript), "stop_hook_active": False})
-    try:
-        ran = bare_python(str(SCRIPTS / "stop_guard.py"), path=os.environ["PATH"], stdin=hook, home=tmp_path)
-    finally:
-        server.shutdown()
-    assert ran.returncode == 0, ran.stderr
-    logged = (tmp_path / ".cache" / "compost" / "stop-guard.log").read_text()
-    assert "JSONDecodeError" not in logged and "Unavailable" in logged

@@ -21,8 +21,11 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-addopts = "-m \"not jev\" --cov=pile --cov=frontier --cov=claude_config --cov=jev --cov=jevtools --cov=needs_uv --cov=stop_guard --cov=stamp --cov=skill_drift --cov=doc_refs --cov=gate_drift --cov=jev_lint --cov=extract --cov=rules --cov=run_eval --cov=collect --cov=serve --cov=thin --cov=prereg --cov=casetools --cov=evalcases --cov-report=term-missing"
-markers = ["jev: live evals against the TypeSafe API (uv run --group dev pytest -m jev)"]
+addopts = "-m \"not jev and not claude\" --cov=pile --cov=frontier --cov=claude_config --cov=jev --cov=jevtools --cov=needs_uv --cov=stop_guard --cov=stop_judge --cov=stamp --cov=skill_drift --cov=doc_refs --cov=gate_drift --cov=jev_lint --cov=extract --cov=rules --cov=run_eval --cov=collect --cov=serve --cov=thin --cov=prereg --cov=casetools --cov=evalcases --cov-report=term-missing"
+markers = [
+    "jev: live evals against the TypeSafe API (uv run --group dev pytest -m jev)",
+    "claude: live evals that call claude -p (uv run --group dev pytest -m claude)",
+]
 testpaths = ["tests"]
 
 [tool.coverage.run]
