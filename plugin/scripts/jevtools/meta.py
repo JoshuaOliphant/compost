@@ -252,7 +252,7 @@ MESSAGE_WAITS = Noul(
     instructions=(
         "`message` is the last thing the agent said before ending its turn. Does it end by waiting on the "
         "user: a question for them to answer, a choice, pick or approval for them to make (including handing "
-        "a decision to them with \"you pick\" or \"I'd rather you decide\"), or input, access or material for "
+        'a decision to them with "you pick" or "I\'d rather you decide"), or input, access or material for '
         "them to give, before the work goes on? A report of finished work, or a statement of what the agent "
         "does next, is not waiting."
     )
