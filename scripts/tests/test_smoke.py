@@ -123,7 +123,7 @@ def test_stream_must_show_a_compost_skill_loaded_and_a_clean_finish(edit, proble
 def test_stop_commands_come_from_the_shipped_hooks_json():
     hooks = json.loads((REPO / "plugin" / "hooks" / "hooks.json").read_text())
     assert smoke.stop_commands(hooks) == [
-        ('uv run --quiet "${CLAUDE_PLUGIN_ROOT}/scripts/stop_guard.py"', 60)
+        ('uv run --quiet "${CLAUDE_PLUGIN_ROOT}/scripts/stop_guard.py"', 30)
     ]
     assert smoke.stop_commands({"hooks": {"PreToolUse": []}}) == []
     prompt_only = {"hooks": {"Stop": [{"hooks": [{"type": "prompt", "prompt": "judge it"}]}]}}

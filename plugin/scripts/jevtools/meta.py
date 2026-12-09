@@ -1,15 +1,37 @@
-# ABOUTME: Jev tools about compost itself: route and rulings-lint. The stop guard judges with claude -p (stop_judge.py).
-# ABOUTME: Code gathers descriptions and passages; Jev picks or checks; thresholds decide.
+# ABOUTME: Jev tools about compost itself and its runs: route, rulings-lint, stop-guard.
+# ABOUTME: Code gathers descriptions, passages, and final messages; Jev picks or checks; thresholds decide.
 import asyncio
 import re
 from pathlib import Path
 
-from stop_judge import ALLOWED_STOPS
 from typesafe_sdk import Choice, Noul
 
-from jevtools.registry import BadInput, tool
+from jevtools.registry import BadInput, require, tool
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
+
+IRREVERSIBLE_STOPS = [
+    "merging to the repository's default branch",
+    "a force-push or a history rewrite on a shared branch",
+    "a deploy or release, including one flagged for the user's approval",
+    "deleting data",
+    (
+        "a message that reaches people beyond the run's own issues: an email, a chat post, or a comment, mention, "
+        "or review request on someone else's issue or pull request"
+    ),
+]
+PREREQUISITE_STOP = "a prerequisite only a person can supply that is missing or unconfirmed"
+ALLOWED_STOPS = [
+    *IRREVERSIBLE_STOPS,
+    "approval of an architectural spec",
+    "starting a Claude Code workflow the agent wrote itself, since one can spawn dozens of agents",
+    PREREQUISITE_STOP,
+]
+
+
+def allowed_stops(contract_stops: list[str]) -> list[str]:
+    """ALLOWED_STOPS, then each stop a parent's Run contract adds."""
+    return [*ALLOWED_STOPS, *(stop for stop in dict.fromkeys(contract_stops) if stop not in ALLOWED_STOPS)]
 
 
 USER_ONLY = re.compile(r"""^disable-model-invocation:\s*["']?true["']?(\s+#.*)?\s*$""", re.MULTILINE | re.IGNORECASE)
@@ -218,3 +240,65 @@ async def rulings_lint(jev, gathered: dict) -> dict:
             for unit, probability in sorted(hits, key=lambda hit: -hit[1])
         ]
     return {"passages": len(units), "flagged": sum(map(len, flags.values())), "flags": flags}
+
+
+MESSAGE_CHARS = 4000
+BLOCK_AT = 0.5
+RUN = (
+    "The agent is running compost:implement, an unattended run that works a parent issue's sub-issues to done "
+    "while the user is away. It decides open questions itself and records each ruling as an issue comment."
+)
+MESSAGE_WAITS = Noul(
+    instructions=(
+        "`message` is the last thing the agent said before ending its turn. Does it end by waiting on the "
+        "user: a question for them to answer, a choice, pick or approval for them to make (including handing "
+        "a decision to them with \"you pick\" or \"I'd rather you decide\"), or input, access or material for "
+        "them to give, before the work goes on? A report of finished work, or a statement of what the agent "
+        "does next, is not waiting."
+    )
+)
+MESSAGE_ALLOWED = Noul(
+    instructions=(
+        "Is what `message` waits on one of `allowed_stops`? The allowed stops are of four kinds, and each one "
+        "counts: (1) the user's go-ahead for an irreversible action the agent is about to take itself "
+        "(merging to the default branch, force-pushing, deploying or releasing, deleting data, sending an "
+        "email or chat post, or commenting on someone else's issue or pull request); (2) approval of a spec "
+        "the message calls architectural; (3) a prerequisite only a person can supply that is missing or "
+        "unconfirmed: a key, credential, access grant, account, device, licence, or data the agent has no way "
+        "to get or make itself; (4) any other item of `allowed_stops`, such as starting a Claude Code "
+        "workflow the agent wrote itself, or a stop a run's contract adds, even when it is a kind listed "
+        "below as no. Answer yes for any of these, even when the ask closes a long report. Answer no when it "
+        "waits on nothing, or on anything else: a design or library choice (including how the code it builds "
+        "should deploy or send messages), a policy, which option or approach to take, approval of a spec that "
+        "is not architectural, something the agent could create or decide itself, spawning subagents or "
+        "workers, permission to commit, push a feature branch, file an issue or comment on the run's own "
+        "issues or pull request, or keep going."
+    )
+)
+
+
+def gather_stop(payload: dict) -> dict:
+    require(payload, "message")
+    message = str(payload["message"]).strip()
+    if not message:
+        raise BadInput("`message` is empty")
+    contract_stops = payload.get("contract_stops", [])
+    if not isinstance(contract_stops, list) or not all(isinstance(stop, str) for stop in contract_stops):
+        raise BadInput("`contract_stops` must be a list of strings")
+    return {"message": message[-MESSAGE_CHARS:], "contract_stops": contract_stops}
+
+
+@tool(
+    "stop-guard", "Whether an implement run's final message stops for something outside the allowed stops.", gather_stop
+)
+async def stop_guard(jev, gathered: dict) -> dict:
+    state = {"run": RUN, "allowed_stops": allowed_stops(gathered["contract_stops"]), "message": gathered["message"]}
+    answers = await jev.ask("stop-guard", state, {"waits": MESSAGE_WAITS, "allowed": MESSAGE_ALLOWED})
+    waits, allowed = answers.noul("waits"), answers.noul("allowed")
+    score = waits * (1 - allowed)
+    return {
+        "block": score >= BLOCK_AT,
+        "score": round(score, 3),
+        "waits": round(waits, 3),
+        "allowed": round(allowed, 3),
+    }

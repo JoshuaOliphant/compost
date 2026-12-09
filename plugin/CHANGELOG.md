@@ -4,13 +4,9 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 ## [0.70.0] - 2026-12-09
 
-### Changed
+### Fixed
 
-- The stop guard judges an unattended implement run's final message with one `claude -p` call on Haiku 5.5 (`scripts/stop_judge.py`) instead of Jev's `stop-guard` tool. On 66 labeled final messages (the 26 live cases and 40 held-out ones), Jev blocked 3 to 4 allowed stops a run (architectural spec approval, a missing prerequisite only the user can supply), the dangerous direction since a block tells the run to decide for itself and go on; Haiku, Sonnet and Opus made no wrong block in 3 runs each, and Haiku costs about $0.0003 and 3 seconds a stop (compost-evals `evals/stop-guard-ablation`, OLI-306). The guard no longer needs a TypeSafe key, so it works wherever `claude` runs; it uses the session's own `claude` when Claude Code names it in `CLAUDE_CODE_EXECPATH`, and `COMPOST_STOP_GUARD_MODEL` picks another model. The Stop hook's timeout rises from 30 to 60 seconds to cover the call; a stop outside an implement run still costs nothing.
-
-### Removed
-
-- Jev's `stop-guard` tool, and the stop guard's `typesafe-sdk` dependency and re-exec under uv. The allowed-stop list moves from `jevtools/meta.py` to `stop_judge.py`; rulings-lint reads it from there. Its live eval runs with `pytest -m claude`.
+- The Stop hook's stop guard no longer blocks allowed stops that wait on approval of an architectural spec or on a prerequisite only a person can supply (a key, access, a device, a licence, data). Jev's `stop-guard` question gave yes-examples only for irreversible actions and a long no-list of design and approach choices, so it read spec approvals and missing credentials as design questions: on 32 fresh held-out stops it blocked 8 to 9 of 16 allowed ones. The rewritten `allowed` question names all four kinds of allowed stop (irreversible actions, architectural spec approval, person-only prerequisites, any other listed stop such as a contract stop) and says that spawning subagents and approving a non-architectural spec are not among them; `waits` now counts "you pick" hand-offs as waiting. Rewritten, Jev scored 32/32 on all 3 runs, against 31 or 32 of 32 for a `claude -p` Haiku judge at about 10 times the cost and 25 times the latency (compost-evals OLI-306 follow-up). Jev stays the hook's judge.
 
 ## [0.69.0] - 2026-12-09
 

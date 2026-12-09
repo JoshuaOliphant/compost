@@ -13,9 +13,9 @@ import subprocess
 import pile
 import pytest
 import stamp
-import stop_judge
 import yaml
 from conftest import PLUGIN_ROOT, commit
+from jevtools import meta
 
 LOCAL_ONLY = {"tests", ".venv", ".pytest_cache", "__pycache__"}
 SHIPPED = (
@@ -96,7 +96,7 @@ def test_skeptic_refutes_a_harm_that_does_not_happen_and_grades_one_that_does(ph
 def test_skeptic_rubric_matches_the_reviewers():
     reviewer = (PLUGIN_ROOT / "agents" / "reviewer.md").read_text()
     workflow = (PLUGIN_ROOT / "workflows" / "review-changes.js").read_text()
-    rubric = re.search(r"const SEVERITY_RUBRIC = `(.*?)`", workflow, re.DOTALL).group(1)
+    rubric = re.search(r"const SEVERITY_RUBRIC = `(.*?)`", workflow, re.S).group(1)
     for line in rubric.splitlines():
         level, text = line.removeprefix("- ").split(": ", 1)
         assert f"- `{level}`: {text}" in reviewer
@@ -194,8 +194,8 @@ def test_implements_stop_list_opens_each_item_with_the_stop_hooks_allowed_stop_i
     lead = r"Stop only for the run\s+contract's Stops \(step 1\), which always hold:\n"
     block = re.split(lead, text, maxsplit=1)[1].split("\n\n", 1)[0]
     items = [" ".join(item.split()) for item in re.split(r"^\s*- ", block, flags=re.MULTILINE) if item.strip()]
-    assert len(items) == len(stop_judge.ALLOWED_STOPS)
-    for item, stop in zip(items, stop_judge.ALLOWED_STOPS, strict=True):
+    assert len(items) == len(meta.ALLOWED_STOPS)
+    for item, stop in zip(items, meta.ALLOWED_STOPS, strict=True):
         assert item.startswith(stop), f"{item!r} should open with {stop!r}"
 
 
@@ -285,14 +285,14 @@ def test_implements_references_keep_the_rules_their_step_points_to(reference, st
 
 
 def test_a_run_contract_keeps_every_irreversible_stop_and_the_prerequisite_stop_is_allowed():
-    assert set(stop_judge.IRREVERSIBLE_STOPS) < set(stop_judge.ALLOWED_STOPS)
-    assert stop_judge.PREREQUISITE_STOP in stop_judge.ALLOWED_STOPS
+    assert set(meta.IRREVERSIBLE_STOPS) < set(meta.ALLOWED_STOPS)
+    assert meta.PREREQUISITE_STOP in meta.ALLOWED_STOPS
     template = (PLUGIN_ROOT / "skills" / "spec" / "references" / "parent-issue.md").read_text()
     contract = " ".join(template.split("## Run contract", 1)[1].split("\n## ", 1)[0].split())
     for heading in ("### Stops", "### Prerequisites", "### Departures"):
         assert heading in contract, f"the Run contract template lacks {heading!r}"
     stop_lines = template.split("### Stops", 1)[1].split("###", 1)[0].splitlines()
-    for stop in stop_judge.IRREVERSIBLE_STOPS:
+    for stop in meta.IRREVERSIBLE_STOPS:
         assert f"- {stop}" in stop_lines, f"the Run contract template doesn't give {stop!r} its own bullet"
 
 
@@ -707,7 +707,7 @@ def test_verify_stamps_only_on_done_and_finish_sends_an_unstamped_head_back_to_v
 def test_readme_lists_every_skill():
     readme = (PLUGIN_ROOT / "README.md").read_text()
     table = readme.split("| Skill | When |", 1)[1].split("\n\n", 1)[0]
-    listed = set(re.findall(r"^\| `([a-z-]+)` \|", table, re.MULTILINE))
+    listed = set(re.findall(r"^\| `([a-z-]+)` \|", table, re.M))
     assert {path.name for path in SKILLS} <= listed
 
 
