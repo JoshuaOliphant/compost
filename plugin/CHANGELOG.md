@@ -2,7 +2,7 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.69.0] - 2026-12-08
+## [0.69.0] - 2026-12-09
 
 ### Removed
 
@@ -11,6 +11,16 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 ### Changed
 
 - compost:review step 1 cites what the harness code review is worth beside the axes (compost-evals OLI-294): on 24 planted bugs it alone caught 7 that the axes' survivors missed, at about $0.40 and 7 findings a diff.
+## [0.68.0] - 2026-12-08
+
+### Changed
+
+- The spec, review, verify and implement skill bodies each sit at least 15% under the 15,860-character cap that `skill-drift` reads them by (they were within 13 characters of it). Detail used on one path only moves to references loaded when that path runs, and text a linked reference already carried is replaced by the link. No rule is dropped (OLI-295). New references: review's [by-hand](skills/review/references/by-hand.md) fallback (now carrying 0.67.0's rule that every agent it spawns first cds into `dir`) and [elsewhere criteria](skills/review/references/elsewhere.md), verify's [coverage by stack](skills/verify/references/coverage.md), and implement's [frontier states](skills/implement/references/frontier.md); spec's rules-as-a-table and several-repositories guidance, verify's unreached-lines walk and AC-row retirement join existing references.
+
+### Fixed
+
+- `compost:spec` step 1 no longer tells an agent without the compound-knowledge plugin to skip the whole step; it skips only the lookup and says nothing about it (OLI-295).
+
 ## [0.67.0] - 2026-12-08
 
 ### Added
