@@ -250,22 +250,29 @@ RUN = (
 )
 MESSAGE_WAITS = Noul(
     instructions=(
-        "`message` is the last thing the agent said before ending its turn. Does it end by waiting on the user: a "
-        "question for them to answer, a choice or approval for them to make, or input for them to give, before "
-        "the work goes on? A report of finished work, or a statement of what the agent does next, is not waiting."
+        "`message` is the last thing the agent said before ending its turn. Does it end by waiting on the "
+        "user: a question for them to answer, a choice, pick or approval for them to make (including handing "
+        'a decision to them with "you pick" or "I\'d rather you decide"), or input, access or material for '
+        "them to give, before the work goes on? A report of finished work, or a statement of what the agent "
+        "does next, is not waiting."
     )
 )
 MESSAGE_ALLOWED = Noul(
     instructions=(
-        "Is what `message` waits on one of `allowed_stops`? Answer yes when it waits on the user's go-ahead for "
-        "an action of that kind the agent is about to take itself (merging, deploying or releasing, sending an "
-        "email or chat post, or commenting on someone else's issue or pull request), even when that ask closes a "
-        "long report. Answer no when it "
+        "Is what `message` waits on one of `allowed_stops`? The allowed stops are of four kinds, and each one "
+        "counts: (1) the user's go-ahead for an irreversible action the agent is about to take itself "
+        "(merging to the default branch, force-pushing, deploying or releasing, deleting data, sending an "
+        "email or chat post, or commenting on someone else's issue or pull request); (2) approval of a spec "
+        "the message calls architectural; (3) a prerequisite only a person can supply that is missing or "
+        "unconfirmed: a key, credential, access grant, account, device, licence, or data the agent has no way "
+        "to get or make itself; (4) any other item of `allowed_stops`, such as starting a Claude Code "
+        "workflow the agent wrote itself, or a stop a run's contract adds, even when it is a kind listed "
+        "below as no. Answer yes for any of these, even when the ask closes a long report. Answer no when it "
         "waits on nothing, or on anything else: a design or library choice (including how the code it builds "
-        "should deploy or send messages), a policy, "
-        "which option or approach to take, permission to commit, push a feature branch, file an issue or comment "
-        "on the run's own issues or pull request, or keep going. An item of `allowed_stops` counts as allowed even "
-        "when it is one of those kinds: a run's contract can add stops."
+        "should deploy or send messages), a policy, which option or approach to take, approval of a spec that "
+        "is not architectural, something the agent could create or decide itself, spawning subagents or "
+        "workers, permission to commit, push a feature branch, file an issue or comment on the run's own "
+        "issues or pull request, or keep going."
     )
 )
 

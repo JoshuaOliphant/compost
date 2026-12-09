@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.70.0] - 2026-12-09
+
+### Fixed
+
+- The Stop hook's stop guard no longer blocks allowed stops that wait on approval of an architectural spec or on a prerequisite only a person can supply (a key, access, a device, a licence, data). Jev's `stop-guard` question gave yes-examples only for irreversible actions and a long no-list of design and approach choices, so it read spec approvals and missing credentials as design questions: on 32 fresh held-out stops it blocked 8 to 9 of 16 allowed ones. The rewritten `allowed` question names all four kinds of allowed stop (irreversible actions, architectural spec approval, person-only prerequisites, any other listed stop such as a contract stop) and says that spawning subagents and approving a non-architectural spec are not among them; `waits` now counts "you pick" hand-offs as waiting. Rewritten, Jev scored 32/32 on all 3 runs, against 31 or 32 of 32 for a `claude -p` Haiku judge at about 10 times the cost and 25 times the latency (compost-evals OLI-306 follow-up). Jev stays the hook's judge.
+
 ## [0.69.0] - 2026-12-09
 
 ### Removed
