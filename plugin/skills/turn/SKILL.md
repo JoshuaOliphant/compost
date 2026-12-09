@@ -59,17 +59,9 @@ judged against the step it serves. Report the two apart.
    or hook, agent, or script. Note its kind. One that overlaps a compost skill or mechanism becomes
    a `feeds` entry now; a candidate add gets one once its issue lands, naming what it became. Its
    paths go into the sort below.
-3. Sort the changes before reading them. Ask Jev first: per source, write
-   `{"source": "<name>", "pile": "plugin/pile.toml", "paths": [<every path listed under a
-   compost skill, plus promising unmapped skills>]}` to a temp file (`pile` points it at the
-   checkout's pins, the ones `status` read) and run
-   `uv run plugin/scripts/jev.py classify-change --input <file>`. Record each change
-   with `needs_reading: false` as ignored, with Jev's verdict as the reason, without reading it.
-   Read the diff of every path in `to_read` and judge it yourself; Jev's verdict there is a hint,
-   since it over-calls adopt and adapt on long diffs ([Jev tools](references/jev-tools.md)). Exit 3
-   means Jev is unavailable: read every listed diff. `classify-change` judges skill text against
-   compost's skills and has no add verdict, so read every mod or hook and candidate add yourself.
-   Give each change you read a ruling from [kinds and rulings](#kinds-and-rulings), against the
+3. Read the diff of every path listed under a compost skill or mechanism, plus promising
+   unmapped skills, mods and hooks, against the compost text it fed. Much of what upstream adds,
+   compost already says in other words: that is ignore. Give each change a ruling from [kinds and rulings](#kinds-and-rulings), against the
    [canon](../../canon/README.md). When dozens of changes remain to read, split them across
    parallel subagents, one per compost skill or mechanism, each returning a ruling with a one-line
    reason; then read the adopt, adapt, and add candidates yourself.

@@ -24,7 +24,6 @@ Jev is a fast model for typed judgments, behind `jev.py`. It picks and checks; y
 
 1. **Pick the canon before reading the diff.** Run `canon-pick` with `{"base": ..., "head": ...}` and read the essays in its `essays` list (at most three). Fallback: choose from the list under "The canon" below.
 2. **Anchor each finding.** Run `locate` once for all your drafted findings, with `{"queries": [{"claim": ..., "file": ...}, ...]}` and paths from the repo root. Where `found` is true, cite its `line`; if that differs from yours, reopen both and cite the one the claim is about. Where `found` is false, reread: a finding Jev cannot place in its file often belongs in another file, or does not hold. Fallback: cite the line you read.
-3. **Triage before you return.** Run `triage-finding` with `{"base": ..., "head": ..., "findings": [{"file", "line", "claim", "evidence"}, ...]}`, leaving out your `pre-existing` findings: Jev grades the diff's findings, and those are not the diff's. Set each finding's `severity` to Jev's `severity` and its `skeptic` to Jev's `worth_skeptic`. Where Jev says `not-a-finding`, reread the code: drop the finding if Jev is right, otherwise keep it as `minor`. Fallback: keep your own severities and leave `skeptic` out.
 
 ## What counts as a finding
 

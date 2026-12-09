@@ -1,27 +1,10 @@
-# ABOUTME: Jev tools for specs and decisions: spec-class, question-value, ac-quality, adr-worthy.
+# ABOUTME: Jev tools for specs and decisions: question-value, adr-worthy.
 # ABOUTME: Code builds the questions and applies the spec skill's rules; Jev only grades what code hands it.
 import asyncio
 
-from typesafe_sdk import Choice, Noul, Score
+from typesafe_sdk import Noul, Score
 
 from jevtools.registry import BadInput, tool
-
-CLASSES = {
-    "spike": (
-        "A feasibility question: 'can we...', 'is it possible...', 'find out whether...'. What comes out is an "
-        "answer, not code anyone keeps, even when acting on that answer later would be a large change."
-    ),
-    "bounded": (
-        "A well-scoped change to a flow that `survey` shows already exists in this repo: a flag, an option, a "
-        "small endpoint, a fix inside one module. If the survey found no existing flow to change, it is not bounded."
-    ),
-    "architectural": (
-        "A project or a new subsystem, a change to how components fit together or to interfaces others depend on, "
-        "or a feature with no existing flow in the repo to build on."
-    ),
-}
-WEIGHT = list(CLASSES)
-CLASS_CONFIDENCE = 0.7
 
 VALUE_LEVELS = [
     (
@@ -40,55 +23,6 @@ VALUE_LEVELS = [
 ]
 ASK_VALUE = 1.7
 ROUND_SIZE = 5
-
-AC_DIMENSIONS = {
-    "observable_then": Score(
-        instructions=(
-            "`criterion` is an acceptance criterion in Given/When/Then form. How well can a test assert its Then "
-            "from outside the code?"
-        ),
-        criteria=[
-            (
-                "The Then names no outcome a test could check: a quality or intention ('handles the error gracefully', "
-                "'works correctly', 'is fast'), or it is missing."
-            ),
-            (
-                "The Then names an outcome but leaves what to check open, so two testers would assert different "
-                "things ('shows an error', 'the data is updated'), or it can be checked only by reaching into internals."
-            ),
-            (
-                "The Then states an outcome a test can assert exactly from outside: a message, a status, a value, a "
-                "record present or absent, a count."
-            ),
-        ],
-    ),
-    "specific_given": Score(
-        instructions=(
-            "`criterion` is an acceptance criterion in Given/When/Then form. How concrete is its Given, the state "
-            "the scenario starts from?"
-        ),
-        criteria=[
-            "There is no Given, or it says nothing about the starting state ('Given the system', 'Given a user').",
-            "The Given names the actor or the area but leaves out the state the outcome depends on.",
-            "The Given is a concrete precondition: the specific state, data, or role the scenario starts from.",
-        ],
-    ),
-    "single_behavior": Score(
-        instructions=(
-            "`criterion` is an acceptance criterion in Given/When/Then form. Does it describe one behavior? "
-            "Several 'and' clauses in the Then are fine when they are all outcomes of the same action."
-        ),
-        criteria=[
-            (
-                "Several behaviors: the When holds two actions ('edits and saves', 'does X or Y'), or the Thens belong "
-                "to different actions or features."
-            ),
-            "One action, but part of the Then strays into a separate concern that deserves its own criterion.",
-            "One action and the outcomes of that one action.",
-        ],
-    ),
-}
-REWRITE_BELOW = 0.63
 
 ADR_TESTS = {
     "hard_to_reverse": Noul(
@@ -128,54 +62,6 @@ def text_of(item, field: str, where: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise BadInput(f"{where} needs a non-empty `{field}`")
     return value
-
-
-def gather_requests(payload: dict) -> dict:
-    requests = []
-    for item in items_of(payload, "request", "requests"):
-        entry = item if isinstance(item, dict) else {**payload, "request": item}
-        text_of(entry, "request", "each request")
-        requests.append({"request": entry["request"], "survey": entry.get("survey", "")})
-    return {"requests": requests}
-
-
-def classify_question() -> Choice:
-    return Choice(
-        instructions=(
-            "`request` is what a user asked a developer to spec out; `survey` is what a read of the code found: "
-            "the files or modules it touches and whether a flow it changes already exists. Which class of work "
-            "is it?"
-        ),
-        criteria=CLASSES,
-    )
-
-
-async def classify(jev, request: dict) -> dict:
-    answers = await jev.ask("spec-class", request, {"class": classify_question()})
-    probabilities = answers.probabilities("class")
-    ranked = answers.ranked("class", 2)
-    pick, confidence = ranked[0]
-    chosen = pick
-    if confidence < CLASS_CONFIDENCE:
-        chosen = max((name for name, _ in ranked), key=WEIGHT.index)
-    return {
-        "request": request["request"],
-        "class": chosen,
-        "jev_pick": pick,
-        "confidence": round(confidence, 3),
-        "heavier_if_unsure": chosen != pick,
-        "probabilities": {name: round(p, 3) for name, p in probabilities.items()},
-    }
-
-
-@tool(
-    "spec-class",
-    "Classify a request as spike, bounded, or architectural; low confidence takes the heavier class.",
-    gather_requests,
-)
-async def spec_class(jev, gathered: dict) -> dict:
-    classes = await asyncio.gather(*(classify(jev, request) for request in gathered["requests"]))
-    return {"classifications": list(classes)}
 
 
 def gather_questions(payload: dict) -> dict:
@@ -240,39 +126,6 @@ async def question_value(jev, gathered: dict) -> dict:
         else:
             question["decision"] = "next-round"
     return {"round": [q["id"] for q in ranked if q["decision"] == "ask"], "questions": ranked}
-
-
-def gather_criteria(payload: dict) -> dict:
-    criteria = []
-    for number, item in enumerate(items_of(payload, "criterion", "criteria"), start=1):
-        entry = item if isinstance(item, dict) else {"text": item}
-        criteria.append({"id": str(entry.get("id", f"AC-{number}")), "text": text_of(entry, "text", "each criterion")})
-    return {"criteria": criteria}
-
-
-async def grade(jev, criterion: dict) -> dict:
-    answers = await jev.ask("ac-quality", {"criterion": criterion["text"]}, AC_DIMENSIONS)
-    scores = {
-        name: round(answers.score(name) / (len(question.criteria) - 1), 3) for name, question in AC_DIMENSIONS.items()
-    }
-    weakest = min(scores, key=lambda name: scores[name])
-    return {
-        "id": criterion["id"],
-        **scores,
-        "combined": scores[weakest],
-        "weakest": weakest,
-        "rewrite": scores[weakest] < REWRITE_BELOW,
-    }
-
-
-@tool(
-    "ac-quality",
-    "Grade each acceptance criterion: observable Then, specific Given, single behavior; flag the weak to rewrite.",
-    gather_criteria,
-)
-async def ac_quality(jev, gathered: dict) -> dict:
-    graded = await asyncio.gather(*(grade(jev, criterion) for criterion in gathered["criteria"]))
-    return {"criteria": list(graded)}
 
 
 def gather_rulings(payload: dict) -> dict:

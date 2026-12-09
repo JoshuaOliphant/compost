@@ -102,27 +102,6 @@ def test_duplicate_test_separates_re_covered_behavior_from_neighbours():
     assert accuracy >= 0.85 and precision >= 0.85
 
 
-def test_ac_exercised_flags_tests_that_never_assert_the_then():
-    cases = labeled("ac-exercised")
-    suites = {name: fixture_suite(path, testing.FULL_SOURCE_CHARS) for name, path in cases["suites"].items()}
-    criteria = [
-        testing.mapped(
-            {"id": f"AC-{number}", "text": case["criterion"], "test": case["test"]},
-            {case["test"].partition("[")[0]: source_of(case, cases, suites)},
-        )
-        for number, case in enumerate(cases["cases"], 1)
-    ]
-    result = live(testing.ac_exercised, {"criteria": criteria})
-    scored = []
-    for case, judged in zip(cases["cases"], result["criteria"], strict=True):
-        scored.append((judged["probability"], case["exercised"]))
-        print(f"{judged['probability']:.2f} {'yes' if case['exercised'] else 'no '} {case['test']}")
-    sweep(scored, TENTHS)
-    accuracy, precision, recall = rates(scored, testing.EXERCISED)
-    print(f"at EXERCISED={testing.EXERCISED}: accuracy {accuracy:.2f} precision {precision:.2f} recall {recall:.2f}")
-    assert accuracy >= 0.85 and precision >= 0.9
-
-
 def test_test_value_proposes_exclusions_only_for_blocks_that_prove_nothing(tmp_path):
     cases = labeled("test-value")
     for name, text in json.loads((evals_dir() / cases["code"]).read_text()).items():

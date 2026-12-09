@@ -86,12 +86,10 @@ the fact the change is safe because of.
    post a second. A criterion with no test is unmet, with no judgment call. So is one
    whose test was skipped, deselected, or marked xfail in this run, because a test that did not
    run proves nothing; one that can't run is `unreachable` or `could_not_boot`
-   ([proof ladder](references/proof-ladder.md)), never sent to build; a skip written into the test stays unmet. A passing test can still miss its criterion, so ask Jev whether each
-   test asserts its Then: run `ac-exercised` with the table ([jev](references/jev.md)) and read
-   every criterion in `to_read` against its test. One whose test never checks the Then is unmet.
-   Exit 3, or a suite in a language Jev's test tools do not read (any but Python, JS/TS, Go,
-   Rust, Java, and Kotlin): say so in one line and read each test's assertions against its Then
-   yourself. Under a parent with a Frontend section, or for an undeclared frontend change (step
+   ([proof ladder](references/proof-ladder.md)), never sent to build; a skip written into the test stays unmet. A passing test can still miss its criterion, so read each test's assertions against its
+   Then, in the Given and When the criterion names (only the mapped case of a parametrized test).
+   One whose test never checks the Then, checks another outcome, or sets up another situation is
+   unmet. Under a parent with a Frontend section, or for an undeclared frontend change (step
    6), a user-visible AC-N needs a passing e2e test that drives the running app; one mapped only
    to a unit test is unmet, and verify fails naming the AC-N.
 

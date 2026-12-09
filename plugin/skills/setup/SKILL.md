@@ -138,7 +138,7 @@ edits the user made by hand.
    `TYPESAFE_BASE_URL` set, status says "configured (not contacted)": it cannot tell whether that
    server is running, so say so. Exit 0 with "ready" means the Jev tools will answer. Exit 3
    means every Jev step will fall back to your own judgment: tell the user what they lose
-   (cheaper test placement, review triage, the Stop guard in unattended runs) and pass on the fix
+   (cheaper test placement, review anchoring, the Stop guard in unattended runs) and pass on the fix
    its one line names. With no key, that is a command for them to run themselves, for example as
    `! security add-generic-password -s typesafe -a "$USER" -w`; when the client could not start,
    it is the key's format or the proxy setting it quotes. Never ask for the key in chat or write

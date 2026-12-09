@@ -25,36 +25,6 @@ def ask_live(judge, gathered: list[dict]) -> list:
     return asyncio.run(run())
 
 
-def test_classify_change_sends_every_adopt_and_adapt_to_be_read():
-    labeled = cases("classify-change")
-    by_source: dict[str, list[dict]] = {}
-    for case in labeled:
-        change = {"path": case["path"], "targets": case["skills"], "diff": (evals_dir() / case["diff"]).read_text()}
-        by_source.setdefault(case["source"], []).append(change)
-    gathered = [meta.describe_changes(source, changes) for source, changes in by_source.items()]
-    results = ask_live(meta.classify_change, gathered)
-    decided = {(result["source"], change["path"]): change for result in results for change in result["changes"]}
-    rows = [(case, decided[(case["source"], case["path"])]) for case in labeled]
-    for case, change in rows:
-        probabilities = " ".join(f"{name}={value:.2f}" for name, value in change["probabilities"].items())
-        mark = "ok  " if change["verdict"] == case["expected"] else "MISS"
-        print(
-            f"{mark} {case['expected']:6} -> {change['verdict']:6} read={change['needs_reading']!s:5} "
-            f"{probabilities}  {case['path']}"
-        )
-    correct = sum(change["verdict"] == case["expected"] for case, change in rows)
-    taken = [change for case, change in rows if case["expected"] != "ignore"]
-    recorded = [case for case, change in rows if not change["needs_reading"]]
-    ignores = [case for case in labeled if case["expected"] == "ignore"]
-    print(
-        f"accuracy {correct}/{len(rows)}; adopt/adapt sent to reading {sum(c['needs_reading'] for c in taken)}"
-        f"/{len(taken)}; ignores recorded without reading {len(recorded)}/{len(ignores)}"
-    )
-    assert all(change["needs_reading"] for change in taken)
-    assert all(case["expected"] == "ignore" for case in recorded)
-    assert len(recorded) >= 13
-
-
 def test_route_sends_real_prompts_to_an_acceptable_skill():
     labeled = cases("route")
     gathered = meta.gather_route({"prompts": [case["prompt"] for case in labeled]})
