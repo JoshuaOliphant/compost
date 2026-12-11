@@ -83,6 +83,40 @@ def test_a_tool_reads_json_input_and_prints_its_judgment(cache_dir, repo, tmp_pa
 
 
 @pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        (["repo=/r", "criterion=one is truthy"], {"repo": "/r", "criterion": "one is truthy"}),
+        (["criterion=a", "criterion=b=c"], {"criterion": ["a", "b=c"]}),
+        (["start:=10", "frontier:=false", "claim="], {"start": 10, "frontier": False, "claim": ""}),
+    ],
+)
+def test_key_value_arguments_build_the_input_without_reading_stdin(monkeypatch, fields, expected):
+    monkeypatch.setattr("sys.stdin", io.StringIO("never read"))
+    assert jev.read_input(None, fields) == expected
+
+
+def test_key_value_arguments_override_the_input_file(tmp_path):
+    source = tmp_path / "input.json"
+    source.write_text(json.dumps({"repo": "/a", "criteria": ["x"]}))
+    assert jev.read_input(str(source), ["repo=/b"]) == {"repo": "/b", "criteria": ["x"]}
+
+
+def test_a_tool_runs_from_key_value_arguments(cache_dir, repo, capsys):
+    factory = lambda: StubClient(placing)  # noqa: E731
+    assert jev.main(["find-test", f"repo={repo}", "criteria=one is truthy"], client_factory=factory) == 0
+    assert json.loads(capsys.readouterr().out)["placements"][0]["test"] == "test_a.py::test_one"
+
+
+@pytest.mark.parametrize(
+    ("field", "message"),
+    [("criterion", "is not key=value"), ("=x", "is not key=value"), (":=x", "is not key=value"), ("n:={", "not JSON")],
+)
+def test_a_malformed_argument_exits_2(cache_dir, capsys, field, message):
+    assert jev.main(["find-test", field], client_factory=lambda: StubClient(placing)) == jev.EXIT_BAD_INPUT
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
     ("text", "message"),
     [("not json", "input is not JSON"), ("[1]", "input must be a JSON object"), ("{}", "needs `criterion`")],
 )

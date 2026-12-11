@@ -113,9 +113,9 @@ change merges ([Jev tools](references/jev-tools.md)):
    the eval. Without a checkout the test skips rather than fails, so a skip is not a pass: say in
    the turn report that the routing eval did not run, and read the changed descriptions against
    the skills they compete with yourself.
-2. **Rulings.** Write `{"paths": [<the changed markdown files, relative to the plugin root>]}` to a
-   temp file and run `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py rulings-lint --input <file>`
-   (`{}` lints the whole plugin). Read each flagged passage against the rulings it names: reword
+2. **Rulings.** Run `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py rulings-lint paths=<file> ...`,
+   one `paths=` per changed markdown file, relative to the plugin root (no arguments lints the
+   whole plugin). Read each flagged passage against the rulings it names: reword
    the ones that drifted, and leave the false flags with a line in the commit message.
 
 Exit 3 from either means Jev is unavailable: re-read the changed text against the rulings yourself.

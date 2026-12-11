@@ -2,6 +2,19 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.71.0] - 2026-12-09
+
+### Changed
+
+- `jev.py` takes its input as `key=value` arguments (`key:=value` for a number or boolean, a repeated key for a list), and the reviewer agent, review, build, verify, and turn now call it that way. The old instructions put the input JSON in a `$(mktemp)` file, which Claude Code's permission checks refuse outside bypass mode (a shell variable it can't check, a redirect outside the working directories, a heredoc with braces): in a real `/compost:review-changes` run the Standards reviewer hit four refusals and `canon-pick` never ran. `--input <file>` and stdin still work; `claim-backed` takes one claim as top-level fields and `rulings-lint` one `path`.
+- compost:experiment no longer points every project at compost's private eval repo. Its instrument step looks for the project's own harness first and names the two that ship with compost (`evalcases.py` and `claude plugin eval`); compost's own harnesses moved to `references/compost-instruments.md`, read only when the subject is compost.
+- The review scope agent reads the resolved SHAs, shortstat, commits, changed files, and changed line ranges from `scripts/review_diff/scope.py` instead of converting `git diff -U0` hunk headers by hand, and falls back to the git commands when the script fails.
+
+### Fixed
+
+- The README's `stop-guard` eval row reports the rewritten question's result (32/32 on 3 runs over 32 held-out stops), not the old question's 23/23.
+- review and implement's lane-routing reference cite their measured reasons without tracker ids a reader can't open.
+
 ## [0.70.0] - 2026-12-09
 
 ### Fixed

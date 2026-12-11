@@ -1,8 +1,11 @@
 # Jev tools for review
 
 Two typed judgments that review, the `compost:reviewer` agent, and spec call through
-`uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> --input <file>`. Write the input JSON to a file
-from `mktemp`; the output is JSON on stdout. Code lists the candidates and applies the thresholds;
+`uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> key=value ...`; the output is JSON on stdout.
+Pass the input as arguments, not a file: `key=value` sets a string, `key:=value` a number or
+boolean (`start:=40`), and a repeated key builds a list. Quote values that hold spaces. Keep the
+command free of `$(...)`, `>` redirects, heredocs and braces: Claude Code's permission checks refuse
+those outside bypass mode, and a refused call quietly becomes the manual fallback. Code lists the candidates and applies the thresholds;
 Jev only picks or checks. Every answer carries its raw probabilities or scores, so you can overrule
 a decision you disagree with.
 
@@ -24,7 +27,8 @@ scoring each essay on its own: on 22 labeled changes it reached precision 0.59 t
 "relevant" on nearly every change. It is a reading list, not a verdict: about two picks in five
 are ones a careful reviewer would skip.
 
-Input: `summary` (commit messages and the key hunks), or `base` and `head` to summarize the range.
+Input: `base` and `head` to summarize the range (`jev.py canon-pick base=<sha> head=<sha>`), or
+`summary` (commit messages and the key hunks).
 
 ```json
 {"tool": "canon-pick", "essays": [
@@ -42,13 +46,10 @@ window. `found` is true when `exists` is at least 0.7. Measured on 26 cases over
 621 lines: 17 of 18 claims anchored to an accepted line, every present claim found, and every
 absent claim called absent.
 
-Input: `claim` and `file`, with optional `start` and `end` (1-based, inclusive), or a batch as
-`queries`. Paths are relative to `repo` (default the working directory). A range over 90,000
+Input: `claim` and `file`, with optional `start` and `end` (1-based, inclusive), one claim a call
+(`jev.py locate claim='skeptic returns null' file=workflows/review-changes.js`), or a batch as
+`queries` in a JSON file passed with `--input`. Paths are relative to `repo` (default the working directory). A range over 90,000
 characters is refused with exit 2, since Jev's state holds about 32k tokens: pass `start` and `end`.
-
-```json
-{"queries": [{"claim": "What happens when the skeptic agent returns null?", "file": "workflows/review-changes.js"}]}
-```
 
 ```json
 {"tool": "locate", "locations": [

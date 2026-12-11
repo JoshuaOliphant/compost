@@ -31,3 +31,11 @@ def require(payload: dict, *keys: str) -> None:
     missing = [key for key in keys if key not in payload]
     if missing:
         raise BadInput(f"input is missing {', '.join(missing)}")
+
+
+def listed(payload: dict, single: str, plural: str) -> list:
+    """The items under `plural` or `single`, as a list: one value given on the command line is a string, two a list."""
+    value = payload.get(plural) or payload.get(single)
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]

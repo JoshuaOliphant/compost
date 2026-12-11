@@ -12,7 +12,7 @@ from jevtools.registry import BadInput
     ("gather", "payload", "message"),
     [
         (spec.gather_rulings, {}, "needs `ruling` or a non-empty `rulings` list"),
-        (spec.gather_rulings, {"rulings": "not a list"}, "non-empty `rulings` list"),
+        (spec.gather_rulings, {"rulings": ""}, "non-empty `rulings` list"),
         (spec.gather_questions, {"questions": ["q"]}, "input needs a non-empty `request`"),
         (spec.gather_questions, {"request": "r", "questions": [{"options": []}]}, "each question needs"),
         (spec.gather_rulings, {"rulings": [{"why": "x"}]}, "each ruling needs a non-empty `what`"),

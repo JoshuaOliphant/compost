@@ -12,7 +12,7 @@ from typesafe_sdk import Choice, Noul, Score
 
 from jevtools import suite
 from jevtools.core import ALTERNATIVES, narrow
-from jevtools.registry import BadInput, require, tool
+from jevtools.registry import BadInput, listed, require, tool
 
 FILES_SHORTLIST = 3
 EXTEND_COVERED = 0.7
@@ -32,7 +32,7 @@ OUTPUT_TAIL = 8000
 
 
 def criteria_of(payload: dict) -> list[str]:
-    criteria = payload.get("criteria") or ([payload["criterion"]] if "criterion" in payload else [])
+    criteria = listed(payload, "criterion", "criteria")
     if not criteria:
         raise BadInput("input needs `criterion` or `criteria`")
     return criteria
@@ -360,9 +360,11 @@ def output_of(item: dict) -> str:
 
 
 def gather_claims(payload: dict) -> dict:
-    claims = payload.get("claims")
+    claims = payload.get("claims") or ([payload] if "claim" in payload else [])
     if not isinstance(claims, list) or not claims:
-        raise BadInput("input needs `claims`: a list of {claim, output} or {claim, output_file}")
+        raise BadInput(
+            "input needs `claims`: a list of {claim, output} or {claim, output_file}, or one `claim` with either"
+        )
     for item in claims:
         require(item, "claim")
     return {"claims": [{"claim": item["claim"], "output": clip(output_of(item))} for item in claims]}

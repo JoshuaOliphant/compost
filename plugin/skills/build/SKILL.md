@@ -69,12 +69,10 @@ no test counts until you have seen it fail for the right reason.
 
 4. **Place each acceptance criterion.** Ask Jev first, even when the placement looks obvious: it
    answers in a second for a fraction of a cent, and its `covered` score is what tells a test to
-   extend from one to add beside. Write the criteria to a temp file and run `find-test`:
+   extend from one to add beside. Run `find-test` with one `criteria=` per criterion:
 
    ```bash
-   criteria=$(mktemp)
-   echo '{"repo": ".", "criteria": ["AC-2: Given ..., When ..., Then ..."]}' > "$criteria"
-   uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py find-test --input "$criteria"
+   uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py find-test repo=. criteria='AC-2: Given ..., When ..., Then ...'
    ```
 
    `extend` names the test that already covers the criterion; `add-beside` names the one to write
@@ -179,8 +177,8 @@ no test counts until you have seen it fail for the right reason.
 
 11. **Commit with the issue number.** Before committing, ask Jev whether a new or changed test
     re-covers an existing one, even when you added a single test: run
-    `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py duplicate-test --input <file>` on
-    `{"repo": ".", "base": "<the SHA the branch started from>"}` ([jev](references/jev.md)), and
+    `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py duplicate-test repo=. base=<the SHA the branch started from>`
+    ([jev](references/jev.md)), and
     fold every `fold into <test>` into that test as step 4 says. Jev collects test functions, not
     doctests, and on a suite it cannot read it returns `"tests": []` with exit 0. On exit 3, when
     a new test is missing from its `tests`, or when step 4 skipped the Jev test tools for this

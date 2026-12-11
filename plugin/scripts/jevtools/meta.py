@@ -6,7 +6,7 @@ from pathlib import Path
 
 from typesafe_sdk import Choice, Noul
 
-from jevtools.registry import BadInput, require, tool
+from jevtools.registry import BadInput, listed, require, tool
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 
@@ -61,7 +61,7 @@ CLOSE_MARGIN = 0.15
 
 
 def gather_route(payload: dict) -> dict:
-    prompts = payload.get("prompts") or ([payload["prompt"]] if "prompt" in payload else [])
+    prompts = listed(payload, "prompt", "prompts")
     if not prompts:
         raise BadInput("input needs `prompt` or `prompts`")
     skills = skill_descriptions(Path(payload.get("plugin", PLUGIN_ROOT)), model_invoked=True)
@@ -206,7 +206,7 @@ def linted_files(root: Path) -> list[str]:
 
 def gather_passages(payload: dict) -> dict:
     root = Path(payload.get("plugin", PLUGIN_ROOT))
-    files = payload.get("paths") or linted_files(root)
+    files = listed(payload, "path", "paths") or linted_files(root)
     if missing := [file for file in files if not (root / file).is_file()]:
         raise BadInput(f"no such file: {', '.join(missing)}")
     units = [unit for file in files for unit in passages(root / file, file)]

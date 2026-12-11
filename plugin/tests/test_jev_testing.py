@@ -484,6 +484,10 @@ def test_gather_claims_reads_output_files_and_clips_long_output(tmp_path):
     assert second == {"claim": "ok", "output": "ok"}
 
 
+def test_gather_claims_takes_one_claim_as_top_level_fields():
+    assert testing.gather_claims({"claim": "ok", "output": "ok"})["claims"] == [{"claim": "ok", "output": "ok"}]
+
+
 @pytest.mark.parametrize(
     ("claims", "message"),
     [

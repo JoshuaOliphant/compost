@@ -2,11 +2,17 @@
 
 Two checks in verify go to Jev first: whether a coverage gap is worth a test, and whether the
 report's claims are backed by the output you captured. Jev is a typed model that answers in a second or two for a fraction of a cent.
-Write the input JSON to a temp file and run:
+Run:
 
 ```sh
-uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> --input <file>
+uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> key=value ...
 ```
+
+Pass the input as arguments, not a file: `key=value` sets a string, `key:=value` a number or
+boolean (`start:=40`), and a repeated key builds a list. Quote values that hold spaces. Keep the
+command free of `$(...)`, `>` redirects, heredocs and braces: Claude Code's permission checks refuse
+those outside bypass mode, and a refused call quietly becomes the manual fallback.
+An input with a list of objects goes in a JSON file written with your file tool, passed as `--input <file>`.
 
 Exit 0 prints the judgment as JSON. Exit 2 means the input is malformed: fix it. Exit 3 means Jev
 is unavailable (no key, or the API failed): do the check by hand as the step describes. Jev grades
@@ -23,8 +29,13 @@ Jev with four lines of context; for Python, also the definition that holds them.
 the module path from `go.mod` (`example.com/shop/`) is stripped; `cargo llvm-cov --json`, `c8`/`vitest --coverage` (`coverage-final.json`),
 and JaCoCo XML list missed lines per file the same way. Give `file` relative to `repo`.
 
+```sh
+uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py test-value repo=. coverage=coverage.json
+```
+
+`uncovered` is a list of objects, so it goes in a file passed with `--input`:
+
 ```json
-{"repo": ".", "coverage": "coverage.json"}
 {"repo": ".", "uncovered": [{"file": "scripts/pile.py", "lines": [208, 209]}]}
 ```
 
@@ -51,11 +62,13 @@ Input: each claim the report will make, with the output of the command that back
 as a file you saved with `| tee`. Long output is clipped to its first 2,000 and last 8,000
 characters, where the summary lines sit.
 
-```json
-{"claims": [
-  {"claim": "154 passed, coverage 100%", "output_file": "/tmp/verify-pytest.txt"},
-  {"claim": "ruff clean", "output": "All checks passed!\n"}]}
+One claim a call:
+
+```sh
+uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py claim-backed claim='154 passed, coverage 100%' output_file=verify-pytest.txt
 ```
+
+or every claim at once as `claims`, a list of `{claim, output}` or `{claim, output_file}`, in a file passed with `--input`.
 
 Output: `backed` per claim with Jev's `probability` (true at 0.5 or more); `unbacked` lists the
 claims to fix or drop before you say done.

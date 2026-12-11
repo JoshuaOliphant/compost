@@ -2,7 +2,7 @@
 
 Two narrow judgments in spec (and the ADR offers in deepen and implement) go to Jev first: a
 typed model that answers in a second or two for a fraction of a cent. Write the input JSON to a
-temp file and run:
+file with your file tool (not a heredoc or `$(mktemp)`, which permission checks refuse) and run:
 
 ```sh
 uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> --input <file>
