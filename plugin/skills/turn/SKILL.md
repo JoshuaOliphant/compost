@@ -1,6 +1,6 @@
 ---
 name: turn
-description: Checks the skill repos compost was made from for upstream changes worth working in, and adds skill repos to watch as references. Use when asked "anything upstream worth pulling in?", "turn the pile", "check superpowers / Matt Pocock / pstack for updates", "add this skill repo as a reference", or on the monthly scheduled run.
+description: Checks the skill repos compost was made from for upstream changes worth working in, finds popular skill repos it does not watch yet, and adds skill repos to watch as references. Use when asked "anything upstream worth pulling in?", "turn the pile", "check superpowers / Matt Pocock / pstack for updates", "any new skill repos worth watching?", "add this skill repo as a reference", or on the monthly scheduled run.
 ---
 
 # turn
@@ -98,6 +98,36 @@ judged against the step it serves. Report the two apart.
 4. A reference becomes an `input` the first time compost takes text or a mod or hook from it: set
    the role, add `feeds` (a skill name, `hooks`, or `hooks/<mod>`), and regenerate NOTICE.
 
+## Discover new sources
+
+`status` reads only the repos `pile.toml` already lists. Discovery looks past them, so a skill repo
+that got popular since the last turn reaches the pile without anyone pointing at it. Run it after
+the upstream check, in the same turn.
+
+1. In the same fresh checkout, run `uv run plugin/scripts/pile.py discover`. It runs the GitHub
+   searches in `pile.toml`'s `[discover]` table, reads the GitHub repos each listed marketplace
+   carries, drops forks, archived, quiet and little-starred repos, every repo a `[[source]]` already
+   names, and every repo in `[discover.declined]`, then checks the rest by stars, from a shallow
+   clone with no file contents, until it has enough that ship skills, hooks, or agents. Each one it
+   prints with stars, last push, what it ships, and the command that lists its files; a repo that
+   would not clone is listed as unreadable. Exit 1 means a search or a marketplace read failed (no
+   `gh`, no auth, the search rate limit, a marketplace without its `marketplace.json`): say so in
+   the report, with the message, and go on without discovery.
+2. Read what each candidate ships against compost's workflow. Popularity got it on the list; it
+   earns a place only if some item in it would get a ruling other than ignore from [kinds and
+   rulings](#kinds-and-rulings). Most will not: a product, a marketing or design library, a
+   personal setup. For the rest, list their items by kind and read the promising ones as step 1 of
+   [add a reference](#add-a-reference) does; `git -C <clone> show HEAD:<path>` reads one file.
+3. Propose, don't add. Report the candidates worth watching, each with the items that earn it a
+   place, their ruling, and the compost skill, mechanism, or step each would serve. Add one as a
+   reference only when the user says to, then follow [add a reference](#add-a-reference). On a
+   scheduled run with no one to ask, put the proposals in the report and add nothing.
+4. For each candidate the user turns down, and each one they agree is all ignore, add a line under
+   `[discover.declined]`: `"owner/repo" = "<the reason, in a few words>"`. Commit it with the pin
+   moves, so the next turn does not read it again. A repo that later changes enough to matter is
+   still caught when someone names it. On a scheduled run, decline nothing: list the ones you would
+   decline, with reasons, in the report, and the user's answer records them.
+
 ## Check compost's own text after a change
 
 An adopted change rewrites a skill, and a description edit changes which skill Claude loads. After
@@ -122,7 +152,8 @@ Exit 3 from either means Jev is unavailable: re-read the changed text against th
 
 ## Run it on a schedule
 
-A monthly run needs no one watching: it only reads upstream and files issues. Set it up with a
+A monthly run needs no one watching: it only reads upstream, files issues, and reports discovery's
+proposals. Set it up with a
 scheduled routine or a cron-driven `claude -p "/compost:turn"` in the compost repo.
 
 ## Next moves

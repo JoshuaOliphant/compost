@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.74.0] - 2026-12-13
+
+### Added
+
+- compost:turn discovers skill repos compost does not watch yet. `pile.py discover` runs the GitHub searches and reads the marketplaces in `pile.toml`'s new `[discover]` table, drops forks, archived, quiet and little-starred repos, every repo a `[[source]]` names and every repo in `[discover.declined]`, then checks the rest by stars from a shallow clone with no file contents and lists those that ship skills, plugin hooks or agents (a repo that will not clone is listed as unreadable). turn reads them against compost's workflow and proposes the ones worth watching as references; it adds one only on the user's word and, once the user agrees, records the rest in `[discover.declined]` with a reason so they stay out of later runs. A scheduled run adds and declines nothing (OLI-395).
+
 ## [0.73.0] - 2026-12-13
 
 ### Changed
