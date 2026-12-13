@@ -329,6 +329,7 @@ class Candidate:
     skills: int = 0
     hooks: bool = False
     agents: bool = False
+    unreadable: str = ""
 
 
 def load_discover(path: Path = PILE) -> Discover:
@@ -384,16 +385,29 @@ def marketplace_repos(marketplace: Marketplace) -> list[str]:
 
 
 def tree_check(candidate: Candidate) -> None:
-    """Counts SKILL.md files and looks for hooks and agents in a shallow clone that fetches no file contents."""
+    """Counts SKILL.md files and looks for hooks and agents in a shallow clone that fetches no file contents. Hooks
+    and agents count only where Claude Code loads them: `hooks/hooks.json` and `agents/*.md` at the repo root, under
+    `.claude/`, or beside a `.claude-plugin/plugin.json`, so a `docs/agents/` folder is not agents. A repo that will
+    not clone is marked unreadable rather than ending the run."""
     path = DISCOVER_CLONES / candidate.repo.replace("/", "_")
     if path.exists():
         shutil.rmtree(path)
     url = f"https://github.com/{candidate.repo}.git"
-    git("clone", "--quiet", "--depth", "1", "--filter=blob:none", "--no-checkout", url, str(path))
-    files = git("-C", str(path), "ls-tree", "-r", "--name-only", "HEAD").splitlines()
+    try:
+        git("clone", "--quiet", "--depth", "1", "--filter=blob:none", "--no-checkout", url, str(path))
+        files = git("-C", str(path), "ls-tree", "-r", "--name-only", "HEAD").splitlines()
+    except PileError as error:
+        lines = str(error).splitlines()
+        candidate.unreadable = next((line[line.index("fatal:") :] for line in lines if "fatal:" in line), lines[-1])
+        return
+    roots = {"", ".claude/"} | {
+        name.removesuffix(".claude-plugin/plugin.json") for name in files if name.endswith(".claude-plugin/plugin.json")
+    }
     candidate.skills = sum(name == "SKILL.md" or name.endswith("/SKILL.md") for name in files)
-    candidate.hooks = any(name == "hooks/hooks.json" or name.endswith("/hooks/hooks.json") for name in files)
-    candidate.agents = any("/agents/" in f"/{name}" and name.endswith(".md") for name in files)
+    candidate.hooks = any(f"{root}hooks/hooks.json" in files for root in roots)
+    candidate.agents = any(
+        name.endswith(".md") and name.rsplit("/", 1)[0] + "/" in {f"{root}agents/" for root in roots} for name in files
+    )
 
 
 def _candidate(item: dict, found_by: str) -> Candidate:
@@ -401,11 +415,18 @@ def _candidate(item: dict, found_by: str) -> Candidate:
     return Candidate(item["full_name"], item["stargazers_count"], item["pushed_at"][:10], description, [found_by])
 
 
-def discover(
-    pile_path: Path, limit: int, search=gh_search, check=tree_check, today: date | None = None
-) -> tuple[list[Candidate], list[Candidate], int, int]:
+@dataclass
+class Found:
+    shown: list[Candidate]
+    skipped: list[Candidate]
+    declined: int
+    searches: int
+    unchecked: int
+
+
+def discover(pile_path: Path, limit: int, search=gh_search, check=tree_check, today: date | None = None) -> Found:
     """Repos the [discover] queries and marketplaces find that pile.toml neither tracks nor declined, most stars
-    first, each tree-checked until `limit` ship skills, hooks or agents. Returns (shown, skipped, declined, searches)."""
+    first, each tree-checked until `limit` ship skills, hooks or agents or CHECK_LIMIT have been checked."""
     settings = load_discover(pile_path)
     tracked = {source.repo.lower() for source in load(pile_path).sources}
     since = (today or datetime.now(UTC).date()) - timedelta(days=settings.active_days)
@@ -439,26 +460,34 @@ def discover(
     )
     shown: list[Candidate] = []
     skipped: list[Candidate] = []
+    checked = 0
     for candidate in ranked[:CHECK_LIMIT]:
         if len(shown) == limit:
             break
         check(candidate)
-        (shown if candidate.skills or candidate.hooks or candidate.agents else skipped).append(candidate)
-    return shown, skipped, declined, searches
+        checked += 1
+        ships = candidate.skills or candidate.hooks or candidate.agents
+        (shown if ships and not candidate.unreadable else skipped).append(candidate)
+    return Found(shown, skipped, declined, searches, len(ranked) - checked)
 
 
-def render_discover(shown: list[Candidate], skipped: list[Candidate], declined: int, searches: int) -> str:
-    lines = [f"{len(shown)} untracked repos ship skills, hooks or agents ({searches} GitHub searches):"]
-    for c in shown:
+def render_discover(found: Found) -> str:
+    lines = [f"{len(found.shown)} untracked repos ship skills, hooks or agents ({found.searches} GitHub searches):"]
+    for c in found.shown:
         ships = [f"{c.skills} skills"] + (["hooks"] if c.hooks else []) + (["agents"] if c.agents else [])
         lines.append(f"  {c.repo}  ★{c.stars}  pushed {c.pushed}  {', '.join(ships)}  via {', '.join(c.found_by)}")
         if c.description:
             lines.append(f"    {c.description[:160]}")
         lines.append(f"    read: git -C {DISCOVER_CLONES / c.repo.replace('/', '_')} ls-tree -r --name-only HEAD")
-    if skipped:
-        lines.append(f"ship no SKILL.md, hooks or agents: {', '.join(c.repo for c in skipped)}")
-    if declined:
-        lines.append(f"left out {declined} declined in [discover.declined]")
+    if empty := [c.repo for c in found.skipped if not c.unreadable]:
+        lines.append(f"ship no SKILL.md, hooks or agents: {', '.join(empty)}")
+    for c in found.skipped:
+        if c.unreadable:
+            lines.append(f"could not read {c.repo}: {c.unreadable}")
+    if found.unchecked:
+        lines.append(f"not checked, fewer stars: {found.unchecked} more (raise --limit to see them)")
+    if found.declined:
+        lines.append(f"left out {found.declined} declined in [discover.declined]")
     return "\n".join(lines)
 
 
@@ -485,7 +514,12 @@ def main(argv: list[str] | None = None) -> int:
     find = commands.add_parser(
         "discover", help="find popular, active skill repos pile.toml does not track, from its [discover] table"
     )
-    find.add_argument("--limit", type=int, default=15, help="how many candidates to tree-check and list")
+    find.add_argument(
+        "--limit",
+        type=int,
+        default=15,
+        help="how many candidates that ship skills, hooks or agents to list (default 15)",
+    )
     notice = commands.add_parser("notice", help="write NOTICE from pile.toml")
     notice.add_argument("--check", action="store_true", help="exit 1 if NOTICE is out of date instead of writing")
     args = parser.parse_args(argv)
@@ -499,7 +533,7 @@ def main(argv: list[str] | None = None) -> int:
             old, new = advance(args.pile, args.source, args.commit)
             print(f"{args.source}: {old[:7]} → {new[:7]}")
         elif args.command == "discover":
-            print(render_discover(*discover(args.pile, args.limit)))
+            print(render_discover(discover(args.pile, args.limit)))
         else:
             notice_path = args.pile.parent / "NOTICE"
             expected = render_notice(load(args.pile).sources)

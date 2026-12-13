@@ -300,14 +300,13 @@ def test_discover_ranks_untracked_repos_and_leaves_out_tracked_and_declined_ones
             "repo:Big/Tool": [repo_item("Big/Tool", 50)],
         }
     )
-    shown, skipped, declined, searches = pile.discover(
-        discover_pile, 10, search, ships({"c/big": 3, "a/two": 1, "Big/Tool": 2}), date(2026, 12, 13)
-    )
+    found = pile.discover(discover_pile, 10, search, ships({"c/big": 3, "a/two": 1, "Big/Tool": 2}), date(2026, 12, 13))
+    shown, skipped = found.shown, found.skipped
     assert [c.repo for c in shown] == ["c/big", "a/two", "Big/Tool"]
     assert [c.repo for c in skipped] == ["b/one"]
     assert skipped[0].found_by == ["topic:agent-skills", "topic:claude-skills"]
     assert shown[2].found_by == ["market/place"]
-    assert (declined, searches) == (1, 3)
+    assert (found.declined, found.searches, found.unchecked) == (1, 3, 0)
     filters = "fork:false archived:false pushed:>=2026-11-13 stars:>=100"
     assert search.queries == [
         f"topic:agent-skills {filters}",
@@ -324,17 +323,18 @@ def test_discover_checks_trees_only_until_it_has_enough(discover_pile, monkeypat
         checked.append(candidate.repo)
         candidate.skills = 1
 
-    shown, _, _, _ = pile.discover(discover_pile, 2, StubSearch({"topic:agent-skills": items}), check)
-    assert [c.repo for c in shown] == checked == ["o/r0", "o/r1"]
+    found = pile.discover(discover_pile, 2, StubSearch({"topic:agent-skills": items}), check)
+    assert [c.repo for c in found.shown] == checked == ["o/r0", "o/r1"]
+    assert found.unchecked == 3
     monkeypatch.setattr(pile, "CHECK_LIMIT", 3)
-    shown, skipped, _, _ = pile.discover(discover_pile, 5, StubSearch({"topic:agent-skills": items}), ships())
-    assert (shown, len(skipped)) == ([], 3)
+    found = pile.discover(discover_pile, 5, StubSearch({"topic:agent-skills": items}), ships())
+    assert (found.shown, len(found.skipped), found.unchecked) == ([], 3, 2)
 
 
 def test_discover_batches_marketplace_repos_into_searches(discover_pile, monkeypatch):
     monkeypatch.setattr(pile, "REPOS_PER_SEARCH", 1)
     search = StubSearch({})
-    assert pile.discover(discover_pile, 5, search, ships())[3] == 4
+    assert pile.discover(discover_pile, 5, search, ships()).searches == 4
     assert [q.split()[0] for q in search.queries][2:] == ["repo:Big/Tool", "repo:small/kit"]
 
 
@@ -357,11 +357,24 @@ def test_tree_check_counts_skills_and_finds_hooks_and_agents(discover_pile, tmp_
             "skills/a/SKILL.md": "a\n",
             "skills/b/SKILL.md": "b\n",
             "skills/b/NOT-SKILL.md": "x\n",
-            "plugin/hooks/hooks.json": "{}\n",
+            "hooks/hooks.json": "{}\n",
             "agents/reviewer.md": "r\n",
         },
     )
-    fake_repo(tmp_path / "github", "kit/app", {"src/hooks/useThing.ts": "x\n", "agents/notes.txt": "x\n"})
+    fake_repo(
+        tmp_path / "github",
+        "kit/app",
+        {"src/hooks/useThing.ts": "x\n", "agents/notes.txt": "x\n", "docs/agents/tracker.md": "x\n"},
+    )
+    fake_repo(
+        tmp_path / "github",
+        "kit/nested",
+        {
+            "plugins/p/.claude-plugin/plugin.json": "{}\n",
+            "plugins/p/agents/a.md": "a\n",
+            ".claude/hooks/hooks.json": "{}\n",
+        },
+    )
     full = pile.Candidate("kit/full", 1, "2026-12-01", "", [])
     pile.tree_check(full)
     pile.tree_check(full)
@@ -369,6 +382,12 @@ def test_tree_check_counts_skills_and_finds_hooks_and_agents(discover_pile, tmp_
     app = pile.Candidate("kit/app", 1, "2026-12-01", "", [])
     pile.tree_check(app)
     assert (app.skills, app.hooks, app.agents) == (0, False, False)
+    nested = pile.Candidate("kit/nested", 1, "2026-12-01", "", [])
+    pile.tree_check(nested)
+    assert (nested.skills, nested.hooks, nested.agents) == (0, True, True)
+    gone = pile.Candidate("kit/gone", 1, "2026-12-01", "", [])
+    pile.tree_check(gone)
+    assert "kit/gone" in gone.unreadable and gone.skills == 0
 
 
 @pytest.mark.parametrize(
@@ -431,6 +450,7 @@ def test_cli_discover_prints_candidates_and_reports_a_failed_search(discover_pil
     fake_repo(tmp_path / "github", "kit/full", {"skills/a/SKILL.md": "a\n", "hooks/hooks.json": "{}\n"})
     fake_repo(tmp_path / "github", "kit/empty", {"README.md": "x\n"})
     items = [repo_item("kit/full", 700, "Skills\n  for   agents"), repo_item("kit/empty", 600, None)]
+    items.append(repo_item("kit/gone", 550))
     items.append(repo_item("nope/skills", 500))
     (tmp_path / "answer.json").write_text(json.dumps({"items": items}))
     fake_gh(tmp_path, monkeypatch, f"cat {tmp_path}/answer.json")
@@ -442,6 +462,7 @@ def test_cli_discover_prints_candidates_and_reports_a_failed_search(discover_pil
         "    Skills for agents\n"
         f"    read: git -C {clone} ls-tree -r --name-only HEAD\n"
         "ship no SKILL.md, hooks or agents: kit/empty\n"
+        f"could not read kit/gone: fatal: '{tmp_path}/github/kit/gone.git' does not appear to be a git repository\n"
         "left out 1 declined in [discover.declined]\n"
     )
     fake_gh(tmp_path / "bin", monkeypatch, "echo 'Bad credentials' >&2; exit 1")
@@ -450,4 +471,7 @@ def test_cli_discover_prints_candidates_and_reports_a_failed_search(discover_pil
 
 
 def test_render_discover_with_nothing_found():
-    assert pile.render_discover([], [], 0, 2) == "0 untracked repos ship skills, hooks or agents (2 GitHub searches):"
+    found = pile.Found([], [], 0, 2, 0)
+    assert pile.render_discover(found) == "0 untracked repos ship skills, hooks or agents (2 GitHub searches):"
+    found.unchecked = 4
+    assert pile.render_discover(found).endswith("\nnot checked, fewer stars: 4 more (raise --limit to see them)")

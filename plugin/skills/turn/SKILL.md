@@ -109,9 +109,10 @@ the upstream check, in the same turn.
    carries, drops forks, archived, quiet and little-starred repos, every repo a `[[source]]` already
    names, and every repo in `[discover.declined]`, then checks the rest by stars, from a shallow
    clone with no file contents, until it has enough that ship skills, hooks, or agents. Each one it
-   prints with stars, last push, what it ships, and the command that lists its files. Exit 1 means
-   the search failed (no `gh`, no auth, the search rate limit): say so in the report and go on
-   without it.
+   prints with stars, last push, what it ships, and the command that lists its files; a repo that
+   would not clone is listed as unreadable. Exit 1 means a search or a marketplace read failed (no
+   `gh`, no auth, the search rate limit, a marketplace without its `marketplace.json`): say so in
+   the report, with the message, and go on without discovery.
 2. Read what each candidate ships against compost's workflow. Popularity got it on the list; it
    earns a place only if some item in it would get a ruling other than ignore from [kinds and
    rulings](#kinds-and-rulings). Most will not: a product, a marketing or design library, a
@@ -121,10 +122,11 @@ the upstream check, in the same turn.
    place, their ruling, and the compost skill, mechanism, or step each would serve. Add one as a
    reference only when the user says to, then follow [add a reference](#add-a-reference). On a
    scheduled run with no one to ask, put the proposals in the report and add nothing.
-4. For each candidate the user turns down, and each you judged all ignore, add a line under
+4. For each candidate the user turns down, and each one they agree is all ignore, add a line under
    `[discover.declined]`: `"owner/repo" = "<the reason, in a few words>"`. Commit it with the pin
    moves, so the next turn does not read it again. A repo that later changes enough to matter is
-   still caught when someone names it.
+   still caught when someone names it. On a scheduled run, decline nothing: list the ones you would
+   decline, with reasons, in the report, and the user's answer records them.
 
 ## Check compost's own text after a change
 
