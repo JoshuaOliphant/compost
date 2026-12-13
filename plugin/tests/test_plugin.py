@@ -593,6 +593,10 @@ def test_verify_proves_frontend_work_with_e2e_tests_and_screenshots(step, phrase
         pytest.param(["What counts as UI files", ".tsx", "templates"], id="ac-17-ui-files-are-listed"),
         pytest.param(["--last-failed", "--lf", "Flaky e2e test:"], id="ac-20-ac-21-rerun-only-the-failures"),
         pytest.param(["--retries=0", "retries=0", "the one rerun above is the only one"], id="ac-21-no-tool-retries"),
+        pytest.param(
+            ["The smell pass", "(ui-smells.md)", "never fails verify unless an AC-N or the design doc forbids it"],
+            id="oli-377-smell-pass-lists-risk-and-does-not-fail-verify",
+        ),
     ],
 )
 def test_verify_frontend_reference_says_how(phrases):
@@ -765,3 +769,29 @@ def test_subtract_steps_keep_their_rules_and_hand_parts_to_the_specialists(step,
     rule = step_text("subtract", step)
     for phrase in phrases:
         assert phrase in rule, f"subtract's {step!r} step lacks {phrase!r}"
+
+
+def test_ui_smells_reference_covers_all_eight_and_defers_to_the_design_doc():
+    text = " ".join((PLUGIN_ROOT / "skills" / "verify" / "references" / "ui-smells.md").read_text().split())
+    for n, name in enumerate(
+        [
+            "Eyebrows",
+            "Leakage",
+            "Telemetry badges",
+            "Purple monoculture",
+            "Card inception",
+            "Emoji and icon decoration",
+            "Marketing copy",
+            "Tasteful-AI palette",
+        ],
+        start=1,
+    ):
+        assert f"{n}. **{name}.**" in text, f"ui-smells lacks smell {n}, {name}"
+    for phrase in ("design doc that names a choice and gives the reason overrides a smell", "`minor` finding"):
+        assert phrase in text, f"ui-smells lacks {phrase!r}"
+
+
+def test_standards_reviewer_reads_ui_smells_when_the_diff_changes_ui_files():
+    text = " ".join((PLUGIN_ROOT / "agents" / "reviewer.md").read_text().split())
+    for phrase in ("changes UI files", "references/ui-smells.md", "`minor` finding", "design doc justifies"):
+        assert phrase in text, f"the reviewer lacks {phrase!r}"

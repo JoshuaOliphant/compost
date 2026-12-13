@@ -57,6 +57,14 @@ Read every screenshot. For each, write one line of what it shows against the The
 concerns, such as "AC-4: the settings page shows the Export button under Data, enabled". A
 screenshot that doesn't show its Then leaves that AC unmet, whatever the test said.
 
+## The smell pass
+
+Run the screenshots through [UI smells](ui-smells.md) before moving on: its page script on the
+same Playwright page for the checkable smells, and a read of each screenshot and changed template
+for the rest. A smell the project's design doc justifies is not one. List each real smell under
+Risk with its number, the screen, and the file or element; a smell never fails verify unless an
+AC-N or the design doc forbids it.
+
 ## Baselines
 
 Pixel comparison runs only against a baseline that already exists: a file under the Baselines
