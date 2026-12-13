@@ -110,11 +110,16 @@ Split shipments made partial cancellation a refund-accounting problem, and the r
 already handles shipped goods, so an order can be cancelled only while nothing in it has shipped.
 ```
 
-One paragraph is enough. Add a Status line, Considered options, or Consequences only when they
-carry something the paragraph doesn't.
+One paragraph is enough. Add Considered options or Consequences only when they carry something
+the paragraph doesn't.
 
 If the spec contradicts an existing ADR, say so in the spec rather than overriding it quietly:
-"Contradicts ADR-0007 (event-sourced orders), reopened because..."
+"Contradicts ADR-0007 (event-sourced orders), reopened because..." Once the new decision is
+agreed, don't keep both: the code says what the app does, and an ADR only says why, so a
+superseded ADR is a stale instruction an agent will read as current. Write a new ADR for the new
+decision, list the old approach under its Considered options ("we did this, and dropped it,
+because..."), and delete the old ADR in the same change; git keeps it. Delete, too, any ADR in the
+area the spec touches that fails the three tests above.
 
 ## Rules as a table
 

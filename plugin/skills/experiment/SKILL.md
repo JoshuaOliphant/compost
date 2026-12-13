@@ -42,7 +42,9 @@ commit, so editing the file afterwards changes nothing.
    in [references/compost-instruments.md](references/compost-instruments.md).
 
    If the scorer leaves a judgement to a reader (a free-text reason sorted by hand, a judge model's
-   call), that judgement is part of the instrument: fix its rule now, in the preregistration.
+   call), that judgement is part of the instrument: fix its rule now, in the preregistration. A
+   judge model needs both orders run and a length check; see
+   [arms, judges, and adherence](references/arms-and-judges.md).
 
 3. **Pin the subject.** Resolve the commit under test to a full 40-character SHA with
    `git rev-parse <branch>` and check it is the head you mean: the branch's current tip, pushed,
@@ -61,7 +63,9 @@ commit, so editing the file afterwards changes nothing.
    - **subject**: the repo and the SHA from step 3.
    - **arms and controls**: what each arm runs, and what tells you the instrument works at all: a
      no-plugin arm, the base commit, clean control cases, a known-good case that must stay good.
-     When there is no control, write `"none: <why>"`.
+     When there is no control, write `"none: <why>"`. Pilot the control once for a ceiling or
+     floor, and give a multi-part change an ablation arm per part you might cut
+     ([arms, judges, and adherence](references/arms-and-judges.md)).
    - **sets**: the members of every set a bar counts, listed by id. "The wrong claims" is not a
      set; ten case ids are. A set defined after the run is the commonest way a bar moves. A bar
      names its set with `set = "<name>"`; `check` refuses a set that isn't listed and `score`
@@ -112,7 +116,10 @@ commit, so editing the file afterwards changes nothing.
 7. **Run exactly what you registered.** Same SHA, same n, same command. Anything that departs
    from the file (a run that errored and was rerun, a usage limit that split the run, a case that
    couldn't be prepared) goes in a Deviations list in the write-up, with what it might have done
-   to the result. Do not edit the preregistration to match what happened.
+   to the result. Do not edit the preregistration to match what happened. Read each treatment
+   run's transcript for whether the variant actually loaded, and every run's for reads of another
+   arm or run; a run that fails either is a deviation, and the verdict still counts every run you
+   assigned ([arms, judges, and adherence](references/arms-and-judges.md)).
 
 8. **Score against the registration.** Have the scorer write a results JSON:
    `{"ref": "<SHA>", "n": <runs>, "metrics": {"<metric>": <number or one value per run>}}`, then run
