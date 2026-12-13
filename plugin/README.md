@@ -34,7 +34,7 @@ with review done by subagents every time, and records its rulings on the issue.
 | `wait-what` | You lost the thread: Claude re-pitches it with the missing context, in glossary terms (you invoke it) |
 | `ketchup` | You were away: Claude catches you up since your last message and lists every call waiting on you, each decidable from the reply (you invoke it) |
 | `fan-out` | Competing designs or hypotheses, tried in parallel and judged |
-| `turn` | Check the upstream sources for changes worth working in |
+| `turn` | Check the upstream sources for changes worth working in, and find popular skill repos not watched yet |
 | `retro` | After a run: file the environment changes that would have made the session go better |
 | `automate-me` | Turn how you work, mined from this project's sessions and confirmed with you, into a personal `<handle>-mode` skill (you invoke it) |
 | `skill-drift` | Daily: turn repeated skill drift, judged by the `skill-drift` mod, into proposed skill fixes |
@@ -188,4 +188,5 @@ From `plugin` (the 100% coverage gate applies when pytest runs from there):
 ```sh
 uv run --group dev pytest        # tooling tests (100% coverage) and checks on the shipped files
 uv run scripts/pile.py status    # upstream changes since each source's pin (Python 3.11+ via uv)
+uv run scripts/pile.py discover  # popular skill repos pile.toml does not track (needs gh)
 ```

@@ -187,3 +187,18 @@ note = "make-evals fed diagnose's agent-eval rung and skill-drift's eval case (O
 
 [source.feeds]
 "make-evals" = ["diagnose", "skill-drift"]
+
+# What `pile.py discover` searches for skill repos compost does not track yet. `queries` are GitHub repository
+# searches; each `marketplace` is a repo whose .claude-plugin/marketplace.json lists plugins, read for the GitHub
+# repos it lists in `categories`. Only repos with `min_stars`, pushed within `active_days`, are kept. compost:turn
+# records a candidate the user turned down in `declined`, with the reason, so later runs leave it out.
+[discover]
+queries = ["topic:agent-skills", "topic:claude-skills", "topic:claude-code-skills", "topic:claude-code-plugin"]
+min_stars = 500
+active_days = 60
+
+[[discover.marketplace]]
+repo = "anthropics/claude-plugins-official"
+categories = ["development", "testing"]
+
+[discover.declined]
