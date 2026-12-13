@@ -53,7 +53,7 @@ of by eye, with the Playwright page the screenshots came from:
 const found = await page.evaluate(() => {
   const root = document.querySelector('main') || document.body;
   const text = root.innerText.toLowerCase();
-  const all = [...root.querySelectorAll('*')];
+  const all = [document.documentElement, ...document.querySelectorAll('*')];
   const style = (e) => getComputedStyle(e);
   return {
     emoji: [...text.matchAll(/\p{Extended_Pictographic}/gu)].map((m) => m[0]),
