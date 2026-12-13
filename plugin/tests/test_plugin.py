@@ -393,7 +393,7 @@ def test_spec_offers_an_ambition_check_only_when_the_skill_is_available():
     assert "Unattended runs take the recommendation, marked (assumed)." in ask
     assert "Without the skill, the round neither asks nor mentions it." in ask
     next_moves = " ".join((PLUGIN_ROOT / "skills" / "spec" / "SKILL.md").read_text().split()).split("## Next moves")[1]
-    assert "`ambition-check` (ambition plugin)" in next_moves
+    assert "`ambition-check` (ambition plugin), only when it is available," in next_moves
 
 
 def test_spec_and_verify_link_the_early_critique_and_the_outcomes_of_a_check_that_cannot_run():

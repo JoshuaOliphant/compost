@@ -171,8 +171,8 @@ a quick lookup can answer.
 ## Next moves
 
 - `compost:deeper-ask` alone, to deepen a request before any spec.
-- `ambition-check` (ambition plugin), when the request may aim at a step instead of the outcome
-  behind it.
+- `ambition-check` (ambition plugin), only when it is available, when the request may aim at a
+  step instead of the outcome behind it.
 - `compost:slice` when the parent issue and its readiness record are posted (and approved, for
   architectural work) and the work spans more than one tracer bullet.
 - `compost:build` when bounded work fits in one issue: the parent issue carries its own criteria.
