@@ -4,7 +4,7 @@
 # dependencies = []
 # ///
 # ABOUTME: compost:experiment's preregistration: `check` refuses a prereg.toml that is incomplete, unpinned, or uncommitted,
-# ABOUTME: or whose prediction lists no basis;
+# ABOUTME: or whose prediction lists no basis or its scorer no decoys;
 # ABOUTME: `score` judges a run's results JSON by the bars as committed at registration, so later edits can't move them.
 from __future__ import annotations
 
@@ -36,10 +36,10 @@ def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
 
 
-def problems(prereg: dict, *, basis: bool = True) -> list[str]:
+def problems(prereg: dict, *, current: bool = True) -> list[str]:
     """Every way `prereg` falls short of a registration, as one line each; empty when it is complete.
 
-    `basis=False` judges a file registered before `[[basis]]` was asked for, as `score` must."""
+    `current=False` judges a file registered before `[[basis]]` and `decoys` were asked for, as `score` must."""
     found = [
         f"missing {name}: say it in words before the run"
         for name in TEXT_FIELDS
@@ -71,8 +71,11 @@ def problems(prereg: dict, *, basis: bool = True) -> list[str]:
         found.extend(f"bars[{index}]: {line}" for line in bar_problems(bar))
         if isinstance(bar, dict) and "set" in bar and not isinstance(sets.get(bar["set"]), list):
             found.append(f"bars[{index}]: set {bar['set']!r} is not a list in [sets]")
-    if basis:
+    if current:
         found.extend(basis_problems(prereg.get("basis")))
+        decoys = prereg.get("decoys")
+        if not isinstance(decoys, list) or not decoys or not all(isinstance(d, str) and d.strip() for d in decoys):
+            found.append('missing decoys: inputs the scorer must reject or score low, or one entry "none: <why>"')
     found.extend(f"{where} still holds the template placeholder {hole}" for where, hole in placeholders(prereg))
     return found
 
@@ -129,12 +132,12 @@ def bar_problems(bar: object) -> list[str]:
     return found
 
 
-def parse(text: str, where: str, *, basis: bool = True) -> dict:
+def parse(text: str, where: str, *, current: bool = True) -> dict:
     try:
         prereg = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
         raise Refused(f"{where} is not valid TOML: {error}") from None
-    if found := problems(prereg, basis=basis):
+    if found := problems(prereg, current=current):
         raise Refused("\n".join([f"{where} is not a complete preregistration:", *(f"  - {line}" for line in found)]))
     return prereg
 
@@ -166,7 +169,7 @@ def read(path: Path) -> str:
 
 
 def check(path: Path, subject_repo: Path) -> str:
-    """Refuses an incomplete, unpinned, or uncommitted preregistration, or one that lists no basis; returns its registration commit."""
+    """Refuses an incomplete, unpinned, or uncommitted preregistration, or one that lists no basis or decoys; returns its registration commit."""
     prereg = parse(read(path), str(path))
     root, rel = located(path)
     if git(root, "status", "--porcelain", "--", rel).stdout.strip():
@@ -220,7 +223,7 @@ def score(path: Path, results: dict, registered: str, out: TextIO) -> int:
     shown = git(root, "show", f"{registered}:{rel}")
     if shown.returncode:
         raise Refused(f"{rel} is not in commit {registered}")
-    prereg = parse(shown.stdout, f"{rel} at {registered[:12]}", basis=False)
+    prereg = parse(shown.stdout, f"{rel} at {registered[:12]}", current=False)
     if results.get("ref") != prereg["subject"]["ref"]:
         raise Refused(f"INVALID: the run used ref {results.get('ref')}, not the registered {prereg['subject']['ref']}")
     if results.get("n") != prereg["n"]:

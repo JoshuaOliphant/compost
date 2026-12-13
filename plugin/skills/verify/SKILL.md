@@ -40,7 +40,7 @@ the fact the change is safe because of.
    ```
 
    It lists each gate change as JSON (exit 1 when any): a changed gate file, an added weakener,
-   or a removed test. Rule on each: why the check changed and why that is sound. Unattended
+   a test file left with fewer assertions, or a removed test. Rule on each: why the check changed and why that is sound. Unattended
    (implement, a worker), post them as one ruling comment and continue; `compost:finish` lists
    them under Risk.
 
@@ -104,7 +104,7 @@ the fact the change is safe because of.
 6. **Prove frontend work in the running app.** When the parent has a Frontend section, or the diff
    changes UI files when it has none, follow [frontend](references/frontend.md): rerun a failing e2e test once (a pass is flaky: list it under Risk and file an
    issue; a second failure fails verify, naming the test); screenshot each changed screen and state
-   what it shows against its AC-N; run the pixel comparison only against baselines that already
+   what it shows against its AC-N, then once more filled with worst-case values; run the pixel comparison only against baselines that already
    exist, never creating one. UI files
    under a parent with no Frontend section are an undeclared frontend change: report it, apply this
    step and step 5's e2e rule anyway, and post the finding as a ruling when unattended.
@@ -119,7 +119,9 @@ the fact the change is safe because of.
    4. Ran: a script or test calls the real code and fails loudly if the fact is false.
    5. Reproduced live: the running app shows it. Run the `## Run` smoke command from
       `docs/agents/testing.md` (at the changed path, if it takes one); use the bundled `/run`
-      only when `## Run` is missing or `none`. The bundled `/verify` is the user's to run;
+      only when `## Run` is missing or `none`. Run its doctor first: a failed doctor means you
+      would drive someone else's app, so fix that first. After teardown, check the evidence is
+      still where `## Run` says. The bundled `/verify` is the user's to run;
       suggest it when they want to see it themselves.
 
    Report the `## Run` feature-map rows the change touches, each with its result.

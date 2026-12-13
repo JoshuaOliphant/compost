@@ -188,6 +188,41 @@ note = "make-evals fed diagnose's agent-eval rung and skill-drift's eval case (O
 [source.feeds]
 "make-evals" = ["diagnose", "skill-drift"]
 
+[[source]]
+name = "gstack"
+repo = "garrytan/gstack"
+role = "input"
+license = "MIT"
+pin = "2f2e799f262306c130b2c251f99dbd0311b74cbe"
+note = "Found by the first discovery run (OLI-395). context-save's Do-Not-Repeat fed pause (OLI-400), eval-plan's decoys fed experiment (OLI-401), qa's worst-case values fed verify and spec (OLI-402)."
+
+[source.feeds]
+"context-save" = ["pause"]
+"eval-plan" = ["experiment"]
+"qa/references/worst-case-values.md" = ["verify", "spec"]
+
+[[source]]
+name = "addyosmani-skills"
+repo = "addyosmani/agent-skills"
+role = "input"
+license = "MIT"
+pin = "57d90c8b288b6d87787e6451f24af6e095ef4488"
+note = "Found by the first discovery run (OLI-395). floor-guard's suppression and skip forms and its removed-assertion check fed verify's gate_drift.py (OLI-403)."
+
+[source.feeds]
+"skills/constraint-driven-development/references/floor-guard.md" = ["verify"]
+
+[[source]]
+name = "ponytail"
+repo = "DietrichGebert/ponytail"
+role = "input"
+license = "MIT"
+pin = "5cc61361772831d090f2f4c37129580d3be692ff"
+note = "Found by the first discovery run (OLI-395). The ponytail skill's smallest-complete-change ladder fed build (OLI-398); its hooks only keep a persona mode alive."
+
+[source.feeds]
+"skills/ponytail" = ["build"]
+
 # What `pile.py discover` searches for skill repos compost does not track yet. `queries` are GitHub repository
 # searches; each `marketplace` is a repo whose .claude-plugin/marketplace.json lists plugins, read for the GitHub
 # repos it lists in `categories`. Only repos with `min_stars`, pushed within `active_days`, are kept. compost:turn
@@ -202,3 +237,15 @@ repo = "anthropics/claude-plugins-official"
 categories = ["development", "testing"]
 
 [discover.declined]
+"morluto/rea" = "reverse-engineering toolkit; no workflow step"
+"Leonxlnx/taste-skill" = "frontend design taste"
+"pbakaus/impeccable" = "design vocabulary product"
+"nexu-io/open-design" = "design workspace product"
+"heygen-com/hyperframes" = "video editor"
+"cathrynlavery/diagram-design" = "diagram styling"
+"thedotmack/claude-mem" = "memory product; its babysit, build and make-plan are covered by finish, implement, spec"
+"Egonex-AI/Understand-Anything" = "code knowledge-graph product; its hooks only keep the graph fresh"
+"career-ops-hq/career-ops" = "job-search agent"
+"mvanhorn/last30days-skill" = "social-media research"
+"tt-a1i/archify" = "one idea taken (test-value's valid-alternative check, OLI-399); the rest is diagrams"
+"paperclipai/paperclip" = "one idea taken (verification doctor and evidence, OLI-404); the rest maintains its own product"
