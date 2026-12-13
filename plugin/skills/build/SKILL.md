@@ -138,7 +138,8 @@ no test counts until you have seen it fail for the right reason.
    [boundary discipline](../../canon/boundary-discipline.md).
 
 7. **See every new or changed test fail for the right reason.** Whether you write the test or
-   the code first is your call. Before the change counts, each new or changed test must have run
+   the code first is your call; write the code by the first rung of the
+   [smallest change](references/smallest-change.md) that works. Before the change counts, each new or changed test must have run
    red against code without the change, failing on its assertion with the message you expected.
    An import error, a typo, or a fixture that rejects a keyword argument is the wrong reason; fix
    the test and run it again. A loosened assertion must pass a valid alternative result and still
@@ -149,8 +150,7 @@ no test counts until you have seen it fail for the right reason.
    under `## Run` first, then a script against the real code or the bundled `/run` driving the
    app. Record its output.
 
-8. **Refactor inside the change.** Take the first rung of the
-   [smallest change](references/smallest-change.md) that works. Leave the code you touched clean. Replace rather than
+8. **Refactor inside the change.** Leave the code you touched clean. Replace rather than
    deprecate: no compatibility shims, no `_old` or `_legacy` twins, no flag keeping the previous
    path alive. The old path and its callers go in the same commit. Wide mechanical renames that
    cannot land at once belong to `compost:slice` as an

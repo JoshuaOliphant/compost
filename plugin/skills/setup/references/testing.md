@@ -128,8 +128,8 @@ It boots <the app>, drives <the flow>, and exits non-zero on any failure. `compo
 `compost:build` run it for the "reproduced live" rung, and fall back to `/run` only when this
 says `none`.
 
-Doctor: `<command | none: <why>>`, read-only: the instance the smoke command drives is up, is this
-checkout's build, and holds the port this run started it on, not another session's server.
+Doctor: `<command | none: <why>>`, read-only, run before the smoke command: the port it will use is
+free (no stale or other session's server holds it) and the build it will start is this checkout's.
 Evidence: `<a path outside the worktree, such as /tmp/<repo>-evidence>`, where screenshots,
 transcripts and responses go. Teardown removes instances and scratch state, never this.
 

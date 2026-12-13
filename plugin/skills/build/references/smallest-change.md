@@ -1,6 +1,6 @@
 # The smallest complete change
 
-Step 8 of `compost:build`. Before adding production code, take the first rung that fully works:
+Step 7 of `compost:build`. Before adding production code, take the first rung that fully works:
 
 1. **Does it need to exist?** Leave out options, flags and flexibility no acceptance criterion asks
    for, and name what you left out in the issue comment.

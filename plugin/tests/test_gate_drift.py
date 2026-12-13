@@ -90,6 +90,7 @@ def test_a_deleted_gate_file_is_a_gate_change(repo):
         ("pkg/cart_test.go", '\tt.Skip("flaky on CI")', "skipped test"),
         ("src/test/java/CartTest.java", "    @Disabled", "skipped test"),
         ("tests/cart.rs", "#[ignore]", "skipped test"),
+        ("tests/cart.rs", '#[ignore = "slow"]', "skipped test"),
         ("web/cart.ts", "// @ts-ignore", "type suppression"),
         ("web/cart.ts", "// @ts-expect-error", "type suppression"),
         ("web/cart.ts", "/* eslint-disable no-console */", "lint suppression"),
@@ -171,7 +172,15 @@ def test_a_test_file_left_with_fewer_assertions_is_a_gate_change(repo):
 
     assert changed(
         repo, {"tests/test_cart.py": after, "web/cart.test.ts": "expect(a).toBe(1)\nexpect(b).toBe(3)\n"}
-    ) == [("assertion removed", "tests/test_cart.py", "1 fewer, first removed at tests/test_cart.py:3")]
+    ) == [("assertion removed", "tests/test_cart.py", "1 fewer, first removed at tests/test_cart.py:4")]
+
+
+def test_prose_and_comments_that_mention_a_check_are_not_assertions(repo):
+    before = "it('should total', () => {\n  // expect a total\n  expect(total([])).toBe(0)\n})\n"
+    commit(repo, {"web/cart.test.ts": before, "tests/README.md": "Each test should assert one thing.\n"}, "tests")
+    after = "it('totals', () => {\n  expect(total([])).toBe(0)\n})\n"
+
+    assert changed(repo, {"web/cart.test.ts": after, "tests/README.md": "One check per test.\n"}) == []
 
 
 def test_a_deleted_test_file_reports_each_of_its_tests(repo):

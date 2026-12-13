@@ -119,8 +119,8 @@ the fact the change is safe because of.
    4. Ran: a script or test calls the real code and fails loudly if the fact is false.
    5. Reproduced live: the running app shows it. Run the `## Run` smoke command from
       `docs/agents/testing.md` (at the changed path, if it takes one); use the bundled `/run`
-      only when `## Run` is missing or `none`. Run its doctor first: a failed doctor means you
-      would drive someone else's app, so fix that first. After teardown, check the evidence is
+      only when `## Run` is missing or `none`. Run its doctor first: a failed doctor means the
+      smoke command would drive a stale or someone else's app, so fix that first. After teardown, check the evidence is
       still where `## Run` says. The bundled `/verify` is the user's to run;
       suggest it when they want to see it themselves.
 
