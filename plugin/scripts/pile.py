@@ -386,9 +386,9 @@ def marketplace_repos(marketplace: Marketplace) -> list[str]:
 
 def tree_check(candidate: Candidate) -> None:
     """Counts SKILL.md files and looks for hooks and agents in a shallow clone that fetches no file contents. Hooks
-    and agents count only where Claude Code loads them: `hooks/hooks.json` and `agents/*.md` at the repo root, under
-    `.claude/`, or beside a `.claude-plugin/plugin.json`, so a `docs/agents/` folder is not agents. A repo that will
-    not clone is marked unreadable rather than ending the run."""
+    and agents count only where Claude Code loads them: a `hooks/` folder (hooks.json or a mod) and `agents/*.md`
+    at the repo root, under `.claude/`, or beside a `.claude-plugin/plugin.json`, so `src/hooks/` or `docs/agents/`
+    do not. A repo that will not clone is marked unreadable rather than ending the run."""
     path = DISCOVER_CLONES / candidate.repo.replace("/", "_")
     if path.exists():
         shutil.rmtree(path)
@@ -404,7 +404,7 @@ def tree_check(candidate: Candidate) -> None:
         name.removesuffix(".claude-plugin/plugin.json") for name in files if name.endswith(".claude-plugin/plugin.json")
     }
     candidate.skills = sum(name == "SKILL.md" or name.endswith("/SKILL.md") for name in files)
-    candidate.hooks = any(f"{root}hooks/hooks.json" in files for root in roots)
+    candidate.hooks = any(name.startswith(f"{root}hooks/") for root in roots for name in files)
     candidate.agents = any(
         name.endswith(".md") and name.rsplit("/", 1)[0] + "/" in {f"{root}agents/" for root in roots} for name in files
     )
