@@ -1,9 +1,10 @@
 # ABOUTME: Lists every edit a branch makes to the checks that judge it, for compost:verify: changed gate files, added
-# ABOUTME: weakeners, and removed test functions, as JSON. Exits 1 with changes. Stdlib only; reads git.
+# ABOUTME: weakeners, removed assertions and test functions, as JSON. Exits 1 with changes. Stdlib only; reads git.
 import argparse
 import codecs
 import json
 import re
+from difflib import SequenceMatcher
 import subprocess
 import sys
 from collections.abc import Callable
@@ -36,10 +37,16 @@ PYPROJECT_GATES = ("tool.coverage", "tool.pytest", "tool.ruff", "tool.mypy", "to
 SLEEP = "sleep/retry in a test"
 # Added lines that weaken a check in place. `\bxit\(` keeps `exit(` from reading as a skipped Jasmine test.
 WEAKENERS = (
-    (re.compile(r"pragma:\s*no cover"), "coverage exclusion"),
-    (re.compile(r"#\s*noqa"), "lint suppression"),
-    (re.compile(r"#\s*type:\s*ignore"), "type suppression"),
-    (re.compile(r"@pytest\.mark\.(skip|xfail)|pytest\.skip\(|\bxit\(|\bit\.skip\("), "skipped test"),
+    (re.compile(r"pragma:\s*no cover|istanbul ignore|\b[cv]8 ignore"), "coverage exclusion"),
+    (re.compile(r"#\s*noqa|eslint-disable|biome-ignore|nosemgrep|//\s*nolint"), "lint suppression"),
+    (re.compile(r"#\s*type:\s*ignore|@ts-(ignore|nocheck|expect-error)"), "type suppression"),
+    (
+        re.compile(
+            r"@pytest\.mark\.(skip|xfail)|pytest\.skip\(|\bx(it|describe|test)\(|\b(it|describe|test)\.(skip|todo)\b"
+            r"|\bt\.Skip(Now|f)?\(|@Disabled\b|#\[ignore\b"
+        ),
+        "skipped test",
+    ),
     (re.compile(r"fail_under\s*=|--cov-fail-under"), "coverage threshold"),
     (re.compile(r"exclude_also|omit\s*="), "coverage exclusion config"),
     (re.compile(r"\b(per-file-ignores|extend-ignore|ignore\s*=)"), "lint ignore config"),
@@ -49,6 +56,13 @@ WEAKENERS = (
 DOCS = {".md", ".rst", ".txt"}
 TEST_PATH = re.compile(r"(^|/)tests?/|(^|/)test_[^/]*\.py$|_test\.py$|\.test\.")
 TEST_DEF = re.compile(r"^\s*(?:async\s+)?def (test_\w+)")
+# A line that checks something in a test: Python's assert and unittest's assert*, JS expect()/should, Go's testify
+# require and t.Error/t.Fatal. A comment, or a test name that says "should", checks nothing.
+ASSERTION = re.compile(
+    r"\bassert(\w*\s*\(|\s|\.)|\bexpect\s*\(|\.should\b|\bshould\.|\brequire\.\w+\(|\bt\.(Error|Fatal)f?\("
+)
+COMMENT = re.compile(r"^\s*(#|//|/?\*)")
+ASSERTION_REMOVED = "assertion removed"
 HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 TABLE = re.compile(r"^\s*\[\[?\s*([^\]\s]+)\s*\]\]?")
 
@@ -78,7 +92,8 @@ def header_path(raw: str) -> str:
 def drift(repo, base: str, head: str) -> list[GateChange]:
     """Every change in what `head` changed since its merge-base with `base`, so commits the base gained since are not
     the branch's: changed gate files first, then added weakeners in diff order, gate tables changed in a
-    pyproject.toml, and test functions removed from a file that does not define them again."""
+    pyproject.toml, test files left with fewer assertions than before, and test functions removed from a file that
+    does not define them again."""
     fork = _git(repo, "merge-base", base, head).strip()
     changes = [
         GateChange(kind, path, "file changed")
@@ -102,6 +117,24 @@ def weakeners(path: str, line: str) -> list[str]:
     return [kind for pattern, kind in WEAKENERS if (in_test or kind != SLEEP) and pattern.search(line)]
 
 
+def unmatched(sides: dict[str, list[tuple[str, str]]]) -> str:
+    """Where the first removed assertion is that no added one replaced: each added line takes its closest removed one."""
+    left = list(sides["-"])
+    for _, body in sides["+"]:
+        left.remove(max(left, key=lambda old: SequenceMatcher(None, old[1], body).ratio()))
+    return left[0][0]
+
+
+def checks(path: str, line: str) -> bool:
+    """Whether `line` is an assertion in a test file, not prose or a comment about one."""
+    return (
+        bool(TEST_PATH.search(path))
+        and PurePosixPath(path).suffix not in DOCS
+        and not COMMENT.match(line)
+        and bool(ASSERTION.search(line))
+    )
+
+
 def line_changes(diff: str, show: Callable[[str, str], str]) -> list[GateChange]:
     """Changes in a `git diff -U0`; `show(side, path)` returns the file before ("-") or after ("+") the change."""
     changes: list[GateChange] = []
@@ -109,6 +142,7 @@ def line_changes(diff: str, show: Callable[[str, str], str]) -> list[GateChange]
     removed: dict[str, list[str]] = {}
     added: dict[str, set[str]] = {}
     texts: dict[tuple[str, str], list[str]] = {}
+    asserts: dict[str, dict[str, list[tuple[str, str]]]] = {}
     paths = {"-": "", "+": ""}
     numbers = {"-": 0, "+": 0}
     in_header = False
@@ -138,12 +172,17 @@ def line_changes(diff: str, show: Callable[[str, str], str]) -> list[GateChange]
             table = table_at(texts[side, path], number)
             if any(table == gate or table.startswith(gate + ".") for gate in PYPROJECT_GATES):
                 tables[path, table] = None
+        if checks(path, body) and paths["+"]:
+            asserts.setdefault(path, {"-": [], "+": []})[side].append((f"{paths[side]}:{number}", body.strip()))
         if TEST_PATH.search(path) and (test := TEST_DEF.match(body)):
             if side == "-":
                 removed.setdefault(path, []).append(test[1])
             else:
                 added.setdefault(path, set()).add(test[1])
     changes += [GateChange(GATE_CONFIG, path, f"[{table}] changed") for path, table in tables]
+    for path, sides in asserts.items():
+        if (dropped := len(sides["-"]) - len(sides["+"])) > 0:
+            changes.append(GateChange(ASSERTION_REMOVED, path, f"{dropped} fewer, first removed at {unmatched(sides)}"))
     for path, names in removed.items():
         changes += [
             GateChange("test removed or renamed", path, name)

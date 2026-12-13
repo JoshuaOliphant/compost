@@ -52,7 +52,7 @@ sessions. The unit `compost:skill-drift` acts on; a lone hit is not one.
 
 **Gate change**: one edit a branch makes to a check that judges it, as `scripts/gate_drift.py`
 reports it: a changed gate file, an added weakener (a skip, a suppression, a lowered threshold),
-or a removed test. `compost:verify` needs a ruling for each one, and `compost:finish` lists them
+a test file left with fewer assertions, or a removed test. `compost:verify` needs a ruling for each one, and `compost:finish` lists them
 under Risk.
 _Avoid_: hit (that is a skill-drift judgment).
 

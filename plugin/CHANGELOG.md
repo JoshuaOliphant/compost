@@ -2,6 +2,21 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.75.0] - 2026-12-13
+
+### Added
+
+- `pile.toml` watches three repos the first discovery run found: gstack, addyosmani/agent-skills and ponytail (all MIT, in NOTICE). Twelve other candidates are in `[discover.declined]` with reasons; two of them, archify and paperclip, each gave one idea.
+- compost:build takes the first rung of a smallest-complete-change ladder before adding code (needed at all, already in the codebase, the platform, an installed dependency, one line, then the least code), in `references/smallest-change.md`, from ponytail (OLI-398). A loosened assertion must pass a valid alternative and still fail the old bad result, from archify's test-value skill (OLI-399).
+- compost:pause's status comment has a **Ruled out** list of approaches tried and dropped, with why; picking up doesn't retry one unless what it names has changed. From gstack's context-save Do-Not-Repeat (OLI-400).
+- compost:experiment registers decoys, inputs the scorer must reject or score low, with a set and a bar; `prereg.py check` refuses a prereg with no `decoys` (or `"none: <why>"`), and `score` still judges registrations made before. From gstack's eval-plan (OLI-401).
+- `verify/references/worst-case-values.md`: hard, plausible names, emails, labels, numbers, dates and lists, adapted from gstack's qa skill. spec's edge-case checklist takes input cases from it, and verify's frontend step takes one worst-case screenshot per changed screen (OLI-402).
+- setup's `## Run` records a read-only doctor (the instance is up, this checkout's build, on this run's port) and where evidence goes; verify runs the doctor before the smoke command and checks the evidence survived teardown. From paperclip's verification skill (OLI-404).
+
+### Changed
+
+- `gate_drift.py` catches more weakeners (`istanbul`/`c8` ignore, `eslint-disable`, `biome-ignore`, `//nolint`, `@ts-ignore`/`@ts-expect-error`, `describe.skip`, `xdescribe`, `test.todo`, Go `t.Skip`, JUnit `@Disabled`, Rust `#[ignore]`) and reports a test file left with fewer assertions (comments and test names that say "should" don't count). From addyosmani's floor-guard (OLI-403).
+
 ## [0.74.0] - 2026-12-13
 
 ### Added

@@ -84,6 +84,20 @@ def test_a_deleted_gate_file_is_a_gate_change(repo):
         ("tests/test_app.py", "    pytest.skip('no key')", "skipped test"),
         ("web/app.test.js", "xit('renders', () => {})", "skipped test"),
         ("web/app.test.js", "it.skip('renders', () => {})", "skipped test"),
+        ("web/app.test.ts", "describe.skip('cart', () => {})", "skipped test"),
+        ("web/app.test.ts", "xdescribe('cart', () => {})", "skipped test"),
+        ("web/app.test.ts", "test.todo('refunds')", "skipped test"),
+        ("pkg/cart_test.go", '\tt.Skip("flaky on CI")', "skipped test"),
+        ("src/test/java/CartTest.java", "    @Disabled", "skipped test"),
+        ("tests/cart.rs", "#[ignore]", "skipped test"),
+        ("tests/cart.rs", '#[ignore = "slow"]', "skipped test"),
+        ("web/cart.ts", "// @ts-ignore", "type suppression"),
+        ("web/cart.ts", "// @ts-expect-error", "type suppression"),
+        ("web/cart.ts", "/* eslint-disable no-console */", "lint suppression"),
+        ("web/cart.ts", "// biome-ignore lint/style: legacy", "lint suppression"),
+        ("pkg/cart.go", "x := f() //nolint:errcheck", "lint suppression"),
+        ("web/cart.ts", "/* istanbul ignore next */", "coverage exclusion"),
+        ("web/cart.ts", "/* c8 ignore next */", "coverage exclusion"),
         ("pyproject.toml", "fail_under = 90", "coverage threshold"),
         ("Makefile", "\tpytest --cov-fail-under=80", "coverage threshold"),
         (".coveragerc", "exclude_also = ['def __repr__']", "coverage exclusion config"),
@@ -110,6 +124,8 @@ def test_an_added_weakener_is_a_gate_change(repo, path, line, kind):
         pytest.param("tests/test_app.py", "    os._exit(0)", id="underscore-exit-is-not-xit"),
         pytest.param("plugin/skills/verify/SKILL.md", "a `pragma: no cover` on that line", id="prose-in-a-doc"),
         pytest.param("src/app.py", "total = 1", id="plain-code"),
+        pytest.param("web/cart.ts", "const describeSkip = 1", id="a-name-with-skip"),
+        pytest.param("pkg/cart.go", "t.Skipped()", id="go-skipped-query"),
     ],
 )
 def test_a_line_that_weakens_nothing_is_no_gate_change(repo, path, line):
@@ -147,6 +163,24 @@ def test_a_removed_test_is_a_gate_change_unless_the_same_file_defines_it_again(r
         ("test removed or renamed", "tests/test_app.py", "test_dropped"),
         ("test removed or renamed", "tests/test_moved.py", "test_moved"),
     ]
+
+
+def test_a_test_file_left_with_fewer_assertions_is_a_gate_change(repo):
+    before = "def test_total():\n    assert total([]) == 0\n    assert total([2]) == 2\n    assert total([2, 3]) == 5\n"
+    commit(repo, {"tests/test_cart.py": before, "web/cart.test.ts": "expect(a).toBe(1)\nexpect(b).toBe(2)\n"}, "tests")
+    after = "def test_total():\n    assert total([]) == 0\n    assert total([2]) == 4\n"
+
+    assert changed(
+        repo, {"tests/test_cart.py": after, "web/cart.test.ts": "expect(a).toBe(1)\nexpect(b).toBe(3)\n"}
+    ) == [("assertion removed", "tests/test_cart.py", "1 fewer, first removed at tests/test_cart.py:4")]
+
+
+def test_prose_and_comments_that_mention_a_check_are_not_assertions(repo):
+    before = "it('should total', () => {\n  // expect a total\n  expect(total([])).toBe(0)\n})\n"
+    commit(repo, {"web/cart.test.ts": before, "tests/README.md": "Each test should assert one thing.\n"}, "tests")
+    after = "it('totals', () => {\n  expect(total([])).toBe(0)\n})\n"
+
+    assert changed(repo, {"web/cart.test.ts": after, "tests/README.md": "One check per test.\n"}) == []
 
 
 def test_a_deleted_test_file_reports_each_of_its_tests(repo):

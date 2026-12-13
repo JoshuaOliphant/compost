@@ -138,10 +138,12 @@ no test counts until you have seen it fail for the right reason.
    [boundary discipline](../../canon/boundary-discipline.md).
 
 7. **See every new or changed test fail for the right reason.** Whether you write the test or
-   the code first is your call. Before the change counts, each new or changed test must have run
+   the code first is your call; write the code by the first rung of the
+   [smallest change](references/smallest-change.md) that works. Before the change counts, each new or changed test must have run
    red against code without the change, failing on its assertion with the message you expected.
    An import error, a typo, or a fixture that rejects a keyword argument is the wrong reason; fix
-   the test and run it again. If you wrote the code first, undo the production edit in the
+   the test and run it again. A loosened assertion must pass a valid alternative result and still
+   fail the old bad one. If you wrote the code first, undo the production edit in the
    working tree, run the test, watch it fail, and reapply. When a failing test is impractical
    (a rendering detail, a race, a service that cannot be faked), say why in an issue comment and
    run the closest executable check instead: the smoke command `docs/agents/testing.md` records

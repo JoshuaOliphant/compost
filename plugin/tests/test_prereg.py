@@ -57,7 +57,9 @@ claim = "The tuned cases still flip less than one in ten runs."
 evidence = "unchecked: no rerun of the tuned cases since 0.58.0"
 """
 
-VALID = BEFORE_BASIS + BASIS
+DECOYS = 'decoys = ["two claims with the cited line moved, which a skeptic must not refute"]\n'
+
+VALID = DECOYS + BEFORE_BASIS + BASIS
 
 
 def run(*argv) -> tuple[int, str]:
@@ -98,6 +100,7 @@ def test_a_committed_complete_prereg_checks_and_prints_its_registration(register
         ("hypothesis", "missing hypothesis"),
         ("scorer", "missing scorer"),
         ("controls", "missing controls"),
+        ("decoys", "missing decoys"),
         ("n", "n must be"),
     ],
 )
@@ -131,6 +134,9 @@ def test_problems_names_a_missing_table(table, named):
         ({"subject": {"ref": REF}}, "missing subject.repo"),
         ({"decision": {"pass": "keep"}}, "decision.miss"),
         ({"controls": []}, "missing controls"),
+        ({"decoys": []}, "missing decoys"),
+        ({"decoys": ["  "]}, "missing decoys"),
+        ({"decoys": "none"}, "missing decoys"),
         ({"n": 0}, "n must be"),
         ({"n": True}, "n must be"),
         ({"bars": ["x"]}, "bars[0]: must be a table"),
@@ -174,11 +180,11 @@ def test_an_unchecked_claim_with_its_reason_is_a_complete_basis():
     assert prereg.problems(data) == []
 
 
-def test_score_judges_a_registration_made_before_basis_was_asked_for(work_repo, tmp_path):
+def test_score_judges_a_registration_made_before_basis_and_decoys_were_asked_for(work_repo, tmp_path):
     sha = commit(work_repo, {"exp/prereg.toml": BEFORE_BASIS}, "register before basis existed")
     path = work_repo / "exp" / "prereg.toml"
     code, said = run("check", path, "--subject-repo", work_repo)
-    assert code == 2 and "missing basis" in said
+    assert code == 2 and "missing basis" in said and "missing decoys" in said
     code, said = run("score", path, "--registered", sha, "--results", results(tmp_path))
     assert code == 0 and said.endswith("VERDICT: PASS\n")
 
@@ -301,6 +307,7 @@ def test_the_skills_template_has_every_field_check_asks_for():
     found = prereg.problems(prereg.tomllib.loads(template.read_text()))
     assert "subject.ref must be the full 40-character SHA under test, not a branch or short SHA" in found
     assert "controls[0] still holds the template placeholder <control>" in found
+    assert "decoys[0] still holds the template placeholder <decoy>" in found
     assert "bars[0].metric still holds the template placeholder <a metric the scorer prints>" in found
     assert "basis[0].claim still holds the template placeholder <a claim the prediction rests on>" in found
     assert (
