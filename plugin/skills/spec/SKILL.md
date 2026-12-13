@@ -64,6 +64,13 @@ a quick lookup can answer.
 
    A deeper ask's adoption question joins the first round, its outcome a refined-prompt bullet.
 
+   When the `ambition-check` skill (ambition plugin) is available and the request is
+   architectural, the first round also asks one lettered question: run an ambition check on the
+   request's Altitude and Range? (deeper-ask already covers Depth.) Recommend yes only when the
+   request names a format (a deck, a report, a dashboard) instead of an outcome. On yes, its better
+   ask joins the refined prompt as bullets under the original. Unattended runs take the
+   recommendation, marked (assumed). Without the skill, the round neither asks nor mentions it.
+
    Every first round asks one standing question, with a recommended answer: what would make this
    a failure even if it technically works (a slower checkout, say)? The answers are the spec's Anti-goals.
 
@@ -164,6 +171,8 @@ a quick lookup can answer.
 ## Next moves
 
 - `compost:deeper-ask` alone, to deepen a request before any spec.
+- `ambition-check` (ambition plugin), when the request may aim at a step instead of the outcome
+  behind it.
 - `compost:slice` when the parent issue and its readiness record are posted (and approved, for
   architectural work) and the work spans more than one tracer bullet.
 - `compost:build` when bounded work fits in one issue: the parent issue carries its own criteria.
