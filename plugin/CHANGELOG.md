@@ -2,11 +2,21 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.72.0] - 2026-12-13
+## [0.74.0] - 2026-12-13
 
 ### Added
 
 - A UI smells reference, [`skills/verify/references/ui-smells.md`](skills/verify/references/ui-smells.md), from the LLM UI Smells gist (OLI-377): eight patterns that mark a UI as generated without a decision behind it (eyebrow labels, leaked build copy, telemetry badges, the purple default, card inception, emoji decoration, marketing copy, the cream-and-serif over-correction). `compost:verify` runs it after it has screenshotted the changed screens, with a Playwright snippet that checks emoji, marketing words, gradients, blur and animation on the rendered page, and lists each real smell under Risk. The Standards reviewer reads it when a diff changes UI files and raises a smell as a `minor` finding. A smell the project's design doc justifies is not one, and it blocks only when the design doc or an AC-N forbids it. Run against the digital garden's /skills pages it found two small issues and one false positive the garden's own `DESIGN.md` justifies.
+
+## [0.73.0] - 2026-12-13
+
+### Changed
+
+- compost:finish lists a worktree's never-committed files (`git status --porcelain -uall`) before removing it, not only after `git worktree remove` refuses, and asks commit, move, delete, or leave. `rm`, `git clean`, `git stash`, checkout/restore and `--force` all count as deleting them; no answer keeps the worktree and its branch, and the report ends with the list and the question. Discard shows the files by name before asking for `discard`. From superpowers v7.1.0, where the old wording lost uncommitted files in 24 of 24 Cursor CLI runs and the new one in 0 of 9 (OLI-393).
+- compost:experiment pilots the control for a ceiling or floor, gives a multi-part change an ablation arm per part, fixes a judge model's rule (both orders, a flip is a tie, a length check on winners), and reads each run's transcript for whether the variant loaded and for reads of another arm; the verdict counts every assigned run. Details in `references/arms-and-judges.md`, adapted from pstack's eval playbook (OLI-394).
+- compost:build's mock rule says where a fake's behaviour comes from: a recorded response, the dependency's docs or types, or a contract test, never what the code under test expects (mock drift, from mattpocock's tdd skill; OLI-391).
+- compost:spec replaces a superseded ADR: a new ADR lists the old approach under Considered options and the old file is deleted; the optional Status line is gone (from mattpocock's ADR format; OLI-392).
+- `pile.toml` pins moved for mattpocock, superpowers, pstack, anthropic-skills, vercel-skills and swyx-skills, and pstack's eval playbook now feeds compost:experiment.
 
 ## [0.71.0] - 2026-12-09
 

@@ -38,7 +38,7 @@ name = "mattpocock"
 repo = "mattpocock/skills"
 role = "input"
 license = "MIT"
-pin = "6f7f7831a625f040a8e06a0e7954826b87ce775a"
+pin = "7dd7987c1ed67ba8703b93955830fc755546ec21"
 
 [source.feeds]
 "skills/engineering/to-spec" = ["spec"]
@@ -66,7 +66,7 @@ name = "superpowers"
 repo = "obra/superpowers"
 role = "input"
 license = "MIT"
-pin = "22f0b463e7a5e579904dd6211a520321035526f7"
+pin = "522986dabe61efd8bee711a6ffe30df679cf6195"
 
 [source.feeds]
 "skills/brainstorming" = ["spec"]
@@ -85,7 +85,7 @@ name = "pstack"
 repo = "cursor/plugins"
 role = "input"
 license = "MIT"
-pin = "b7b93c36be9bcc36a74db438e0fd385d660bc559"
+pin = "67f6abcbeaa4b549c30f7fd7074424b3f747dcab"
 
 [source.feeds]
 "pstack/skills/blast-radius" = ["verify"]
@@ -108,6 +108,7 @@ pin = "b7b93c36be9bcc36a74db438e0fd385d660bc559"
 "pstack/skills/ketchup" = ["ketchup"]
 "pstack/skills/reframe" = ["reframe"]
 "pstack/skills/automate-me" = ["automate-me"]
+"pstack/skills/poteto-mode/playbooks/eval.md" = ["experiment"]
 
 [[source]]
 name = "blueprint"
@@ -166,7 +167,7 @@ name = "anthropic-skills"
 repo = "anthropics/skills"
 role = "reference"
 license = "per skill"
-pin = "e4bb5d960d87126ff3b3a8af1a104b7db67560ba"
+pin = "c82f95bc9d46711013adb11f692bcd915f559ce0"
 note = "compost takes only an idea, written independently: the harness checks in skills/claude-api/shared/evals/eval-audit.md became the agent-eval rung's checks in skills/diagnose/references/feedback-loops.md (OLI-79)."
 
 [[source]]
@@ -174,14 +175,14 @@ name = "vercel-skills"
 repo = "vercel-labs/skills"
 role = "reference"
 license = "MIT"
-pin = "57217cf86ba38148a57af9e90d14a4c049558330"
+pin = "d6a9216cb6f70efaec9906aa923dd4a3d4b1f5a3"
 
 [[source]]
 name = "swyx-skills"
 repo = "swyxio/skills"
 role = "input"
 license = "MIT"
-pin = "0d3e9b4a08e8898c979ab12a800b26cc84cbf1bb"
+pin = "73432d297a50d8a953859de2e71cdf5a96918454"
 note = "make-evals fed diagnose's agent-eval rung and skill-drift's eval case (OLI-15). skill-cutter's acceptance-force classes are an adapt candidate against skill-drift, not yet filed. The rest are covered by review, thin, spec, and retro, or specific to swyx's tooling."
 
 [source.feeds]

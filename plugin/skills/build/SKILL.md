@@ -130,7 +130,10 @@ no test counts until you have seen it fail for the right reason.
    or fixtures rather than patching a module path. Never mock your own modules or internal
    collaborators.
    A mock earns no assertions of its own; assert on the real component's result. A fake response
-   mirrors the whole real structure, not only the fields this test reads. A method that only
+   mirrors the whole real structure, not only the fields this test reads, and takes what it
+   returns, raises, or writes from an independent source (a recorded response, the dependency's
+   docs or types, a contract test), never from what the code under test expects: a mock that
+   does what the real dependency never would passes against behaviour that doesn't exist. A method that only
    tests call belongs in test utilities, not in the production class. See
    [boundary discipline](../../canon/boundary-discipline.md).
 

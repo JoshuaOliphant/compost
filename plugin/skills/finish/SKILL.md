@@ -163,16 +163,23 @@ yours to do without asking.
    Then clean up. Fetch, and check `git merge-base --is-ancestor "$branch" origin/<target>` (or
    `<target>` with no remote): any exit but 0 means the branch isn't merged, so stop and say so.
    On 0, remove the worktree first, since git won't delete a branch a worktree has checked out.
-   Use the harness's exit tool (such as `ExitWorktree` with remove) if it created the worktree;
-   otherwise `cd "$main_root"` and `git worktree remove "$worktree_path"`. If removal is refused
-   because of uncommitted files, list them (`git status --porcelain -uall` inside the worktree)
-   and ask the user whether to commit, move, or delete them. Never add `--force` on your own.
+   Before removing it, run `git -C "$worktree_path" status --porcelain -uall`: anything it lists
+   was never committed and exists nowhere else, not even in git history. Only the user's answer
+   about those files lets them go, and "clean up" or "merge it" is not that answer; `rm`,
+   `git clean`, `git stash`, `git checkout`/`git restore`, and `--force` all delete them. List
+   them and ask: commit to the branch, move to the main checkout, delete, or leave the worktree.
+   No answer (skipped, or nobody watching) means leave it: keep the worktree and its branch,
+   finish the rest, and end the report with the list and the question.
+   With nothing listed, use the harness's exit tool (such as `ExitWorktree` with remove) if it
+   created the worktree; otherwise `cd "$main_root"` and `git worktree remove "$worktree_path"`.
+   A refusal means the same files: ask, never `--force`.
    Then delete the branch with `git branch -D "$branch"` (the ancestry check already proved it
    merged, which `-d` can't see when the local target is stale) and delete the remote branch (`git push origin --delete "$branch"`).
 
 8. **Discard only on request, and only after the user types "discard".** When the user asks to
    throw the work away, show what will be lost: the branch, the commits
-   (`git log --oneline <target>..$branch`), the worktree path, and any open PR. Ask them to type
+   (`git log --oneline <target>..$branch`), the worktree path, its never-committed files by name
+   (step 7's list), and any open PR; `discard` typed after that list covers those files. Ask them to type
    `discard`. A paraphrase such as "yeah, get rid of it" is not the confirmation. Once the word
    arrives, close the PR (the tracker doc's **Close without merging**), remove the worktree as in step 7, delete the branch with
    `git branch -D "$branch"`, and delete the remote branch (`git push origin --delete "$branch"`).
