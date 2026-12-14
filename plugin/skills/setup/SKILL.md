@@ -99,7 +99,8 @@ edits the user made by hand.
    boots it, drives one real flow, and exits non-zero on failure, and a feature map of its
    user-facing features, how to reach each, and the expected result. Find or write the smoke
    command with the ladder in the same reference, run it once, and record it as passing or
-   broken with its first error. A repo with nothing to run records `none` and why. Record the
+   broken with its first error, beside a read-only doctor run before it and where its evidence goes. A
+   repo with nothing to run records `none` and why. Record the
    E2E entry by "Finding the e2e tool" in the same reference, and write `docs/agents/testing.md`
    from its template. Then record where this project's eval cases live, outside the repo, and
    offer their one-time backfill from past merges, by [eval cases](references/eval-cases.md).
@@ -129,7 +130,7 @@ edits the user made by hand.
    instructions. Replace an existing block in place; leave the surrounding sections alone.
 
 9. **Check the Jev key.** Run `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py status`. It looks for
-   a TypeSafe key (`TYPESAFE_API_KEY`, then the macOS Keychain item `typesafe`) and builds the
+   the TypeSafe key in the plugin's `typesafe_api_key` option and builds the
    client, but sends no request; its line names the model and server. When the user would rather
    keep diffs on their machine or has no key, offer Ollaya, a local server with TypeSafe's wire
    format: compost's README, "Running on Ollaya instead", has the variables to export (including
@@ -139,10 +140,10 @@ edits the user made by hand.
    server is running, so say so. Exit 0 with "ready" means the Jev tools will answer. Exit 3
    means every Jev step will fall back to your own judgment: tell the user what they lose
    (cheaper test placement, review anchoring, the Stop guard in unattended runs) and pass on the fix
-   its one line names. With no key, that is a command for them to run themselves, for example as
-   `! security add-generic-password -s typesafe -a "$USER" -w`; when the client could not start,
+   its one line names. With no key, that is `/plugin configure compost` for them to run themselves,
+   then a new session so the key reaches the scripts; when the client could not start,
    it is the key's format or the proxy setting it quotes. Never ask for the key in chat or write
-   it anywhere. The key belongs to the machine, not the repo, so record nothing.
+   it anywhere yourself. The key belongs to the machine, not the repo, so record nothing.
 
 10. **Switch off what compost replaces.** Run
     `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/pile.py replaced`. It reads the `[replaces]` table in

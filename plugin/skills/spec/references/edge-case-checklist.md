@@ -4,6 +4,9 @@ Probing questions for finding edge cases while writing acceptance criteria, grou
 
 ## Input Validation
 
+For text, names, numbers and dates, take concrete hard values from
+[worst-case values](../../verify/references/worst-case-values.md) rather than inventing them.
+
 - What should happen when required fields are empty?
 - What should happen when input exceeds maximum length?
 - What should happen when input contains special characters (unicode, emoji, HTML, SQL)?

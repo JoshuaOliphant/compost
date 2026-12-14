@@ -1,13 +1,16 @@
 # ABOUTME: Reads compost's pile.toml: the sources compost was made from, and the plugins and skills it replaces.
-# ABOUTME: CLI: `status` (`--references` too)/`advance`/`notice` track upstream sources; `replaced` turns off superseded skills and
-# ABOUTME: uninstalls plugins their marketplace no longer lists.
+# ABOUTME: CLI: `status` (`--references` too)/`advance`/`notice` track upstream sources, `discover` finds untracked skill repos;
+# ABOUTME: `replaced` turns off superseded skills and uninstalls plugins their marketplace no longer lists.
 import argparse
 import dataclasses
+import json
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
 from dataclasses import MISSING, dataclass, field
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import claude_config
@@ -30,6 +33,7 @@ class Source:
     pin: str
     feeds: dict[str, list[str]] = field(default_factory=dict, hash=False)
     note: str = ""
+    copyright: str = ""
 
 
 @dataclass
@@ -72,6 +76,10 @@ def load(path: Path = PILE) -> Pile:
             raise PileError(f"{label}: unknown field {', '.join(unknown)}")
         if entry["role"] not in ROLES:
             raise PileError(f"{entry['name']}: role must be one of {', '.join(ROLES)}, not {entry['role']!r}")
+        if entry["role"] != "reference" and not entry.get("copyright"):
+            raise PileError(
+                f"{entry['name']}: needs its copyright line, which NOTICE carries for every {entry['role']} source"
+            )
         sources.append(Source(**entry))
     table = data.get("replaces", {})
     return Pile(sources, Replaces(tuple(table.get("plugins", [])), tuple(table.get("skills", []))))
@@ -201,16 +209,43 @@ def advance(path: Path, name: str, commit: str) -> tuple[str, str]:
     return source.pin, resolved
 
 
+MIT_PERMISSION = """\
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE."""
+
+
 def render_notice(sources: list[Source]) -> str:
     lines = [
         "compost is made from other people's skills, reworked. Each source below keeps its license;",
         "their copyright notices apply to the parts of compost derived from them.",
         "",
     ]
-    for source in sources:
-        if source.role == "reference":
-            continue
+    listed = [source for source in sources if source.role != "reference"]
+    for source in listed:
         lines.append(f"- {source.name}: https://github.com/{source.repo} ({source.license}), from {source.pin[:12]}")
+        lines.append(f"  {source.copyright}")
+    if any(source.license == "MIT" for source in listed):
+        lines += [
+            "",
+            "The MIT License that those marked MIT carry, under their copyright lines above:",
+            "",
+            MIT_PERMISSION,
+        ]
     return "\n".join(lines) + "\n"
 
 
@@ -295,6 +330,199 @@ def replaced(pile: Path, claude_dir: Path, apply: bool, keep_orphans: bool = Fal
     return f"{report}\n{'; '.join(done)}{remaining}. Restart Claude Code to apply."
 
 
+DISCOVER_CLONES = Path.home() / ".cache" / "compost" / "discover"
+REPOS_PER_SEARCH = 8
+CHECK_LIMIT = 40
+GITHUB_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
+
+
+@dataclass(frozen=True)
+class Marketplace:
+    repo: str
+    categories: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Discover:
+    queries: tuple[str, ...]
+    marketplaces: tuple[Marketplace, ...]
+    declined: dict[str, str]
+    min_stars: int
+    active_days: int
+
+
+@dataclass
+class Candidate:
+    repo: str
+    stars: int
+    pushed: str
+    description: str
+    found_by: list[str]
+    skills: int = 0
+    hooks: bool = False
+    agents: bool = False
+    unreadable: str = ""
+
+
+def load_discover(path: Path = PILE) -> Discover:
+    try:
+        table = tomllib.loads(path.read_text()).get("discover")
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise PileError(f"cannot read {path}: {error}") from error
+    if not table:
+        raise PileError(f"{path.name} has no [discover] table, so there is nothing to search for")
+    marketplaces = tuple(
+        Marketplace(entry["repo"], tuple(entry.get("categories", []))) for entry in table.get("marketplace", [])
+    )
+    return Discover(
+        queries=tuple(table.get("queries", [])),
+        marketplaces=marketplaces,
+        declined={repo.lower(): reason for repo, reason in table.get("declined", {}).items()},
+        min_stars=table.get("min_stars", 0),
+        active_days=table.get("active_days", 90),
+    )
+
+
+def gh_search(query: str, per_page: int) -> list[dict]:
+    """One GitHub repository search, most stars first, through the gh CLI so its auth and proxy settings apply."""
+    command = ["gh", "api", "-X", "GET", "search/repositories", "-f", f"q={query}", "-f", "sort=stars"]
+    command += ["-f", f"per_page={per_page}"]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+    except FileNotFoundError as error:
+        raise PileError("gh not found on PATH; discover searches GitHub through it") from error
+    if result.returncode != 0:
+        raise PileError(f"GitHub search {query!r} failed: {(result.stderr or result.stdout).strip()}")
+    return json.loads(result.stdout)["items"]
+
+
+def marketplace_repos(marketplace: Marketplace) -> list[str]:
+    """GitHub repos a marketplace.json lists, in its chosen categories (all when it names none)."""
+    clone = sync_clone(marketplace.repo)
+    try:
+        listing = json.loads(git("-C", str(clone), "show", "origin/HEAD:.claude-plugin/marketplace.json"))
+    except (PileError, json.JSONDecodeError) as error:
+        raise PileError(f"cannot read {marketplace.repo}'s .claude-plugin/marketplace.json: {error}") from error
+    repos = []
+    for plugin in listing.get("plugins", []):
+        if marketplace.categories and plugin.get("category") not in marketplace.categories:
+            continue
+        source = plugin.get("source")
+        if not isinstance(source, dict):
+            continue
+        url = source.get("url") or (f"https://github.com/{source['repo']}" if source.get("repo") else "")
+        if (match := GITHUB_URL.match(url)) and match.group(1) not in repos:
+            repos.append(match.group(1))
+    return repos
+
+
+def tree_check(candidate: Candidate) -> None:
+    """Counts SKILL.md files and looks for hooks and agents in a shallow clone that fetches no file contents. Hooks
+    and agents count only where Claude Code loads them: a `hooks/` folder (hooks.json or a mod) and `agents/*.md`
+    at the repo root, under `.claude/`, or beside a `.claude-plugin/plugin.json`, so `src/hooks/` or `docs/agents/`
+    do not. A repo that will not clone is marked unreadable rather than ending the run."""
+    path = DISCOVER_CLONES / candidate.repo.replace("/", "_")
+    if path.exists():
+        shutil.rmtree(path)
+    url = f"https://github.com/{candidate.repo}.git"
+    try:
+        git("clone", "--quiet", "--depth", "1", "--filter=blob:none", "--no-checkout", url, str(path))
+        files = git("-C", str(path), "ls-tree", "-r", "--name-only", "HEAD").splitlines()
+    except PileError as error:
+        lines = str(error).splitlines()
+        candidate.unreadable = next((line[line.index("fatal:") :] for line in lines if "fatal:" in line), lines[-1])
+        return
+    roots = {"", ".claude/"} | {
+        name.removesuffix(".claude-plugin/plugin.json") for name in files if name.endswith(".claude-plugin/plugin.json")
+    }
+    candidate.skills = sum(name == "SKILL.md" or name.endswith("/SKILL.md") for name in files)
+    candidate.hooks = any(name.startswith(f"{root}hooks/") for root in roots for name in files)
+    candidate.agents = any(
+        name.endswith(".md") and name.rsplit("/", 1)[0] + "/" in {f"{root}agents/" for root in roots} for name in files
+    )
+
+
+def _candidate(item: dict, found_by: str) -> Candidate:
+    description = " ".join((item.get("description") or "").split())
+    return Candidate(item["full_name"], item["stargazers_count"], item["pushed_at"][:10], description, [found_by])
+
+
+@dataclass
+class Found:
+    shown: list[Candidate]
+    skipped: list[Candidate]
+    declined: int
+    searches: int
+    unchecked: int
+
+
+def discover(pile_path: Path, limit: int, search=gh_search, check=tree_check, today: date | None = None) -> Found:
+    """Repos the [discover] queries and marketplaces find that pile.toml neither tracks nor declined, most stars
+    first, each tree-checked until `limit` ship skills, hooks or agents or CHECK_LIMIT have been checked."""
+    settings = load_discover(pile_path)
+    tracked = {source.repo.lower() for source in load(pile_path).sources}
+    since = (today or datetime.now(UTC).date()) - timedelta(days=settings.active_days)
+    filters = f"fork:false archived:false pushed:>={since.isoformat()} stars:>={settings.min_stars}"
+    found: dict[str, Candidate] = {}
+    searches = 0
+
+    def add(item: dict, found_by: str) -> None:
+        key = item["full_name"].lower()
+        if key in found:
+            if found_by not in found[key].found_by:
+                found[key].found_by.append(found_by)
+        else:
+            found[key] = _candidate(item, found_by)
+
+    for query in settings.queries:
+        searches += 1
+        for item in search(f"{query} {filters}", 100):
+            add(item, query)
+    for marketplace in settings.marketplaces:
+        repos = marketplace_repos(marketplace)
+        for start in range(0, len(repos), REPOS_PER_SEARCH):
+            batch = " ".join(f"repo:{repo}" for repo in repos[start : start + REPOS_PER_SEARCH])
+            searches += 1
+            for item in search(f"{batch} {filters}", 100):
+                add(item, marketplace.repo)
+    declined = sum(key in settings.declined for key in found if key not in tracked)
+    ranked = sorted(
+        (c for key, c in found.items() if key not in tracked and key not in settings.declined),
+        key=lambda c: (-c.stars, c.repo.lower()),
+    )
+    shown: list[Candidate] = []
+    skipped: list[Candidate] = []
+    checked = 0
+    for candidate in ranked[:CHECK_LIMIT]:
+        if len(shown) == limit:
+            break
+        check(candidate)
+        checked += 1
+        ships = candidate.skills or candidate.hooks or candidate.agents
+        (shown if ships and not candidate.unreadable else skipped).append(candidate)
+    return Found(shown, skipped, declined, searches, len(ranked) - checked)
+
+
+def render_discover(found: Found) -> str:
+    lines = [f"{len(found.shown)} untracked repos ship skills, hooks or agents ({found.searches} GitHub searches):"]
+    for c in found.shown:
+        ships = [f"{c.skills} skills"] + (["hooks"] if c.hooks else []) + (["agents"] if c.agents else [])
+        lines.append(f"  {c.repo}  ★{c.stars}  pushed {c.pushed}  {', '.join(ships)}  via {', '.join(c.found_by)}")
+        if c.description:
+            lines.append(f"    {c.description[:160]}")
+        lines.append(f"    read: git -C {DISCOVER_CLONES / c.repo.replace('/', '_')} ls-tree -r --name-only HEAD")
+    if empty := [c.repo for c in found.skipped if not c.unreadable]:
+        lines.append(f"ship no SKILL.md, hooks or agents: {', '.join(empty)}")
+    for c in found.skipped:
+        if c.unreadable:
+            lines.append(f"could not read {c.repo}: {c.unreadable}")
+    if found.unchecked:
+        lines.append(f"not checked, fewer stars: {found.unchecked} more (raise --limit to see them)")
+    if found.declined:
+        lines.append(f"left out {found.declined} declined in [discover.declined]")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pile", description="Track the upstream sources compost was made from.")
     parser.add_argument("--pile", type=Path, default=PILE)
@@ -315,6 +543,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     move.add_argument("source")
     move.add_argument("commit")
+    find = commands.add_parser(
+        "discover", help="find popular, active skill repos pile.toml does not track, from its [discover] table"
+    )
+    find.add_argument(
+        "--limit",
+        type=int,
+        default=15,
+        help="how many candidates that ship skills, hooks or agents to list (default 15)",
+    )
     notice = commands.add_parser("notice", help="write NOTICE from pile.toml")
     notice.add_argument("--check", action="store_true", help="exit 1 if NOTICE is out of date instead of writing")
     args = parser.parse_args(argv)
@@ -327,6 +564,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "advance":
             old, new = advance(args.pile, args.source, args.commit)
             print(f"{args.source}: {old[:7]} → {new[:7]}")
+        elif args.command == "discover":
+            print(render_discover(discover(args.pile, args.limit)))
         else:
             notice_path = args.pile.parent / "NOTICE"
             expected = render_notice(load(args.pile).sources)

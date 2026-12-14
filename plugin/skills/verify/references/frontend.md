@@ -57,6 +57,12 @@ Read every screenshot. For each, write one line of what it shows against the The
 concerns, such as "AC-4: the settings page shows the Export button under Data, enabled". A
 screenshot that doesn't show its Then leaves that AC unmet, whatever the test said.
 
+Then take one worst-case shot per changed screen that shows user data: fill its fields with the
+[worst-case values](worst-case-values.md) that fit their type and limits (a long name, an RTL
+name, an emoji, a large and a zero count, an empty list), screenshot it, and read it for text
+that overflows, truncates with no way to see it whole, or reads wrong ("1 members"). A break is a
+finding for review, not a failed AC, unless an AC-N covers that value.
+
 ## The smell pass
 
 Run the screenshots through [UI smells](ui-smells.md) before moving on: its page script on the

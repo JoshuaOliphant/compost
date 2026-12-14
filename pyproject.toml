@@ -1,7 +1,7 @@
 [project]
 name = "compost-repo"
 version = "0.1.0"
-description = "Repo tooling for compost: the version check and the smoke script. The plugin's own dev group is in plugin/pyproject.toml."
+description = "Repo tooling for compost: the version check and the smoke script. The plugin's own dev group is in plugin-dev/pyproject.toml."
 requires-python = ">=3.11"
 dependencies = []
 
@@ -15,7 +15,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-# The root run covers scripts/tests; the plugin's coverage-gated suite runs from plugin/.
+# The root run covers scripts/tests; the plugin's coverage-gated suite runs from plugin-dev/.
 testpaths = ["scripts"]
 
 [tool.ruff]

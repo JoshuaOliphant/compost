@@ -13,6 +13,11 @@ n = 2
 # What tells you the instrument works: a no-plugin arm, the base commit, clean controls.
 controls = ["<control>"]
 
+# Inputs the scorer must reject or score low, how many, and how they were made: a known-bad output,
+# a planted wrong answer, a case that only looks right. A scorer that passes them measures nothing.
+# Put their ids in a [sets] list and bar on them. "none: <why>" when the scorer can't be fooled.
+decoys = ["<decoy>"]
+
 [decision]
 pass = "<what you will do if every bar passes>"
 miss = "<what you will do if any bar misses>"

@@ -140,7 +140,7 @@ export const register: Register = on => {
     }
   })
 
-  on('command.run', { name: 'architecture-review' }, async $ => {
+  on('command.run', { command: 'architecture-review' }, async $ => {
     if (!(await read($, review))) return { text: 'No deepening candidates yet: compost:deepen fills the pane.' }
     await openPane($)
     return { text: `${TITLE} pane opened.` }

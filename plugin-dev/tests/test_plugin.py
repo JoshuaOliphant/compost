@@ -9,13 +9,14 @@ import os
 import re
 import shlex
 import subprocess
+from pathlib import Path
 
 import pile
 import pytest
 import stamp
 import yaml
 from conftest import PLUGIN_ROOT, commit
-from jevtools import meta
+from jevtools import core, meta
 
 LOCAL_ONLY = {"tests", ".venv", ".pytest_cache", "__pycache__"}
 SHIPPED = (
@@ -26,9 +27,13 @@ SHIPPED = (
     "scripts",
     "skills",
     "workflows",
+    "LICENSE",
     "NOTICE",
     "pile.toml",
+    "pyproject.toml",
     "README.md",
+    "ruff.toml",
+    "uv.lock",
 )
 SKILLS = sorted(path.parent for path in (PLUGIN_ROOT / "skills").glob("*/SKILL.md"))
 MARKDOWN = sorted(
@@ -138,7 +143,7 @@ def test_every_compost_reference_names_a_skill_workflow_or_agent():
 
 
 # A mod is a file whose `register` the hooks module imports; helpers and the module itself are not.
-MOD_IMPORT = re.compile(r"import \{[^}]*\bregister as \w+[^}]*\} from '\./([\w-]+)\.tsx?'")
+MOD_IMPORT = re.compile(r"import \{[^}]*\bregister as \w+[^}]*\} from '\./([\w-]+)(?:\.tsx?)?'")
 
 
 def test_pile_feeds_only_existing_skills_the_canon_or_mechanisms_and_notice_is_current():
@@ -769,6 +774,203 @@ def test_subtract_steps_keep_their_rules_and_hand_parts_to_the_specialists(step,
     rule = step_text("subtract", step)
     for phrase in phrases:
         assert phrase in rule, f"subtract's {step!r} step lacks {phrase!r}"
+
+
+# The directory's pre-submission checklist (claude.com/docs/plugins/pre-submission-checklist): a hook that starts
+# Python runs `uv run` from a committed lockfile with these flags, from the plugin's own project, and names no
+# variable but ${CLAUDE_PLUGIN_ROOT}; a pinned launch is the only kind the review can check.
+UV_LOCKED_FLAGS = (
+    "--frozen",
+    "--isolated",
+    "--no-dev",
+    "--no-build",
+    "--no-config",
+    "--no-python-downloads",
+)
+# Every host something compost ships can reach: Jev's API, the Python index the Stop hook installs its lock from,
+# GitHub for the gh-driven skills and turn's upstream clones, and the two CDNs deepen's HTML report loads.
+REACHED_HOSTS = {
+    "api.typesafe.ai",
+    "pypi.org",
+    "files.pythonhosted.org",
+    "github.com",
+    "api.github.com",
+    "raw.githubusercontent.com",
+    "cdn.tailwindcss.com",
+    "cdn.jsdelivr.net",
+}
+SHIPPED_CODE = ("hooks", "scripts", "skills", "workflows", "agents", "canon")
+URL_HOST = re.compile(r"https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)")
+EXAMPLE_HOSTS = re.compile(r"(?:^|\.)(?:example\.(?:com|test)|localhost)$")
+DOC_LINKS = {"docs.typesafe.ai", "code.claude.com", "keepachangelog.com", "gist.github.com"}
+
+
+def stop_hook_command():
+    hooks = json.loads((PLUGIN_ROOT / "hooks" / "hooks.json").read_text())["hooks"]["Stop"]
+    (command,) = [hook["command"] for entry in hooks for hook in entry["hooks"]]
+    return command
+
+
+def test_the_stop_hook_runs_stop_guard_from_the_plugins_own_lock_and_names_no_other_variable():
+    command = stop_hook_command()
+    words = shlex.split(command.removesuffix(" || exit 1"))
+    assert words[:2] == ["uv", "run"]
+    assert set(UV_LOCKED_FLAGS) <= set(words)
+    assert words[words.index("--directory") + 1] == words[words.index("--project") + 1] == "${CLAUDE_PLUGIN_ROOT}"
+    assert words[-1] == "${CLAUDE_PLUGIN_ROOT}/scripts/stop_guard.py"
+    assert set(re.findall(r"\$\{?(\w+)", command)) == {"CLAUDE_PLUGIN_ROOT"}
+    assert "# /// script" not in (PLUGIN_ROOT / "scripts" / "stop_guard.py").read_text()
+
+
+def test_the_typesafe_key_is_a_sensitive_optional_userconfig_option():
+    manifest = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text())
+    option = manifest["userConfig"]["typesafe_api_key"]
+    assert option["type"] == "string" and option["sensitive"] is True and not option.get("required", False)
+    assert option["title"] and option["description"]
+    assert core.OPTION == "typesafe_api_key"
+    assert core.OPTION_VAR == f"CLAUDE_PLUGIN_OPTION_{core.OPTION.upper()}"
+
+
+def session_start_command():
+    hooks = json.loads((PLUGIN_ROOT / "hooks" / "hooks.json").read_text())["hooks"]["SessionStart"]
+    (command,) = [hook["command"] for entry in hooks for hook in entry["hooks"]]
+    return command
+
+
+def run_session_start(tmp_path, **env):
+    """Runs the SessionStart hook's own command the way Claude Code does, then has bash source what it wrote."""
+    environ = {"PATH": os.environ["PATH"], "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT), **env}
+    ran = subprocess.run(
+        ["/bin/sh", "-c", session_start_command()], capture_output=True, text=True, env=environ, cwd=tmp_path
+    )
+    return ran
+
+
+@pytest.mark.parametrize(
+    "key",
+    [pytest.param("ts-abc123", id="plain"), pytest.param("it's $HOME `x` a b;c", id="quotes-dollars-spaces")],
+)
+def test_session_start_hands_the_option_to_claudes_shell_exactly(tmp_path, key):
+    env_file = tmp_path / "session-env.sh"
+    env_file.write_text("export ALREADY=there\n")
+    ran = run_session_start(tmp_path, CLAUDE_ENV_FILE=str(env_file), **{core.OPTION_VAR: key})
+    assert (ran.returncode, ran.stdout, ran.stderr) == (0, "", "")
+    lines = env_file.read_text().splitlines()
+    assert lines[0] == "export ALREADY=there" and len(lines) == 2
+    sourced = subprocess.run(
+        ["bash", "-c", f'. "$1"; printf %s "${core.OPTION_VAR}"', "bash", str(env_file)],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ["PATH"]},
+        check=True,
+    )
+    assert sourced.stdout == key
+
+
+def test_session_start_writes_nothing_without_an_env_file(tmp_path):
+    ran = run_session_start(tmp_path, **{core.OPTION_VAR: "ts-abc123"})
+    assert (ran.returncode, ran.stdout, ran.stderr) == (0, "", "")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_session_start_without_the_option_clears_a_key_an_earlier_session_exported(tmp_path):
+    env_file = tmp_path / "session-env.sh"
+    env_file.write_text(f"export {core.OPTION_VAR}='ts-removed'\n")
+    ran = run_session_start(tmp_path, CLAUDE_ENV_FILE=str(env_file))
+    assert (ran.returncode, ran.stdout, ran.stderr) == (0, "", "")
+    sourced = subprocess.run(
+        ["bash", "-c", f'. "$1"; printf %s "${{{core.OPTION_VAR}-unset}}"', "bash", str(env_file)],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ["PATH"]},
+        check=True,
+    )
+    assert sourced.stdout == "unset"
+
+
+KEY_SOURCES = re.compile(r"TYPESAFE_API_KEY|Keychain|keychain|find-generic-password|add-generic-password")
+
+
+def test_no_shipped_file_names_an_exported_key_or_the_keychain_as_the_key_source():
+    """The directory holds a plugin that sends a credential it read from the user's machine; the key comes from
+    userConfig alone. The option's own variable, CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY, is not a match."""
+    shipped = [PLUGIN_ROOT / "README.md", PLUGIN_ROOT.parent / "README.md"] + [
+        path
+        for folder in SHIPPED_CODE
+        for path in (PLUGIN_ROOT / folder).rglob("*")
+        if path.is_file() and "__pycache__" not in path.parts
+    ]
+    named = sorted(
+        f"{path.relative_to(PLUGIN_ROOT.parent)}:{number}"
+        for path in shipped
+        for number, line in enumerate(path.read_text(errors="ignore").splitlines(), 1)
+        if KEY_SOURCES.search(line.replace(core.OPTION_VAR, ""))
+    )
+    assert named == []
+
+
+def test_the_plugins_project_pins_its_runtime_exactly_and_locks_a_wheel_for_every_package():
+    import tomllib
+
+    project = tomllib.loads((PLUGIN_ROOT / "pyproject.toml").read_text())
+    assert set(project) == {"project"}
+    assert "dynamic" not in project["project"]
+    assert all(re.fullmatch(r"[\w.-]+==[\w.]+", dep) for dep in project["project"]["dependencies"])
+    assert [dep.split("==")[0] for dep in project["project"]["dependencies"]] == ["typesafe-sdk"]
+    lock = tomllib.loads((PLUGIN_ROOT / "uv.lock").read_text())
+    installed = [package for package in lock["package"] if "registry" in package.get("source", {})]
+    assert "typesafe-sdk" in {package["name"] for package in installed}
+    assert {package["source"]["registry"] for package in installed} == {"https://pypi.org/simple"}
+    assert [package["name"] for package in installed if not package.get("wheels")] == []
+    tracked = subprocess.run(
+        ["git", "-C", str(PLUGIN_ROOT), "ls-files", "--", "."], capture_output=True, text=True, check=True
+    ).stdout.split()
+    leftovers = {".python-version", ".venv", "requirements.txt", "setup.py"}
+    assert [path for path in tracked if leftovers & set(path.split("/"))] == []
+
+
+def test_the_plugin_folder_carries_the_license_and_declares_every_host_it_reaches():
+    assert (PLUGIN_ROOT / "LICENSE").read_text() == (PLUGIN_ROOT.parent / "LICENSE").read_text()
+    prose = re.sub(r"^```.*?^```", "", (PLUGIN_ROOT / "README.md").read_text(), flags=re.MULTILINE | re.DOTALL)
+    assert len(prose.split()) >= 40
+    manifest = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text())
+    assert set(manifest["network"]["hosts"]) == REACHED_HOSTS
+    named = {
+        host
+        for folder in SHIPPED_CODE
+        for path in (PLUGIN_ROOT / folder).rglob("*")
+        if path.is_file()
+        for host in URL_HOST.findall(path.read_text(errors="ignore"))
+    }
+    undeclared = {host for host in named - REACHED_HOSTS - DOC_LINKS if not EXAMPLE_HOSTS.search(host)}
+    assert undeclared == set()
+
+
+def test_the_readme_discloses_every_host_the_key_and_every_place_compost_writes():
+    import skill_drift
+
+    readme = (PLUGIN_ROOT / "README.md").read_text()
+    section = readme.split("## What compost runs and sends\n", 1)[1].split("\n## ", 1)[0]
+    manifest = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text())
+    assert [host for host in manifest["network"]["hosts"] if f"`{host}`" not in section] == []
+    assert f"`{core.OPTION}`" in section and "`CLAUDE_ENV_FILE`" in section
+    assert "Python 3.11 or later" in section
+    home_paths = {
+        "~/" + "/".join(re.findall(r'"([^"]+)"', chain))
+        for path in (PLUGIN_ROOT / "scripts").rglob("*.py")
+        for chain in re.findall(r'Path\.home\(\)((?:\s*/\s*"[^"]+")+)', path.read_text())
+    }
+    assert "~/.cache/compost/stop-guard.log" in home_paths, "the scan no longer finds compost's home paths"
+    written = home_paths - {"~/.claude"}  # claude_config reads Claude Code's own config there
+    named = re.findall(r"^- `(~/[^`]+)`", section, flags=re.MULTILINE)
+    assert sorted(path for path in written if not any(f"{path}/".startswith(n.rstrip("/") + "/") for n in named)) == []
+    assert f"`~/.claude/{skill_drift.log_dir(Path('~/.claude')).name}/`" in section
+    code = "".join(path.read_text() for path in (PLUGIN_ROOT / "scripts").rglob("*.py"))
+    in_temp = set(re.findall(r'gettempdir\(\)\)\s*/\s*"([^"]+)"', code))
+    in_git_dir = set(re.findall(r'--git-common-dir"\]\)\.strip\(\)\)\s*/\s*"([^"]+)"', code))
+    assert in_temp and in_git_dir, "the scan no longer finds compost's temp or git-directory files"
+    assert sorted(name for name in in_temp | in_git_dir if f"`{name}" not in section) == []
+    assert f"`refs/notes/{stamp.REF}`" in section
 
 
 def test_ui_smells_reference_covers_all_eight_and_defers_to_the_design_doc():

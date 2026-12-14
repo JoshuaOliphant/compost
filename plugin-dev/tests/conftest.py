@@ -13,15 +13,16 @@ from pathlib import Path
 import pytest
 from typesafe_sdk import SystemOneResponse
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
-sys.path.insert(0, str(Path(__file__).parent.parent / "scripts" / "lint"))
-sys.path.insert(0, str(Path(__file__).parent.parent / "scripts" / "review_diff"))
+# The shipped plugin lives beside this dev project, in ../plugin; the tests stay out of what installs.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugin" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugin" / "scripts" / "lint"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugin" / "scripts" / "review_diff"))
 
 import pile
 from casetools import sandbox
 from jevtools import core
 
-PLUGIN_ROOT = Path(__file__).parent.parent
+PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "plugin"
 
 
 def evals_dir() -> Path:
@@ -109,6 +110,7 @@ def typesafe_server(request, monkeypatch):
     if request.node.get_closest_marker("jev") is None:
         monkeypatch.delenv(core.BASE_URL_VAR, raising=False)
         monkeypatch.delenv(core.MODEL_VAR, raising=False)
+        monkeypatch.delenv(core.OPTION_VAR, raising=False)
 
 
 def choice(chosen: str, options=(), confidence: float = 0.9, *, probabilities: dict | None = None) -> dict:
@@ -245,6 +247,7 @@ name = "acme"
 repo = "acme/skills"
 role = "input"
 license = "MIT"
+copyright = "Copyright (c) 2026 Acme Corp"
 pin = "{first}"
 feeds = {{ "skills/to-spec" = ["spec"], "skills/to-tickets" = ["slice", "spec"] }}
 
@@ -253,6 +256,7 @@ name = "own"
 repo = "me/old-plugins"
 role = "frozen"
 license = "MIT"
+copyright = "Copyright (c) Me"
 pin = "aaaaaaaaaaaaaaaa"
 
 [[source]]
@@ -471,10 +475,10 @@ class CoveredRepo:
     fix: str
 
 
-@pytest.fixture
-def covered_repo(tmp_path) -> CoveredRepo:
-    repo = tmp_path / "project" / "calc"
-    repo.mkdir(parents=True)
+@pytest.fixture(scope="session")
+def covered_repo_template(tmp_path_factory) -> CoveredRepo:
+    repo = tmp_path_factory.mktemp("covered-repo") / "calc"
+    repo.mkdir()
     run_git(repo, "init", "-q", "-b", "main")
     for key, value in (("user.email", "t@example.com"), ("user.name", "Tester"), ("commit.gpgsign", "false")):
         run_git(repo, "config", key, value)
@@ -493,6 +497,13 @@ def covered_repo(tmp_path) -> CoveredRepo:
     fixed = "def add(a, b):\n    return a + b\n\n\ndef double(x):\n    return add(x, x)\n"
     fix = commit(repo, {"calc.py": fixed, "tests/test_calc.py": DOUBLE_TEST}, "Fix add, add double (#3)")
     return CoveredRepo(repo, fix)
+
+
+@pytest.fixture
+def covered_repo(tmp_path, covered_repo_template) -> CoveredRepo:
+    """A private copy of the covered project, built once a session like `case_repo`."""
+    copy = Path(shutil.copytree(covered_repo_template.path, tmp_path / "project" / "calc", symlinks=True))
+    return CoveredRepo(copy, covered_repo_template.fix)
 
 
 @pytest.fixture(autouse=True)

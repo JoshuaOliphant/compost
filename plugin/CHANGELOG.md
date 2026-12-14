@@ -2,11 +2,65 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.74.0] - 2026-12-13
+## [0.79.0] - 2026-12-14
 
 ### Added
 
 - A UI smells reference, [`skills/verify/references/ui-smells.md`](skills/verify/references/ui-smells.md), from the LLM UI Smells gist (OLI-377): eight patterns that mark a UI as generated without a decision behind it (eyebrow labels, leaked build copy, telemetry badges, the purple default, card inception, emoji decoration, marketing copy, the cream-and-serif over-correction). `compost:verify` runs it after it has screenshotted the changed screens, with a Playwright snippet that checks emoji, marketing words, gradients, blur and animation on the rendered page, and lists each real smell under Risk. The Standards reviewer reads it when a diff changes UI files and raises a smell as a `minor` finding. A smell the project's design doc justifies is not one, and it blocks only when the design doc or an AC-N forbids it. Run against the digital garden's /skills pages it found two small issues and one false positive the garden's own `DESIGN.md` justifies.
+
+## [0.78.0] - 2026-12-14
+
+### Added
+
+- `plugin.json` asks for the TypeSafe key as a sensitive, optional `typesafe_api_key` option, which Claude Code keeps in its credential store and you can change with `/plugin configure compost` (OLI-426).
+- A SessionStart hook copies that option into Claude's shell for the session, so the `jev.py` and lint runs the skills start can read it; when the option is unset it writes an `unset` line instead, so a removed key does not linger in a reused session (OLI-426).
+
+### Changed
+
+- The `typesafe_api_key` option is the only place compost reads the key. The Jev tools, jev-lint, the Stop guard and the skill-drift mod no longer read an exported `TYPESAFE_API_KEY` or the macOS Keychain item `typesafe`, since the plugin directory refuses a plugin that sends a credential it finds on the user's machine. Enter your key once with `/plugin configure compost` (OLI-426).
+- The README and the root README state that Python 3.11 or later must already be installed, and disclose the SessionStart hook's write to `CLAUDE_ENV_FILE` (OLI-426).
+
+## [0.77.0] - 2026-12-14
+
+### Added
+
+- `LICENSE` in the plugin folder, a copy of the repo's MIT license, which the plugin directory checks for there (OLI-421).
+- `plugin.json` declares every host compost reaches under `network.hosts`: TypeSafe's API, PyPI for the Stop hook's locked packages, GitHub, and the two CDNs deepen's HTML report loads (OLI-421).
+- The README's "What compost runs and sends" lists what goes to TypeSafe and when (only with a key), every other host, and the files compost writes on your machine and in your repo (OLI-421).
+- NOTICE carries each source's copyright line from its LICENSE at the pin, and the MIT license text they share; every input and frozen source in `pile.toml` now needs a `copyright` field, and `pile.py` refuses one without it (OLI-421).
+
+### Changed
+
+- The Stop hook runs `stop_guard.py` with `uv run --frozen` from the plugin's own `uv.lock`, which pins `typesafe-sdk` 0.7.1, instead of resolving the script's inline `typesafe-sdk>=0.7.1` on each machine. It needs a Python 3.11 or later that uv can find. If uv can't start or install it, the hook exits 1, which Claude Code shows as a Stop hook error and never as a block; before, uv's own exit 2 blocked the stop (OLI-421).
+- The Python tests and dev project moved from `plugin/` to `plugin-dev/` at the repo root, so installing compost no longer installs its test suite. The mods' tests stay in `plugin/tests/`, where `claude plugin test` runs them (OLI-421).
+- code guardian is credited as ideas only, since it publishes no license (OLI-421).
+
+### Fixed
+
+- The hooks module imports its own files without a `.ts` or `.tsx` suffix, and the mods' tests type-check, so `claude plugin validate` reports no TypeScript warnings (OLI-421).
+- `compost:turn`'s routing eval and `compost:experiment`'s instrument list run the Jev evals from `plugin-dev/`, where the dev group now lives (OLI-421).
+- `/drift` and `/architecture-review` match on `command`, the key `command.run` takes; the `name` key they used isn't one the engine matches on (OLI-421).
+
+## [0.75.0] - 2026-12-13
+
+### Added
+
+- `pile.toml` watches three repos the first discovery run found: gstack, addyosmani/agent-skills and ponytail (all MIT, in NOTICE). Twelve other candidates are in `[discover.declined]` with reasons; two of them, archify and paperclip, each gave one idea.
+- compost:build takes the first rung of a smallest-complete-change ladder before adding code (needed at all, already in the codebase, the platform, an installed dependency, one line, then the least code), in `references/smallest-change.md`, from ponytail (OLI-398). A loosened assertion must pass a valid alternative and still fail the old bad result, from archify's test-value skill (OLI-399).
+- compost:pause's status comment has a **Ruled out** list of approaches tried and dropped, with why; picking up doesn't retry one unless what it names has changed. From gstack's context-save Do-Not-Repeat (OLI-400).
+- compost:experiment registers decoys, inputs the scorer must reject or score low, with a set and a bar; `prereg.py check` refuses a prereg with no `decoys` (or `"none: <why>"`), and `score` still judges registrations made before. From gstack's eval-plan (OLI-401).
+- `verify/references/worst-case-values.md`: hard, plausible names, emails, labels, numbers, dates and lists, adapted from gstack's qa skill. spec's edge-case checklist takes input cases from it, and verify's frontend step takes one worst-case screenshot per changed screen (OLI-402).
+- setup's `## Run` records a read-only doctor (the instance is up, this checkout's build, on this run's port) and where evidence goes; verify runs the doctor before the smoke command and checks the evidence survived teardown. From paperclip's verification skill (OLI-404).
+
+### Changed
+
+- `gate_drift.py` catches more weakeners (`istanbul`/`c8` ignore, `eslint-disable`, `biome-ignore`, `//nolint`, `@ts-ignore`/`@ts-expect-error`, `describe.skip`, `xdescribe`, `test.todo`, Go `t.Skip`, JUnit `@Disabled`, Rust `#[ignore]`) and reports a test file left with fewer assertions (comments and test names that say "should" don't count). From addyosmani's floor-guard (OLI-403).
+
+## [0.74.0] - 2026-12-13
+
+### Added
+
+- compost:turn discovers skill repos compost does not watch yet. `pile.py discover` runs the GitHub searches and reads the marketplaces in `pile.toml`'s new `[discover]` table, drops forks, archived, quiet and little-starred repos, every repo a `[[source]]` names and every repo in `[discover.declined]`, then checks the rest by stars from a shallow clone with no file contents and lists those that ship skills, plugin hooks or agents (a repo that will not clone is listed as unreadable). turn reads them against compost's workflow and proposes the ones worth watching as references; it adds one only on the user's word and, once the user agrees, records the rest in `[discover.declined]` with a reason so they stay out of later runs. A scheduled run adds and declines nothing (OLI-395).
 
 ## [0.73.0] - 2026-12-13
 
