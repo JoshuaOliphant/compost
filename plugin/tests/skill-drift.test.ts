@@ -3,7 +3,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { serverFor } from '../hooks/skill-drift'
+import { keyFrom, serverFor } from '../hooks/skill-drift'
 import writtenHit from './skill-drift-hit'
 
 // The engine runs tests on a runtime with timers; the validator's type check knows none.
@@ -185,6 +185,14 @@ for (const [name, base, key, sent] of CARRIES) {
     expect(serverFor(base, 'laya', key)?.key).toBe(sent)
   })
 }
+
+test('the key is the typesafe_api_key option the plugin registers with, and nothing else', () => {
+  expect(keyFrom({ typesafe_api_key: 'option-key' })).toBe('option-key')
+  expect(keyFrom({ typesafe_api_key: '' })).toBe(undefined)
+  expect(keyFrom({ typesafe_api_key: 42 })).toBe(undefined)
+  expect(keyFrom({ TYPESAFE_API_KEY: 'exported' })).toBe(undefined)
+  expect(keyFrom(undefined)).toBe(undefined)
+})
 
 test('pointed at Ollaya, the hook asks its model there', async ($, on) => {
   const local = { TYPESAFE_BASE_URL: 'http://localhost:11435/', TYPESAFE_DEFAULT_MODEL: 'winnow:e4b' }

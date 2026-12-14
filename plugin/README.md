@@ -204,7 +204,8 @@ What it writes on your machine and in your repo:
 - Claude's shell environment for the session: when the `typesafe_api_key` option is set, a
   SessionStart hook appends one `export` line holding it to the file Claude Code names in
   `CLAUDE_ENV_FILE`, so the `jev.py` and lint runs the skills start can read it. Claude Code gives
-  the option to hooks but not to the commands Claude runs. Nothing is written without the option.
+  the option to hooks but not to the commands Claude runs. Without the option, the hook appends an
+  `unset` line instead, so a key you removed does not linger in a reused session.
 - `~/.claude/compost-cases/` (or `COMPOST_CASES_HOME`): eval cases, only once you capture them in
   `compost:setup`'s eval-cases step; they stay out of your repo.
 - `compost-session` in your repo's git directory: the id `compost:implement` gives the clone, made

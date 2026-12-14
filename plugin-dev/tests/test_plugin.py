@@ -863,15 +863,25 @@ def test_session_start_hands_the_option_to_claudes_shell_exactly(tmp_path, key):
     assert sourced.stdout == key
 
 
-@pytest.mark.parametrize("unset", ["option", "env-file"])
-def test_session_start_writes_nothing_without_the_option_or_an_env_file(tmp_path, unset):
+def test_session_start_writes_nothing_without_an_env_file(tmp_path):
+    ran = run_session_start(tmp_path, **{core.OPTION_VAR: "ts-abc123"})
+    assert (ran.returncode, ran.stdout, ran.stderr) == (0, "", "")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_session_start_without_the_option_clears_a_key_an_earlier_session_exported(tmp_path):
     env_file = tmp_path / "session-env.sh"
-    env_file.write_text("")
-    env = {"CLAUDE_ENV_FILE": str(env_file), core.OPTION_VAR: "ts-abc123"}
-    env.pop("CLAUDE_ENV_FILE" if unset == "env-file" else core.OPTION_VAR)
-    ran = run_session_start(tmp_path, **env)
-    assert (ran.returncode, ran.stderr) == (0, "")
-    assert env_file.read_text() == ""
+    env_file.write_text(f"export {core.OPTION_VAR}='ts-removed'\n")
+    ran = run_session_start(tmp_path, CLAUDE_ENV_FILE=str(env_file))
+    assert (ran.returncode, ran.stdout, ran.stderr) == (0, "", "")
+    sourced = subprocess.run(
+        ["bash", "-c", f'. "$1"; printf %s "${{{core.OPTION_VAR}-unset}}"', "bash", str(env_file)],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ["PATH"]},
+        check=True,
+    )
+    assert sourced.stdout == "unset"
 
 
 KEY_SOURCES = re.compile(r"TYPESAFE_API_KEY|Keychain|keychain|find-generic-password|add-generic-password")

@@ -47,7 +47,12 @@ function carriesKey(url: string): boolean {
 }
 
 // The key is only ever the plugin's typesafe_api_key option, never a credential already on the user's machine: the
-// plugin directory holds a plugin that sends one. tests/skill-drift.test.ts holds each case.
+// plugin directory refuses a plugin that sends one. tests/skill-drift.test.ts holds each case.
+export function keyFrom(options: Parameters<Register>[1] | undefined): string | undefined {
+  const option = options?.[KEY_OPTION]
+  return typeof option === 'string' && option ? option : undefined
+}
+
 export function serverFor(base: string | undefined, chosen: string | undefined, key: string | undefined): Server | undefined {
   const url = (base || TYPESAFE_URL).replace(/\/+$/, '')
   const model = chosen || DEFAULT_MODEL
@@ -204,8 +209,7 @@ function callFor(calls: SkillCall[], skill: string): SkillCall | undefined {
 }
 
 export const register: Register = (on, options) => {
-  const option = options?.[KEY_OPTION]
-  const key = typeof option === 'string' && option ? option : undefined
+  const key = keyFrom(options)
   const loaded = new Map<string, Map<string, string>>()
   const calls: SkillCall[] = []
   let pending: Watched[] = []

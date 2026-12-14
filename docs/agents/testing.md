@@ -29,7 +29,9 @@ the given plugin test files from the repo root without the coverage threshold. E
 attempt's code against the held-back tests alone.
 
 The live Jev evals (`pytest -m jev`, from `plugin-dev/`) are not a gate: they need a TypeSafe key (or an
-Ollaya server, though their floors were set on Jev) and the private compost-evals checkout.
+Ollaya server, though their floors were set on Jev) and the private compost-evals checkout. They read the key
+from `CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY`, as the plugin's scripts do:
+`CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY=<key> uv run pytest -m jev`.
 
 ## Run
 

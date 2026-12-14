@@ -26,7 +26,7 @@ BASE_URL_VAR = "TYPESAFE_BASE_URL"
 LOCAL_KEY = "local"
 # The key is the plugin's sensitive userConfig option. Claude Code puts it in each hook's environment under
 # OPTION_VAR, and scripts/session_env.sh copies it there for the scripts Claude runs. No other place counts as the
-# key: the plugin directory holds a plugin that sends a credential it found on the user's machine.
+# key: the plugin directory refuses a plugin that sends a credential it found on the user's machine.
 OPTION = "typesafe_api_key"
 OPTION_VAR = f"CLAUDE_PLUGIN_OPTION_{OPTION.upper()}"
 CACHE = Path.home() / ".cache" / "compost" / "jev-cache.json"
@@ -75,7 +75,6 @@ def refused_placeholder(error: Exception) -> str:
 def resolve_key() -> str | None:
     key = os.environ.get(OPTION_VAR) or None
     if base_url() != TYPESAFE_URL:
-        # Another server gets the TypeSafe key only where carries_key allows, and the placeholder otherwise.
         return key if key and carries_key(base_url()) else LOCAL_KEY
     return key
 

@@ -143,7 +143,7 @@ edits the user made by hand.
    its one line names. With no key, that is `/plugin configure compost` for them to run themselves,
    then a new session so the key reaches the scripts; when the client could not start,
    it is the key's format or the proxy setting it quotes. Never ask for the key in chat or write
-   it anywhere. The key belongs to the machine, not the repo, so record nothing.
+   it anywhere yourself. The key belongs to the machine, not the repo, so record nothing.
 
 10. **Switch off what compost replaces.** Run
     `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/pile.py replaced`. It reads the `[replaces]` table in
