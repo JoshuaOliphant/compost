@@ -2,8 +2,10 @@
 
 One software-engineering workflow for Claude Code, made by breaking down several skill collections
 and rebuilding the best of each: Matt Pocock's skills, obra's superpowers, Lauren Tan's pstack,
-Imbue's blueprint and code guardian, and the autonomous-sdlc and stick-shift plugins it replaces.
-`NOTICE` lists the sources compost takes text from; `pile.toml` records which upstream files fed which skill.
+Imbue's blueprint, and the autonomous-sdlc and stick-shift plugins it replaces. Imbue's code guardian
+publishes no license, so compost takes only its ideas, written independently. `NOTICE` lists the
+sources compost takes text from, with their copyright lines and the MIT license they carry;
+`pile.toml` records which upstream files fed which skill. compost itself is MIT (`LICENSE`).
 
 ## How it works
 
@@ -143,7 +145,7 @@ range). `compost:finish` reads the stamp on HEAD and pushes the notes after the 
 Thresholds were chosen from the same labeled cases they are measured on, so treat the numbers as
 upper bounds until the tools have run on real work. The labeled cases are drawn from private
 projects and sessions, so they live in a separate private repo, `compost-evals`. With a checkout,
-`COMPOST_EVALS=<checkout>/evals uv run --group dev pytest -m jev` re-runs every eval against the
+`COMPOST_EVALS=<checkout>/evals uv run --group dev pytest -m jev`, from `plugin-dev`, re-runs every eval against the
 live API for a few cents; without one, those tests skip.
 
 ## Diff review and lint
@@ -159,6 +161,52 @@ Two tools that used to be their own plugins ship inside compost now:
   logs, test smells, weakened tests, and symptom workarounds in a diff. `compost:verify` runs it on
   the branch; it finds the key the same way `jev.py` does and exits 3 without one. See
   [jev-lint](skills/verify/references/jev-lint.md) for the rules and their measured precision.
+
+## What compost runs and sends
+
+compost sends nothing to an outside service until you give it a TypeSafe key. This is everything
+it reaches and keeps.
+
+- **TypeSafe Jev** (`api.typesafe.ai`, or the server `TYPESAFE_BASE_URL` names), only with a key in
+  `TYPESAFE_API_KEY` or the macOS Keychain item `typesafe`:
+  - `jev.py` calls from the skills send what that step gathered: test names and bodies, review
+    findings, draft spec questions, diff hunks.
+  - The Stop hook, during a `compost:implement` run only, sends Claude's final message and the run
+    contract's stops.
+  - The skill-drift mod, after each turn that loaded a skill, sends the skill's text and that turn's
+    trace (your prompt, Claude's messages, each tool call's input cut to 300 characters and result to
+    400), about 5,000 tokens a turn, and your next message for the correction check.
+  - TypeSafe's own retention of what it receives is set by TypeSafe.
+- **Python packages** (`pypi.org`, `files.pythonhosted.org`): the Stop hook runs
+  `scripts/stop_guard.py` with `uv run --frozen` against this folder's `uv.lock`, so its first run
+  downloads the locked packages (typesafe-sdk and its dependencies) into uv's cache. It needs a
+  Python 3.11 or later that uv can find, and it reads no uv config file, so index and certificate
+  settings have to come from uv's environment variables. If uv can't start or install them, the hook
+  exits 1: Claude Code shows a Stop hook error and the stop goes ahead. Skills run `jev.py` and the
+  lint scripts with `uv run`, which installs typesafe-sdk 0.7.1 or later from each script's own
+  header, not from the lock.
+- **GitHub** (`github.com`, `api.github.com`, `raw.githubusercontent.com`): with a GitHub tracker,
+  skills run `git` and `gh` against your repo; verify links the screenshots it pushes to a branch of
+  your repo; `compost:turn` clones the upstream repos listed in `pile.toml`.
+- **CDNs** (`cdn.tailwindcss.com`, `cdn.jsdelivr.net`): the HTML report `compost:deepen` writes loads
+  Tailwind and Mermaid from them when you open it in a browser.
+- **Your machine only**: the diff review page serves on `localhost`, and the architecture-review
+  pane starts a background `claude` session when you pick a candidate.
+
+What it writes on your machine and in your repo:
+
+- `~/.cache/compost/`: Jev answers cached by content hash; `stop-guard.log`, one line each time
+  the Stop hook allows a stop after an error of its own; and `compost:turn`'s clones of the upstream repos.
+- `~/.claude/skill-drift/`: skill-drift hits, one JSONL file per day and session, with the evidence.
+- `~/.claude/compost-cases/` (or `COMPOST_CASES_HOME`): eval cases, only once you capture them in
+  `compost:setup`'s eval-cases step; they stay out of your repo.
+- `compost-session` in your repo's git directory: the id `compost:implement` gives the clone, made
+  once.
+- The OS temp directory: the diff review page's comments under `diff-review/`, `compost:deepen`'s
+  HTML report, and the scratch files of `compost:thin` and mutation runs.
+- `refs/notes/compost-verify`: verify's stamps as git notes; `compost:finish` pushes them with the
+  branch.
+- Issues, comments and draft PRs in your tracker, which the skills post as the work goes.
 
 ## Install
 
@@ -183,10 +231,17 @@ the marketplace no longer offers them. To check a machine directly:
 
 ## Development
 
-From `plugin` (the 100% coverage gate applies when pytest runs from there):
+The tests and dev tools live in `plugin-dev/` beside this folder, so installing the plugin installs
+only what runs. From `plugin-dev` (the 100% coverage gate applies when pytest runs from there):
 
 ```sh
 uv run --group dev pytest        # tooling tests (100% coverage) and checks on the shipped files
+```
+
+The mods' own tests stay in `tests/` here, since `claude plugin test` runs them from inside the
+plugin. From `plugin`, `pile.py` tracks the upstream sources:
+
+```sh
 uv run scripts/pile.py status    # upstream changes since each source's pin (Python 3.11+ via uv)
 uv run scripts/pile.py discover  # popular skill repos pile.toml does not track (needs gh)
 ```

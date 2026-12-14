@@ -33,6 +33,7 @@ class Source:
     pin: str
     feeds: dict[str, list[str]] = field(default_factory=dict, hash=False)
     note: str = ""
+    copyright: str = ""
 
 
 @dataclass
@@ -75,6 +76,10 @@ def load(path: Path = PILE) -> Pile:
             raise PileError(f"{label}: unknown field {', '.join(unknown)}")
         if entry["role"] not in ROLES:
             raise PileError(f"{entry['name']}: role must be one of {', '.join(ROLES)}, not {entry['role']!r}")
+        if entry["role"] != "reference" and not entry.get("copyright"):
+            raise PileError(
+                f"{entry['name']}: needs its copyright line, which NOTICE carries for every {entry['role']} source"
+            )
         sources.append(Source(**entry))
     table = data.get("replaces", {})
     return Pile(sources, Replaces(tuple(table.get("plugins", [])), tuple(table.get("skills", []))))
@@ -204,16 +209,43 @@ def advance(path: Path, name: str, commit: str) -> tuple[str, str]:
     return source.pin, resolved
 
 
+MIT_PERMISSION = """\
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE."""
+
+
 def render_notice(sources: list[Source]) -> str:
     lines = [
         "compost is made from other people's skills, reworked. Each source below keeps its license;",
         "their copyright notices apply to the parts of compost derived from them.",
         "",
     ]
-    for source in sources:
-        if source.role == "reference":
-            continue
+    listed = [source for source in sources if source.role != "reference"]
+    for source in listed:
         lines.append(f"- {source.name}: https://github.com/{source.repo} ({source.license}), from {source.pin[:12]}")
+        lines.append(f"  {source.copyright}")
+    if any(source.license == "MIT" for source in listed):
+        lines += [
+            "",
+            "The MIT License that those marked MIT carry, under their copyright lines above:",
+            "",
+            MIT_PERMISSION,
+        ]
     return "\n".join(lines) + "\n"
 
 

@@ -2,7 +2,7 @@
 // ABOUTME: Hits go quietly to ~/.claude/skill-drift/<date>-<session>.jsonl; /drift prints scripts/skill_drift.py's summary of the open ones.
 import type { EngineInterface, Register, SessionMessage } from 'claude-code'
 
-import judgments from './skill-drift-judgments.ts'
+import judgments from './skill-drift-judgments'
 
 // The TypeSafe SDK's variables, read the way scripts/jevtools/core.py reads them, so Ollaya's setup covers the hook too.
 // tests/test_skill_drift_mod.py holds these constants equal to core.py's.
@@ -91,7 +91,7 @@ function isTypedPrompt(message: SessionMessage): boolean {
 
 export function turnTrace(messages: SessionMessage[]): { prompt: string; trace: string } {
   let start = messages.length - 1
-  while (start > 0 && !isTypedPrompt(messages[start])) start -= 1
+  while (start > 0 && !isTypedPrompt(messages[start]!)) start -= 1
   const lines: string[] = []
   for (const message of messages.slice(start)) {
     if (message.role === 'user' && isTypedPrompt(message)) lines.push(`USER: ${message.text}`)
@@ -117,7 +117,7 @@ export function skillSteps(text: string): Step[] {
     .split(/^(?=\d+\. \*\*)/m)
     .map(block => block.match(/^(\d+)\. \*\*(.+?)\*\*([\s\S]*)/))
     .filter(match => match !== null)
-    .map(([, n, title, rest]) => ({ n, title: title.replace(/\.$/, ''), body: rest.split(/\s+/).join(' ').trim().slice(0, STEP_BODY_CHARS) }))
+    .map(([, n = '', title = '', rest = '']) => ({ n, title: title.replace(/\.$/, ''), body: rest.split(/\s+/).join(' ').trim().slice(0, STEP_BODY_CHARS) }))
 }
 
 // One whole-skill "did it deviate" question scores 0.8+ on a long skill however well the turn followed it, so a
@@ -164,8 +164,9 @@ let writes: Promise<void> = Promise.resolve()
 function record($: EngineInterface, found: Hit[]): Promise<void> {
   if (found.length === 0) return writes
   const write = writes.then(async () => {
-    const day = new Date(found[0].at).toISOString().slice(0, 10)
-    const path = `${await logDir($)}/${day}-${found[0].session}.jsonl`
+    const [first] = found as [Hit, ...Hit[]]
+    const day = new Date(first.at).toISOString().slice(0, 10)
+    const path = `${await logDir($)}/${day}-${first.session}.jsonl`
     const before = (await $.fs.exists(path)) ? String(await $.fs.read(path)) : ''
     await $.fs.write(path, before + found.map(hit => JSON.stringify(hit) + '\n').join(''))
   })
@@ -253,7 +254,7 @@ export const register: Register = on => {
     await record(
       $,
       watched.flatMap((w, i) =>
-        turnScores(w.text, answered[i])
+        turnScores(w.text, answered[i]!)
           .filter(({ kind, p }) => p >= THRESHOLDS[kind as keyof typeof THRESHOLDS])
           .map(({ kind, p, why }) => hitOf(w, kind, p, session, at, w.prompt, why)),
       ),
@@ -279,13 +280,13 @@ export const register: Register = on => {
     await record(
       $,
       watched
-        .map((w, i) => hitOf(w, 'corrected', answered[i].corrected, session, at, e.text))
+        .map((w, i) => hitOf(w, 'corrected', answered[i]!.corrected!, session, at, e.text))
         .filter(hit => hit.p >= THRESHOLDS.corrected),
     )
     return result
   })
 
-  on('command.run', { name: 'drift' }, async $ => ({ text: await driftSummary($) }))
+  on('command.run', { command: 'drift' }, async $ => ({ text: await driftSummary($) }))
 }
 
 function hitOf(w: Watched, kind: DriftKind, p: number, session: string, at: number, prompt: string, why?: string): Hit {

@@ -10,7 +10,7 @@ and sessions; compost carries no harnesses of its own.
 - `evals/review-recall/run.sh` and `score.py` (does `/compost:review-changes` catch known bugs),
   and its skeptic replay, `replay/run.py` and `replay/bars.py` (the reviewer's output held fixed,
   only the skeptics rerun).
-- The Jev evals, `pytest -m jev` from `plugin/` (labeled cases per tool).
+- The Jev evals, `pytest -m jev` from `plugin-dev/` (labeled cases per tool).
 - A new `evals/<name>/` harness in compost-evals when none of these fits.
 
 Preregistrations go next to the results, at

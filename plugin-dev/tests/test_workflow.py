@@ -2,15 +2,15 @@
 # ABOUTME: The workflow is plain JavaScript that only runs inside Claude Code; the suite drives it with stub hooks.
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
-from conftest import PLUGIN_ROOT
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed; the workflow suite needs it")
 def test_review_changes_workflow_suite():
     result = subprocess.run(
-        ["node", "--test", str(PLUGIN_ROOT / "tests" / "workflow.test.mjs")],
+        ["node", "--test", str(Path(__file__).parent / "workflow.test.mjs")],
         capture_output=True,
         text=True,
         check=False,

@@ -6,8 +6,8 @@ import {
   ARCHITECTURE_REVIEW_COMMAND,
   ARCHITECTURE_REVIEW_TOOL,
   register as registerArchitectureReview,
-} from './architecture-review.tsx'
-import { DRIFT_COMMAND, register as registerSkillDrift } from './skill-drift.ts'
+} from './architecture-review'
+import { DRIFT_COMMAND, register as registerSkillDrift } from './skill-drift'
 
 export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {

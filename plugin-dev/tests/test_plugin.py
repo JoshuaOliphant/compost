@@ -9,6 +9,7 @@ import os
 import re
 import shlex
 import subprocess
+from pathlib import Path
 
 import pile
 import pytest
@@ -26,9 +27,13 @@ SHIPPED = (
     "scripts",
     "skills",
     "workflows",
+    "LICENSE",
     "NOTICE",
     "pile.toml",
+    "pyproject.toml",
     "README.md",
+    "ruff.toml",
+    "uv.lock",
 )
 SKILLS = sorted(path.parent for path in (PLUGIN_ROOT / "skills").glob("*/SKILL.md"))
 MARKDOWN = sorted(
@@ -138,7 +143,7 @@ def test_every_compost_reference_names_a_skill_workflow_or_agent():
 
 
 # A mod is a file whose `register` the hooks module imports; helpers and the module itself are not.
-MOD_IMPORT = re.compile(r"import \{[^}]*\bregister as \w+[^}]*\} from '\./([\w-]+)\.tsx?'")
+MOD_IMPORT = re.compile(r"import \{[^}]*\bregister as \w+[^}]*\} from '\./([\w-]+)(?:\.tsx?)?'")
 
 
 def test_pile_feeds_only_existing_skills_the_canon_or_mechanisms_and_notice_is_current():
@@ -765,3 +770,112 @@ def test_subtract_steps_keep_their_rules_and_hand_parts_to_the_specialists(step,
     rule = step_text("subtract", step)
     for phrase in phrases:
         assert phrase in rule, f"subtract's {step!r} step lacks {phrase!r}"
+
+
+# The directory's pre-submission checklist (claude.com/docs/plugins/pre-submission-checklist): a hook that starts
+# Python runs `uv run` from a committed lockfile with these flags, from the plugin's own project, and names no
+# variable but ${CLAUDE_PLUGIN_ROOT}; a pinned launch is the only kind the review can check.
+UV_LOCKED_FLAGS = (
+    "--frozen",
+    "--isolated",
+    "--no-dev",
+    "--no-build",
+    "--no-config",
+    "--no-python-downloads",
+)
+# Every host something compost ships can reach: Jev's API, the Python index the Stop hook installs its lock from,
+# GitHub for the gh-driven skills and turn's upstream clones, and the two CDNs deepen's HTML report loads.
+REACHED_HOSTS = {
+    "api.typesafe.ai",
+    "pypi.org",
+    "files.pythonhosted.org",
+    "github.com",
+    "api.github.com",
+    "raw.githubusercontent.com",
+    "cdn.tailwindcss.com",
+    "cdn.jsdelivr.net",
+}
+SHIPPED_CODE = ("hooks", "scripts", "skills", "workflows", "agents", "canon")
+URL_HOST = re.compile(r"https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)")
+EXAMPLE_HOSTS = re.compile(r"(?:^|\.)(?:example\.(?:com|test)|localhost)$")
+DOC_LINKS = {"docs.typesafe.ai", "code.claude.com", "keepachangelog.com"}
+
+
+def stop_hook_command():
+    hooks = json.loads((PLUGIN_ROOT / "hooks" / "hooks.json").read_text())["hooks"]["Stop"]
+    (command,) = [hook["command"] for entry in hooks for hook in entry["hooks"]]
+    return command
+
+
+def test_the_stop_hook_runs_stop_guard_from_the_plugins_own_lock_and_names_no_other_variable():
+    command = stop_hook_command()
+    words = shlex.split(command.removesuffix(" || exit 1"))
+    assert words[:2] == ["uv", "run"]
+    assert set(UV_LOCKED_FLAGS) <= set(words)
+    assert words[words.index("--directory") + 1] == words[words.index("--project") + 1] == "${CLAUDE_PLUGIN_ROOT}"
+    assert words[-1] == "${CLAUDE_PLUGIN_ROOT}/scripts/stop_guard.py"
+    assert set(re.findall(r"\$\{?(\w+)", command)) == {"CLAUDE_PLUGIN_ROOT"}
+    assert "# /// script" not in (PLUGIN_ROOT / "scripts" / "stop_guard.py").read_text()
+
+
+def test_the_plugins_project_pins_its_runtime_exactly_and_locks_a_wheel_for_every_package():
+    import tomllib
+
+    project = tomllib.loads((PLUGIN_ROOT / "pyproject.toml").read_text())
+    assert set(project) == {"project"}
+    assert "dynamic" not in project["project"]
+    assert all(re.fullmatch(r"[\w.-]+==[\w.]+", dep) for dep in project["project"]["dependencies"])
+    assert [dep.split("==")[0] for dep in project["project"]["dependencies"]] == ["typesafe-sdk"]
+    lock = tomllib.loads((PLUGIN_ROOT / "uv.lock").read_text())
+    installed = [package for package in lock["package"] if "registry" in package.get("source", {})]
+    assert "typesafe-sdk" in {package["name"] for package in installed}
+    assert {package["source"]["registry"] for package in installed} == {"https://pypi.org/simple"}
+    assert [package["name"] for package in installed if not package.get("wheels")] == []
+    tracked = subprocess.run(
+        ["git", "-C", str(PLUGIN_ROOT), "ls-files", "--", "."], capture_output=True, text=True, check=True
+    ).stdout.split()
+    leftovers = {".python-version", ".venv", "requirements.txt", "setup.py"}
+    assert [path for path in tracked if leftovers & set(path.split("/"))] == []
+
+
+def test_the_plugin_folder_carries_the_license_and_declares_every_host_it_reaches():
+    assert (PLUGIN_ROOT / "LICENSE").read_text() == (PLUGIN_ROOT.parent / "LICENSE").read_text()
+    prose = re.sub(r"^```.*?^```", "", (PLUGIN_ROOT / "README.md").read_text(), flags=re.MULTILINE | re.DOTALL)
+    assert len(prose.split()) >= 40
+    manifest = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text())
+    assert set(manifest["network"]["hosts"]) == REACHED_HOSTS
+    named = {
+        host
+        for folder in SHIPPED_CODE
+        for path in (PLUGIN_ROOT / folder).rglob("*")
+        if path.is_file()
+        for host in URL_HOST.findall(path.read_text(errors="ignore"))
+    }
+    undeclared = {host for host in named - REACHED_HOSTS - DOC_LINKS if not EXAMPLE_HOSTS.search(host)}
+    assert undeclared == set()
+
+
+def test_the_readme_discloses_every_host_the_key_and_every_place_compost_writes():
+    import skill_drift
+
+    readme = (PLUGIN_ROOT / "README.md").read_text()
+    section = readme.split("## What compost runs and sends\n", 1)[1].split("\n## ", 1)[0]
+    manifest = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text())
+    assert [host for host in manifest["network"]["hosts"] if f"`{host}`" not in section] == []
+    assert "`TYPESAFE_API_KEY`" in section and "Keychain" in section
+    home_paths = {
+        "~/" + "/".join(re.findall(r'"([^"]+)"', chain))
+        for path in (PLUGIN_ROOT / "scripts").rglob("*.py")
+        for chain in re.findall(r'Path\.home\(\)((?:\s*/\s*"[^"]+")+)', path.read_text())
+    }
+    assert "~/.cache/compost/stop-guard.log" in home_paths, "the scan no longer finds compost's home paths"
+    written = home_paths - {"~/.claude"}  # claude_config reads Claude Code's own config there
+    named = re.findall(r"^- `(~/[^`]+)`", section, flags=re.MULTILINE)
+    assert sorted(path for path in written if not any(f"{path}/".startswith(n.rstrip("/") + "/") for n in named)) == []
+    assert f"`~/.claude/{skill_drift.log_dir(Path('~/.claude')).name}/`" in section
+    code = "".join(path.read_text() for path in (PLUGIN_ROOT / "scripts").rglob("*.py"))
+    in_temp = set(re.findall(r'gettempdir\(\)\)\s*/\s*"([^"]+)"', code))
+    in_git_dir = set(re.findall(r'--git-common-dir"\]\)\.strip\(\)\)\s*/\s*"([^"]+)"', code))
+    assert in_temp and in_git_dir, "the scan no longer finds compost's temp or git-directory files"
+    assert sorted(name for name in in_temp | in_git_dir if f"`{name}" not in section) == []
+    assert f"`refs/notes/{stamp.REF}`" in section

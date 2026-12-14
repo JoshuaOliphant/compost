@@ -2,6 +2,27 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.77.0] - 2026-12-14
+
+### Added
+
+- `LICENSE` in the plugin folder, a copy of the repo's MIT license, which the plugin directory checks for there (OLI-421).
+- `plugin.json` declares every host compost reaches under `network.hosts`: TypeSafe's API, PyPI for the Stop hook's locked packages, GitHub, and the two CDNs deepen's HTML report loads (OLI-421).
+- The README's "What compost runs and sends" lists what goes to TypeSafe and when (only with a key), every other host, and the files compost writes on your machine and in your repo (OLI-421).
+- NOTICE carries each source's copyright line from its LICENSE at the pin, and the MIT license text they share; every input and frozen source in `pile.toml` now needs a `copyright` field, and `pile.py` refuses one without it (OLI-421).
+
+### Changed
+
+- The Stop hook runs `stop_guard.py` with `uv run --frozen` from the plugin's own `uv.lock`, which pins `typesafe-sdk` 0.7.1, instead of resolving the script's inline `typesafe-sdk>=0.7.1` on each machine. It needs a Python 3.11 or later that uv can find. If uv can't start or install it, the hook exits 1, which Claude Code shows as a Stop hook error and never as a block; before, uv's own exit 2 blocked the stop (OLI-421).
+- The Python tests and dev project moved from `plugin/` to `plugin-dev/` at the repo root, so installing compost no longer installs its test suite. The mods' tests stay in `plugin/tests/`, where `claude plugin test` runs them (OLI-421).
+- code guardian is credited as ideas only, since it publishes no license (OLI-421).
+
+### Fixed
+
+- The hooks module imports its own files without a `.ts` or `.tsx` suffix, and the mods' tests type-check, so `claude plugin validate` reports no TypeScript warnings (OLI-421).
+- `compost:turn`'s routing eval and `compost:experiment`'s instrument list run the Jev evals from `plugin-dev/`, where the dev group now lives (OLI-421).
+- `/drift` and `/architecture-review` match on `command`, the key `command.run` takes; the `name` key they used isn't one the engine matches on (OLI-421).
+
 ## [0.75.0] - 2026-12-13
 
 ### Added

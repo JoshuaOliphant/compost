@@ -2,12 +2,42 @@ compost is made from other people's skills, reworked. Each source below keeps it
 their copyright notices apply to the parts of compost derived from them.
 
 - mattpocock: https://github.com/mattpocock/skills (MIT), from 7dd7987c1ed6
+  Copyright (c) 2026 Matt Pocock
 - superpowers: https://github.com/obra/superpowers (MIT), from 522986dabe61
+  Copyright (c) 2025 Jesse Vincent
 - pstack: https://github.com/cursor/plugins (MIT), from 67f6abcbeaa4
+  Copyright (c) 2026 Lauren Tan
 - blueprint: https://github.com/imbue-ai/blueprint (MIT), from fb06284691c2
+  Copyright (c) 2026 Imbue
 - ray-amjad: https://github.com/ray-amjad/skills (MIT), from 9dbbccbb2784
+  Copyright (c) 2026 Ray Amjad
 - oliphant-plugins: https://github.com/JoshuaOliphant/claude-plugins (MIT), from 3ad48fd22015
+  Copyright (c) Joshua Oliphant
 - swyx-skills: https://github.com/swyxio/skills (MIT), from 73432d297a50
+  Copyright (c) 2026 Shawn Wang (swyx)
 - gstack: https://github.com/garrytan/gstack (MIT), from 2f2e799f2623
+  Copyright (c) 2026 Garry Tan
 - addyosmani-skills: https://github.com/addyosmani/agent-skills (MIT), from 57d90c8b288b
+  Copyright (c) 2025 Addy Osmani
 - ponytail: https://github.com/DietrichGebert/ponytail (MIT), from 5cc613617728
+  Copyright (c) 2026 DietrichGebert
+
+The MIT License that those marked MIT carry, under their copyright lines above:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
