@@ -388,7 +388,9 @@ def test_early_critique_defaults_to_veto_and_checks_that_cannot_run_say_how(path
 def test_spec_offers_an_ambition_check_only_when_the_skill_is_available():
     # AC-7 and AC-8 of JoshuaOliphant/claude-plugins#216.
     ask = step_text("spec", "Ask in rounds until no open decisions remain.")
-    assert "When the `ambition-check` skill (ambition-check plugin) is available and the request is architectural" in ask
+    assert (
+        "When the `ambition-check` skill (ambition-check plugin) is available and the request is architectural" in ask
+    )
     assert "Recommend yes only when the request names a format" in ask
     assert "Unattended runs take the recommendation, marked (assumed)." in ask
     assert "Without the skill, the round neither asks nor mentions it." in ask
