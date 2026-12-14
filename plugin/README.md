@@ -192,9 +192,11 @@ it reaches and keeps.
 
 What it writes on your machine and in your repo:
 
-- `~/.cache/compost/`: Jev answers cached by content hash, and `stop-guard.log`, one line each time
-  the Stop hook allows a stop after an error.
+- `~/.cache/compost/`: Jev answers cached by content hash; `stop-guard.log`, one line each time
+  the Stop hook allows a stop after an error; and `compost:turn`'s clones of the upstream repos.
 - `~/.claude/skill-drift/`: skill-drift hits, one JSONL file per day and session, with the evidence.
+- `~/.claude/compost-cases/` (or `COMPOST_CASES_HOME`): eval cases, only once you capture them in
+  `compost:setup`'s eval-cases step; they stay out of your repo.
 - `refs/notes/compost-verify`: verify's stamps as git notes; `compost:finish` pushes them with the
   branch.
 - Issues, comments and draft PRs in your tracker, which the skills post as the work goes.

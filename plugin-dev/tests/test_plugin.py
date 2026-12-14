@@ -9,6 +9,7 @@ import os
 import re
 import shlex
 import subprocess
+from pathlib import Path
 
 import pile
 import pytest
@@ -848,3 +849,24 @@ def test_the_plugin_folder_carries_the_license_and_declares_every_host_it_reache
     }
     undeclared = {host for host in named - REACHED_HOSTS - DOC_LINKS if not EXAMPLE_HOSTS.search(host)}
     assert undeclared == set()
+
+
+def test_the_readme_discloses_every_host_the_key_and_every_place_compost_writes():
+    import skill_drift
+
+    readme = (PLUGIN_ROOT / "README.md").read_text()
+    section = readme.split("## What compost runs and sends\n", 1)[1].split("\n## ", 1)[0]
+    manifest = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text())
+    assert [host for host in manifest["network"]["hosts"] if f"`{host}`" not in section] == []
+    assert "`TYPESAFE_API_KEY`" in section and "Keychain" in section
+    home_paths = {
+        "~/" + "/".join(re.findall(r'"([^"]+)"', chain))
+        for path in (PLUGIN_ROOT / "scripts").rglob("*.py")
+        for chain in re.findall(r'Path\.home\(\)((?:\s*/\s*"[^"]+")+)', path.read_text())
+    }
+    assert "~/.cache/compost/stop-guard.log" in home_paths, "the scan no longer finds compost's home paths"
+    written = home_paths - {"~/.claude"}  # claude_config reads Claude Code's own config there
+    named = re.findall(r"^- `(~/[^`]+)`", section, flags=re.MULTILINE)
+    assert sorted(path for path in written if not any(f"{path}/".startswith(n.rstrip("/") + "/") for n in named)) == []
+    assert f"`~/.claude/{skill_drift.log_dir(Path('~/.claude')).name}/`" in section
+    assert f"`refs/notes/{stamp.REF}`" in section
