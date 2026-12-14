@@ -1,5 +1,6 @@
 # ABOUTME: Tests running a project's cases (OLI-230, and OLI-233's arms and summary): admitted cases only, N trials in
 # ABOUTME: fresh clones, scored by held-back tests and gates, contamination and timeouts counted, nothing left behind.
+import copy
 import io
 import json
 import tempfile
@@ -112,7 +113,7 @@ def test_ac12_the_scan_looks_for_the_sha_pr_and_branch(case_repo, text, dirty):
 
 
 def test_ac13_a_trial_past_its_limit_is_stopped_removed_and_unsolved(case_repo, store, stub_agent, clones):
-    code, said = run(case_repo, "--n", "1", "--timeout", "1", "--agent-cmd", stub_agent(extra="sleep 20"))
+    code, said = run(case_repo, "--n", "1", "--timeout", "0.3", "--agent-cmd", stub_agent(extra="sleep 20"))
     assert "solved 0/1" in said and "timeouts 1" in said and "unsolved: timeout" in said
     assert list(clones.iterdir()) == []
 
@@ -286,13 +287,20 @@ def writes(files: dict[str, str]) -> str:
     return f"python3 -c 'import json, pathlib; [pathlib.Path(k).write_text(v) for k, v in json.loads({json.dumps(json.dumps(files))}).items()]'"
 
 
-@pytest.fixture
-def covered(covered_repo):
-    case = capture(covered_repo.path, covered_repo.fix, "Fix add and add double.", "issue", pr=3)
+@pytest.fixture(scope="module")
+def covered_checked(covered_repo_template):
+    """The covered case, checked healthy and through its controls once a module: both only read the project, whose
+    copies share its commits, so each test starts from a copy of the same checked case."""
+    case = capture(covered_repo_template.path, covered_repo_template.fix, "Fix add and add double.", "issue", pr=3)
     assert case is not None and case.tests == ["tests/test_calc.py"]
-    assert health.check_health(covered_repo.path, case).state == "healthy"
-    assert health.run_controls(covered_repo.path, case).history[-1]["kind"] == "controls"
+    assert health.check_health(covered_repo_template.path, case).state == "healthy"
+    assert health.run_controls(covered_repo_template.path, case).history[-1]["kind"] == "controls"
     return case
+
+
+@pytest.fixture
+def covered(covered_repo, covered_checked):
+    return copy.deepcopy(covered_checked)
 
 
 OWN_TEST = "import unittest\n\nfrom calc import double, half_of\n\n\nclass Mine(unittest.TestCase):\n    def test_half(self):\n        self.assertEqual(half_of(double(2)), 2)\n"

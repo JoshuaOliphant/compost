@@ -475,10 +475,10 @@ class CoveredRepo:
     fix: str
 
 
-@pytest.fixture
-def covered_repo(tmp_path) -> CoveredRepo:
-    repo = tmp_path / "project" / "calc"
-    repo.mkdir(parents=True)
+@pytest.fixture(scope="session")
+def covered_repo_template(tmp_path_factory) -> CoveredRepo:
+    repo = tmp_path_factory.mktemp("covered-repo") / "calc"
+    repo.mkdir()
     run_git(repo, "init", "-q", "-b", "main")
     for key, value in (("user.email", "t@example.com"), ("user.name", "Tester"), ("commit.gpgsign", "false")):
         run_git(repo, "config", key, value)
@@ -497,6 +497,13 @@ def covered_repo(tmp_path) -> CoveredRepo:
     fixed = "def add(a, b):\n    return a + b\n\n\ndef double(x):\n    return add(x, x)\n"
     fix = commit(repo, {"calc.py": fixed, "tests/test_calc.py": DOUBLE_TEST}, "Fix add, add double (#3)")
     return CoveredRepo(repo, fix)
+
+
+@pytest.fixture
+def covered_repo(tmp_path, covered_repo_template) -> CoveredRepo:
+    """A private copy of the covered project, built once a session like `case_repo`."""
+    copy = Path(shutil.copytree(covered_repo_template.path, tmp_path / "project" / "calc", symlinks=True))
+    return CoveredRepo(copy, covered_repo_template.fix)
 
 
 @pytest.fixture(autouse=True)
