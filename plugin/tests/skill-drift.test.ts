@@ -339,7 +339,7 @@ test("/drift prints skill_drift.py's summary of the log, so it shows the hits co
   const world = engine(on, {})
   world.drift = { exitCode: 0, stdout: 'compost:build  deviated×2 sessions (pattern)\n', stderr: '' }
   await $.session.start(START)
-  const shown = await $.command.run({ name: 'drift', args: '' } as never)
+  const shown = await $.command.run({ command: 'drift', args: '' } as never)
   expect((shown as { text: string }).text).toBe('compost:build  deviated×2 sessions (pattern)')
   expect(world.ran).toHaveLength(1)
   expect(world.ran[0]).toEqual([
@@ -357,7 +357,7 @@ test('/drift reports a failed or refused run of skill_drift.py instead of throwi
   const world = engine(on, {})
   world.drift = { exitCode: 1, stdout: '', stderr: '\nskill_drift: settings.json is not valid JSON\n' }
   await $.session.start(START)
-  const failed = await $.command.run({ name: 'drift', args: '' } as never)
+  const failed = await $.command.run({ command: 'drift', args: '' } as never)
   expect((failed as { text: string }).text).toBe(
     'skill-drift: skill_drift.py summary failed (exit 1): skill_drift: settings.json is not valid JSON',
   )
@@ -366,10 +366,10 @@ test('/drift reports a failed or refused run of skill_drift.py instead of throwi
     stdout: '',
     stderr: 'Traceback (most recent call last):\n  File "skill_drift.py", line 9, in <module>\nKeyError: \'p\'\n\n',
   }
-  const crashed = await $.command.run({ name: 'drift', args: '' } as never)
+  const crashed = await $.command.run({ command: 'drift', args: '' } as never)
   expect((crashed as { text: string }).text).toBe("skill-drift: skill_drift.py summary failed (exit 1): KeyError: 'p'")
   world.drift = 'refused'
-  const refused = await $.command.run({ name: 'drift', args: '' } as never)
+  const refused = await $.command.run({ command: 'drift', args: '' } as never)
   expect((refused as { text: string }).text).toStartWith('skill-drift: could not run skill_drift.py: ')
 })
 

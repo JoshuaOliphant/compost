@@ -166,6 +166,20 @@ def test_notice_lists_inputs_and_frozen_sources_but_not_references(pile_file):
     assert "else/skills" not in notice
 
 
+def test_notice_carries_each_sources_copyright_line_and_the_mit_permission_notice_once(pile_file):
+    notice = pile.render_notice(pile.load(pile_file).sources)
+    acme = "- acme: https://github.com/acme/skills (MIT), from "
+    assert notice.split(acme, 1)[1].split("\n")[1] == "  Copyright (c) 2026 Acme Corp"
+    assert notice.split("- own: ", 1)[1].split("\n")[1] == ""
+    assert notice.count("Permission is hereby granted, free of charge") == 1
+    assert notice.endswith("OTHER DEALINGS IN THE\nSOFTWARE.\n")
+
+
+def test_notice_leaves_out_the_mit_permission_notice_when_no_listed_source_is_mit(pile_file):
+    pile_file.write_text(pile_file.read_text().replace('license = "MIT"', 'license = "Apache-2.0"'))
+    assert "Permission is hereby granted" not in pile.render_notice(pile.load(pile_file).sources)
+
+
 def test_cli_status_prints_the_report(pile_file, capsys):
     assert pile.main(["--pile", str(pile_file), "status"]) == 0
     assert "acme (acme/skills): nothing new since" in capsys.readouterr().out

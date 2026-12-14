@@ -118,9 +118,9 @@ def bare_python(*args, path, stdin=None, home=None):
 
 
 def test_the_scripts_that_need_typesafe_sdk_are_the_ones_found():
-    """stop_guard.py imports needs_uv itself when the SDK is missing, before it reads stdin; a new script with the
+    """stop_guard.py has no header: the Stop hook runs it from the plugin's own uv.lock. A new script with the
     header joins the next test."""
-    assert JEV_SCRIPTS == ["jev.py", "lint/jev_lint.py", "lint/run_eval.py", "stop_guard.py"]
+    assert JEV_SCRIPTS == ["jev.py", "lint/jev_lint.py", "lint/run_eval.py"]
 
 
 @pytest.mark.parametrize("script", JEV_SCRIPTS)
@@ -149,25 +149,59 @@ class Refuses(BaseHTTPRequestHandler):
         pass
 
 
+def stop_hook(transcript, path, home):
+    """Runs the Stop hook's own command from hooks.json through a shell, from a directory outside the plugin, the way
+    Claude Code runs it: ${CLAUDE_PLUGIN_ROOT} set, the hook's input on stdin."""
+    hooks = json.loads((PLUGIN_ROOT / "hooks" / "hooks.json").read_text())
+    command = hooks["hooks"]["Stop"][0]["hooks"][0]["command"]
+    env = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
+    env.update(PATH=path, HOME=str(home), CLAUDE_PLUGIN_ROOT=str(PLUGIN_ROOT))
+    if shutil.which("uv"):
+        env.setdefault(
+            "UV_CACHE_DIR",
+            subprocess.run(["uv", "cache", "dir"], capture_output=True, text=True, check=True).stdout.strip(),
+        )
+    hook = json.dumps({"transcript_path": str(transcript), "stop_hook_active": False})
+    return subprocess.run(
+        ["/bin/sh", "-c", command], input=hook, capture_output=True, text=True, env=env, cwd=home, timeout=180
+    )
+
+
 @pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv on PATH")
-def test_stop_guard_under_bare_python_re_execs_under_uv_before_reading_its_input(tmp_path, monkeypatch):
-    """stop_guard.py reads the hook's input on stdin; a re-exec after that read would leave the new process none."""
+def test_the_stop_hook_command_reaches_jev_with_the_locked_sdk_from_any_directory(tmp_path, monkeypatch):
+    """A message to judge, so the guard reaches Jev; a local server that refuses keeps the judgment offline. An
+    Unavailable in the log means typesafe-sdk imported from the plugin's lock; a missing SDK logs ModuleNotFoundError."""
     transcript = tmp_path / "session.jsonl"
     transcript.write_text(
         "".join(json.dumps(entry) + "\n" for entry in (LOADS_IMPLEMENT, said("m1", "Which library?")))
     )
-    # A message to judge, so the guard reaches Jev; a local server that refuses keeps the judgment offline. A closed
-    # port would do too, but the SDK retries a connection error with backoff, which cost this test 1.5s.
     server = ThreadingHTTPServer(("127.0.0.1", 0), Refuses)
     threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     monkeypatch.setenv("TYPESAFE_BASE_URL", f"http://127.0.0.1:{server.server_port}")
     monkeypatch.setenv("TYPESAFE_API_KEY", "unit-test")
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
-    hook = json.dumps({"transcript_path": str(transcript), "stop_hook_active": False})
     try:
-        ran = bare_python(str(SCRIPTS / "stop_guard.py"), path=os.environ["PATH"], stdin=hook, home=tmp_path)
+        ran = stop_hook(transcript, os.environ["PATH"], tmp_path)
     finally:
         server.shutdown()
     assert ran.returncode == 0, ran.stderr
     logged = (tmp_path / ".cache" / "compost" / "stop-guard.log").read_text()
-    assert "JSONDecodeError" not in logged and "Unavailable" in logged
+    assert "ModuleNotFoundError" not in logged and "Unavailable" in logged
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        pytest.param("default", id="uv-on-path"),
+        pytest.param("/nonexistent", id="no-uv"),
+    ],
+)
+def test_the_stop_hook_command_never_blocks_a_stop_outside_an_implement_run_or_when_uv_cannot_start(path, tmp_path):
+    if path == "default":
+        if shutil.which("uv") is None:
+            pytest.skip("needs uv on PATH")
+        path = os.environ["PATH"]
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_text(json.dumps(said("m1", "Which library?")) + "\n")
+    ran = stop_hook(transcript, path, tmp_path)
+    assert (ran.returncode, ran.stdout) == (0, "")

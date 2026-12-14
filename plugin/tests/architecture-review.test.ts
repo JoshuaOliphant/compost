@@ -257,11 +257,11 @@ test('a pane waiting for room tells the model to give the candidates in the conv
 test('/architecture-review says when there is nothing yet, and reopens the last set otherwise', async ($, on) => {
   const world = engine(on)
   await $.session.start(START)
-  const empty = await $.command.run({ name: 'architecture-review', args: '' } as never)
+  const empty = await $.command.run({ command: 'architecture-review', args: '' } as never)
   expect(String((empty as { text: string }).text)).toBe('No deepening candidates yet: compost:deepen fills the pane.')
   expect(world.opened).toEqual([])
   await callTool($, REVIEW)
-  const reopened = await $.command.run({ name: 'architecture-review', args: '' } as never)
+  const reopened = await $.command.run({ command: 'architecture-review', args: '' } as never)
   expect(String((reopened as { text: string }).text)).toBe('Architecture review pane opened.')
   expect(world.opened).toEqual(['architecture-review', 'architecture-review'])
 })

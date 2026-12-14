@@ -1,6 +1,6 @@
 {
   "name": "compost",
-  "version": "0.75.0",
+  "version": "0.77.0",
   "description": "One software-engineering workflow composted from Matt Pocock's skills, superpowers, pstack, Imbue's blueprint, and autonomous-sdlc: specs with BDD acceptance criteria, tracer-bullet issues in your tracker, builds that fit tests into the existing suite, automatic subagent review, browser diff review, semantic lint for Python, a prune skill that keeps docs to what the code can't say, and a turn skill that works in upstream changes.",
   "author": {
     "name": "Joshua Oliphant",
@@ -9,5 +9,17 @@
   "keywords": ["sdlc", "spec", "bdd", "issues", "code-review", "subagents", "domain-driven-design", "tracer-bullets"],
   "license": "MIT",
   "types": "./types/index.d.ts",
-  "repository": "https://github.com/JoshuaOliphant/compost"
+  "repository": "https://github.com/JoshuaOliphant/compost",
+  "network": {
+    "hosts": [
+      "api.typesafe.ai",
+      "pypi.org",
+      "files.pythonhosted.org",
+      "github.com",
+      "api.github.com",
+      "raw.githubusercontent.com",
+      "cdn.tailwindcss.com",
+      "cdn.jsdelivr.net"
+    ]
+  }
 }

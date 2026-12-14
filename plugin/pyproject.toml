@@ -1,45 +1,6 @@
 [project]
-name = "compost-dev"
-version = "0.1.0"
-description = "Dev tooling for the compost plugin (pile.py and review_diff are stdlib-only; jev.py and lint/ bring typesafe-sdk via inline metadata)"
+name = "compost"
+version = "0.77.0"
+description = "Runtime dependencies for the scripts the compost plugin runs; the dev project and tests live in ../plugin-dev."
 requires-python = ">=3.11"
-dependencies = []
-
-[tool.uv]
-package = false
-
-[dependency-groups]
-dev = [
-    "cosmic-ray>=8.7.0",
-    "pytest>=8",
-    "pytest-asyncio>=0.23",
-    "pytest-cov>=5",
-    "pyyaml>=6",
-    "ruff>=0.6",
-    "typesafe-sdk>=0.7.1",
-    "ty>=0.0.1",
-]
-
-[tool.pytest.ini_options]
-addopts = "-m \"not jev\" --cov=pile --cov=frontier --cov=claude_config --cov=jev --cov=jevtools --cov=needs_uv --cov=stop_guard --cov=stamp --cov=skill_drift --cov=doc_refs --cov=gate_drift --cov=jev_lint --cov=extract --cov=rules --cov=run_eval --cov=collect --cov=serve --cov=thin --cov=prereg --cov=casetools --cov=evalcases --cov-report=term-missing"
-markers = ["jev: live evals against the TypeSafe API (uv run --group dev pytest -m jev)"]
-testpaths = ["tests"]
-
-[tool.coverage.run]
-# thin.py runs each mutant in a forked child that ends with os._exit; this saves the child's coverage first.
-patch = ["_exit"]
-
-[tool.coverage.report]
-fail_under = 100
-show_missing = true
-exclude_also = ["if __name__ == .__main__.:"]
-
-[tool.ty.environment]
-# Scripts import each other as top-level modules (hooks and `uv run` put scripts/ on sys.path).
-extra-paths = ["scripts", "scripts/lint"]
-
-[tool.ty.src]
-include = ["scripts"]
-
-[tool.ruff]
-line-length = 120
+dependencies = ["typesafe-sdk==0.7.1"]

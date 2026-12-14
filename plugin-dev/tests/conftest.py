@@ -13,15 +13,16 @@ from pathlib import Path
 import pytest
 from typesafe_sdk import SystemOneResponse
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
-sys.path.insert(0, str(Path(__file__).parent.parent / "scripts" / "lint"))
-sys.path.insert(0, str(Path(__file__).parent.parent / "scripts" / "review_diff"))
+# The shipped plugin lives beside this dev project, in ../plugin; the tests stay out of what installs.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugin" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugin" / "scripts" / "lint"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugin" / "scripts" / "review_diff"))
 
 import pile
 from casetools import sandbox
 from jevtools import core
 
-PLUGIN_ROOT = Path(__file__).parent.parent
+PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "plugin"
 
 
 def evals_dir() -> Path:
@@ -245,6 +246,7 @@ name = "acme"
 repo = "acme/skills"
 role = "input"
 license = "MIT"
+copyright = "Copyright (c) 2026 Acme Corp"
 pin = "{first}"
 feeds = {{ "skills/to-spec" = ["spec"], "skills/to-tickets" = ["slice", "spec"] }}
 

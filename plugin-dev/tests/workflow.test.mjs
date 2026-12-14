@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-const source = readFileSync(new URL('../workflows/review-changes.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../../plugin/workflows/review-changes.js', import.meta.url), 'utf8')
 const AsyncFunction = (async () => {}).constructor
 const script = new AsyncFunction('args', 'agent', 'parallel', 'pipeline', 'phase', 'log', source.replace('export const meta', 'const meta'))
 
@@ -310,7 +310,7 @@ test('the minor cap keeps the reviewer\'s listed order, however the survivors we
 })
 
 test('the default guide the reviewers get is the one the REVIEW.md starter writes out', async () => {
-  const starter = readFileSync(new URL('../skills/setup/references/review-md.md', import.meta.url), 'utf8')
+  const starter = readFileSync(new URL('../../plugin/skills/setup/references/review-md.md', import.meta.url), 'utf8')
   const { prompts } = await run({}, reviewers())
   const defaults = prompts['Standards reviewer'].split('Review guide (defaults; the base has no REVIEW.md):\n')[1].split('\n').slice(0, 4)
   const sections = Object.fromEntries(starter.split('\n## ').slice(1).map(part => [part.split('\n')[0], part.split('\n').slice(1).join(' ').trim()]))
@@ -422,7 +422,7 @@ test('without a Checks section, or with every check untriggered, review runs as 
 })
 
 test('the check the REVIEW.md starter shows parses as one check of the documented shape', async () => {
-  const starter = readFileSync(new URL('../skills/setup/references/review-md.md', import.meta.url), 'utf8')
+  const starter = readFileSync(new URL('../../plugin/skills/setup/references/review-md.md', import.meta.url), 'utf8')
   const example = starter.split('\n## Checks\n\n')[2].split('\n```')[0]
   assert.match(example, /^- \*\*[\w-]+\*\*: Trigger: .+\. Check: .+\? Source: .+\.$/)
   const { result, prompts } = await run({}, reviewers({ scope: { ...SCOPE, guide: { ...GUIDE, checks: example } } }))

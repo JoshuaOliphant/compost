@@ -4,8 +4,9 @@
 
 pytest, adopted from the existing suite.
 
-- The plugin's tests live in `plugin/tests/`. Shared fixtures are in `plugin/tests/conftest.py`,
-  which also puts `plugin/scripts/` on the import path.
+- The plugin's Python tests live in `plugin-dev/tests/`, outside what installs. Shared fixtures are in
+  `plugin-dev/tests/conftest.py`, which also puts `plugin/scripts/` on the import path. The mods' tests
+  stay in `plugin/tests/`, where `claude plugin test` runs them.
 - The repo-level scripts (version check, smoke) keep their tests in `scripts/tests/`, collected
   by the root `pytest` run. Eval harnesses live in compost-evals, not here.
 - Each acceptance criterion AC-N maps to a test node id or parametrize id, recorded in the
@@ -18,16 +19,16 @@ pytest, adopted from the existing suite.
 
 | Gate | Command | Status |
 |---|---|---|
-| Coverage | `cd plugin && uv run --group dev pytest` | passing |
+| Coverage | `cd plugin-dev && uv run --group dev pytest` | passing |
 | Repo tests | `uv run --group dev pytest -q` (version check, smoke script) | passing |
 | Lint | `uv run --group dev ruff check .` | passing |
 | Format | `uv run --group dev ruff format --check .` | passing |
 
-Held-back tests: `uv run --project plugin --group dev pytest --no-cov -p no:cacheprovider {tests}`. This runs
+Held-back tests: `uv run --project plugin-dev --group dev pytest --no-cov -p no:cacheprovider {tests}`. This runs
 the given plugin test files from the repo root without the coverage threshold. Eval cases use it to judge an
 attempt's code against the held-back tests alone.
 
-The live Jev evals (`pytest -m jev`, from `plugin/`) are not a gate: they need a TypeSafe key (or an
+The live Jev evals (`pytest -m jev`, from `plugin-dev/`) are not a gate: they need a TypeSafe key (or an
 Ollaya server, though their floors were set on Jev) and the private compost-evals checkout.
 
 ## Run

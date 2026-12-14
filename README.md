@@ -133,7 +133,7 @@ that already exists starts at `implement`.
 | Source | Role |
 | --- | --- |
 | [mattpocock/skills](https://github.com/mattpocock/skills), [obra/superpowers](https://github.com/obra/superpowers), [cursor/plugins](https://github.com/cursor/plugins) (pstack), [imbue-ai/blueprint](https://github.com/imbue-ai/blueprint), [ray-amjad/skills](https://github.com/ray-amjad/skills), [swyxio/skills](https://github.com/swyxio/skills), [garrytan/gstack](https://github.com/garrytan/gstack), [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills), [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | input: text and ideas taken in, credited in [NOTICE](plugin/NOTICE) |
-| [imbue-ai/code-guardian](https://github.com/imbue-ai/code-guardian), [anthropics/skills](https://github.com/anthropics/skills), [vercel-labs/skills](https://github.com/vercel-labs/skills) | reference: watched for ideas, nothing taken yet |
+| [imbue-ai/code-guardian](https://github.com/imbue-ai/code-guardian) (no license, so ideas only, written independently), [anthropics/skills](https://github.com/anthropics/skills), [vercel-labs/skills](https://github.com/vercel-labs/skills) | reference: watched for ideas, nothing taken yet |
 | [JoshuaOliphant/claude-plugins](https://github.com/JoshuaOliphant/claude-plugins) | frozen: the retired plugins compost replaced, and its history before it moved here |
 
 The [upstream page](https://anoliphantneverforgets.com/skills/upstream) shows each source's pin
@@ -144,6 +144,7 @@ and every turn that moved one.
 ```
 .claude-plugin/marketplace.json   this repo is its own marketplace
 plugin/                           what installs: skills, agents, hooks, workflows, canon, scripts
+plugin-dev/                       the plugin's dev project and Python test suite, kept out of what installs
 plugin/canon/                     short essays the skills link to: tracer bullets, deep modules, seams, ...
 plugin/pile.toml                  upstream pins and which files fed which skill
 scripts/                          version-bump check, cloud setup, smoke test
@@ -155,7 +156,7 @@ docs/agents/                      how the compost skills work on compost itself
 compost is built with compost. Gates, from the repo root:
 
 ```sh
-(cd plugin && uv run --group dev pytest)   # plugin tooling, 100% coverage gate
+(cd plugin-dev && uv run --group dev pytest)   # plugin tooling, 100% coverage gate
 uv run --group dev pytest -q                # version check and smoke script tests
 uv run --group dev ruff check . && uv run --group dev ruff format --check .
 scripts/smoke                               # install the working tree into a throwaway config and drive one real turn

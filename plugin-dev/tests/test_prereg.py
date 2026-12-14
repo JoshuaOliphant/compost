@@ -5,7 +5,7 @@ import json
 
 import prereg
 import pytest
-from conftest import commit, run_git
+from conftest import PLUGIN_ROOT, commit, run_git
 
 REF = "a" * 40
 
@@ -303,7 +303,7 @@ def test_a_per_run_list_with_no_aggregate_is_refused():
 
 
 def test_the_skills_template_has_every_field_check_asks_for():
-    template = prereg.Path(__file__).parent.parent / "skills" / "experiment" / "references" / "prereg-template.toml"
+    template = PLUGIN_ROOT / "skills" / "experiment" / "references" / "prereg-template.toml"
     found = prereg.problems(prereg.tomllib.loads(template.read_text()))
     assert "subject.ref must be the full 40-character SHA under test, not a branch or short SHA" in found
     assert "controls[0] still holds the template placeholder <control>" in found

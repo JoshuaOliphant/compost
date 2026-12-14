@@ -16,10 +16,12 @@ that repo; `#N` references in old commit messages were rewritten to `JoshuaOliph
 ```
 compost/
 ├── .claude-plugin/marketplace.json   # one plugin, source ./plugin; carries no version
-├── plugin/                           # what installs: skills, agents, hooks, workflows, canon, scripts, tests
+├── plugin/                           # what installs: skills, agents, hooks, workflows, canon, scripts, mod tests
 │   ├── .claude-plugin/plugin.json    # the version's source of truth
 │   ├── CHANGELOG.md CONTEXT.md NOTICE README.md pile.toml
-│   └── pyproject.toml                # the plugin's dev group and its 100% coverage gate
+│   ├── LICENSE                       # MIT, a copy of the root LICENSE, which the plugin directory needs here
+│   └── pyproject.toml uv.lock        # runtime only: the Stop hook's pinned typesafe-sdk, run with uv --frozen
+├── plugin-dev/                       # the plugin's dev group, Python tests, and 100% coverage gate
 ├── scripts/check_version_bumps.py    # CI on PRs into main: version above main's, with a changelog entry
 ├── scripts/smoke                     # installs the working tree into a throwaway config and drives one turn
 ├── docs/agents/                      # how the compost skills work in this repo
@@ -41,7 +43,7 @@ uses the aliases `opus` / `sonnet` / `haiku` / `fable`.
 
 `plugin/.claude-plugin/plugin.json` is the only version. Neither marketplace entry carries one.
 
-When changing anything under `plugin/` outside `plugin/tests/`:
+When changing anything under `plugin/` outside `plugin/tests/` (the mods' tests; the Python suite is in `plugin-dev/`):
 1. Bump the version in `plugin/.claude-plugin/plugin.json`.
 2. Add a `## [<new version>] - YYYY-MM-DD` section to `plugin/CHANGELOG.md`, in the same commit as
    the bump. Format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): newest first,

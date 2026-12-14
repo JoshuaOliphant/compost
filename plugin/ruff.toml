@@ -1,0 +1,2 @@
+# Lint settings for the shipped scripts (the dev project, with the rest of its settings, is ../plugin-dev).
+line-length = 120
