@@ -5,7 +5,6 @@ import hashlib
 import ipaddress
 import json
 import os
-import subprocess
 import tempfile
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
@@ -25,8 +24,11 @@ TYPESAFE_URL = "https://api.typesafe.ai"
 BASE_URL_VAR = "TYPESAFE_BASE_URL"
 # Sent to a server other than TypeSafe instead of a real key; Ollaya accepts any key unless OLLAYA_API_KEY is set.
 LOCAL_KEY = "local"
-ENV_VAR = "TYPESAFE_API_KEY"
-KEYCHAIN_SERVICE = "typesafe"
+# The key is the plugin's sensitive userConfig option. Claude Code puts it in each hook's environment under
+# OPTION_VAR, and scripts/session_env.sh copies it there for the scripts Claude runs. No other place counts as the
+# key: the plugin directory refuses a plugin that sends a credential it found on the user's machine.
+OPTION = "typesafe_api_key"
+OPTION_VAR = f"CLAUDE_PLUGIN_OPTION_{OPTION.upper()}"
 CACHE = Path.home() / ".cache" / "compost" / "jev-cache.json"
 # The most options one Choice may carry. typesafe-sdk 0.7.1 does not encode the API's cap, so this is the
 # lower of the two values compost has used (250 and 254); see the ruling on issue #105.
@@ -65,29 +67,16 @@ def refused_placeholder(error: Exception) -> str:
     if not isinstance(error, TypeSafeAuthenticationError) or url == TYPESAFE_URL or carries_key(url):
         return ""
     return (
-        f"; {url} wants a key, and compost sends an exported {ENV_VAR} only over HTTPS or to this machine, "
+        f"; {url} wants a key, and compost sends the {OPTION} option only over HTTPS or to this machine, "
         "so put the server behind HTTPS or tunnel it to localhost"
     )
 
 
 def resolve_key() -> str | None:
-    exported = os.environ.get(ENV_VAR)
+    key = os.environ.get(OPTION_VAR) or None
     if base_url() != TYPESAFE_URL:
-        # Never the Keychain's TypeSafe key, and an exported one only where carries_key allows.
-        return exported if exported and carries_key(base_url()) else LOCAL_KEY
-    if exported:
-        return exported
-    try:
-        result = subprocess.run(
-            ["security", "find-generic-password", "-s", KEYCHAIN_SERVICE, "-w"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except FileNotFoundError:
-        return None
-    key = result.stdout.strip()
-    return key if result.returncode == 0 and key else None
+        return key if key and carries_key(base_url()) else LOCAL_KEY
+    return key
 
 
 def cache_key(tool: str, state: dict, questions: dict) -> str:
@@ -176,11 +165,9 @@ class Jev:
 
 
 MISSING_KEY = (
-    f"{ENV_VAR} is not set and no Keychain item '{KEYCHAIN_SERVICE}' exists; get a key at "
-    f"https://docs.typesafe.ai, then store it with: security add-generic-password -s {KEYCHAIN_SERVICE} "
-    f'-a "$USER" -w  (or export {ENV_VAR} where the Keychain is unavailable); or run Ollaya locally and set '
-    f"{BASE_URL_VAR} and {MODEL_VAR}, which needs a key only if it sets OLLAYA_API_KEY "
-    "(compost's README, Jev tools)"
+    f"no TypeSafe key is set; get one at https://docs.typesafe.ai and enter it with /plugin configure compost "
+    f"(the {OPTION} option); or run Ollaya locally and set {BASE_URL_VAR} and {MODEL_VAR}, which needs a key only "
+    "if it sets OLLAYA_API_KEY (compost's README, Jev tools)"
 )
 
 

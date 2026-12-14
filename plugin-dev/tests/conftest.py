@@ -110,6 +110,7 @@ def typesafe_server(request, monkeypatch):
     if request.node.get_closest_marker("jev") is None:
         monkeypatch.delenv(core.BASE_URL_VAR, raising=False)
         monkeypatch.delenv(core.MODEL_VAR, raising=False)
+        monkeypatch.delenv(core.OPTION_VAR, raising=False)
 
 
 def choice(chosen: str, options=(), confidence: float = 0.9, *, probabilities: dict | None = None) -> dict:

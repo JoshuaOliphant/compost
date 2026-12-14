@@ -82,8 +82,10 @@ hooks, and the bundled browser diff review and Python semantic lint.
   their dependencies on first use.
 - **An issue tracker**: GitHub (via `gh`), GitLab, Linear (via its connector), or local files.
   `compost:setup` asks which.
-- **Optional**: a TypeSafe key in `TYPESAFE_API_KEY` or the macOS Keychain item `typesafe` for the
-  Jev tools, or a local [Ollaya](https://github.com/ollaya-dev/ollaya) server instead. Without
+- **Python 3.11 or later**, already installed where uv can find it, for the Stop hook and the Jev
+  tools.
+- **Optional**: a TypeSafe key, entered as the plugin's `typesafe_api_key` option when you enable
+  compost or later with `/plugin configure compost`, for the Jev tools, or a local [Ollaya](https://github.com/ollaya-dev/ollaya) server instead. Without
   either, everything still works.
 - **Optional**: plugin hooks modules (`CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1` while they roll out)
   for the skill-drift collector and `compost:deepen`'s candidate cards. Without them, those two

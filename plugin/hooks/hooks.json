@@ -1,6 +1,17 @@
 {
-  "description": "compost stop-guard: during a compost:implement run, a stop that waits on the user for anything but an allowed stop is sent back to post a ruling and continue. skill-drift: after each turn that loaded a skill, Jev judges the turn for skill drift and hits go to ~/.claude/skill-drift/. architecture-review: compost:deepen shows its deepening candidates as cards in a pane.",
+  "description": "session-env: at session start, the TypeSafe key you entered as the typesafe_api_key option is put in Claude's shell for the Jev scripts. compost stop-guard: during a compost:implement run, a stop that waits on the user for anything but an allowed stop is sent back to post a ruling and continue. skill-drift: after each turn that loaded a skill, Jev judges the turn for skill drift and hits go to ~/.claude/skill-drift/. architecture-review: compost:deepen shows its deepening candidates as cards in a pane.",
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/session_env.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

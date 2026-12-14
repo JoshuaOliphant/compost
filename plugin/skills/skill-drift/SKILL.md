@@ -43,9 +43,8 @@ so a skill already fixed stops producing patterns from its old text.
    `unreadable` counts, then check that the mod could have run, because a quiet log and a dead
    mod look the same: `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` is `1` in the environment or in the
    `env` block of `~/.claude/settings.json`, compost's installed version ships
-   `hooks/skill-drift.ts`, and a TypeSafe key exists in `TYPESAFE_API_KEY` or, failing that, in
-   the `typesafe` keychain entry (`security find-generic-password -s typesafe` exits 0), or
-   `TYPESAFE_BASE_URL` names another server such as Ollaya (which needs a key only if it sets
+   `hooks/skill-drift.ts`, and the plugin's `typesafe_api_key` option is set (`/plugin configure compost`
+   shows it; never ask for its value), or `TYPESAFE_BASE_URL` names another server such as Ollaya (which needs a key only if it sets
    `OLLAYA_API_KEY`). Name the check that failed, or say all three passed. A scheduled run cannot
    prove the module loaded; when every check passes, call it a quiet stretch. Then go straight to
    the digest in step 6.

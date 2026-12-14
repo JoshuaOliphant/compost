@@ -16,7 +16,7 @@ import pytest
 import stamp
 import yaml
 from conftest import PLUGIN_ROOT, commit
-from jevtools import meta
+from jevtools import core, meta
 
 LOCAL_ONLY = {"tests", ".venv", ".pytest_cache", "__pycache__"}
 SHIPPED = (
@@ -818,6 +818,93 @@ def test_the_stop_hook_runs_stop_guard_from_the_plugins_own_lock_and_names_no_ot
     assert "# /// script" not in (PLUGIN_ROOT / "scripts" / "stop_guard.py").read_text()
 
 
+def test_the_typesafe_key_is_a_sensitive_optional_userconfig_option():
+    manifest = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text())
+    option = manifest["userConfig"]["typesafe_api_key"]
+    assert option["type"] == "string" and option["sensitive"] is True and not option.get("required", False)
+    assert option["title"] and option["description"]
+    assert core.OPTION == "typesafe_api_key"
+    assert core.OPTION_VAR == f"CLAUDE_PLUGIN_OPTION_{core.OPTION.upper()}"
+
+
+def session_start_command():
+    hooks = json.loads((PLUGIN_ROOT / "hooks" / "hooks.json").read_text())["hooks"]["SessionStart"]
+    (command,) = [hook["command"] for entry in hooks for hook in entry["hooks"]]
+    return command
+
+
+def run_session_start(tmp_path, **env):
+    """Runs the SessionStart hook's own command the way Claude Code does, then has bash source what it wrote."""
+    environ = {"PATH": os.environ["PATH"], "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT), **env}
+    ran = subprocess.run(
+        ["/bin/sh", "-c", session_start_command()], capture_output=True, text=True, env=environ, cwd=tmp_path
+    )
+    return ran
+
+
+@pytest.mark.parametrize(
+    "key",
+    [pytest.param("ts-abc123", id="plain"), pytest.param("it's $HOME `x` a b;c", id="quotes-dollars-spaces")],
+)
+def test_session_start_hands_the_option_to_claudes_shell_exactly(tmp_path, key):
+    env_file = tmp_path / "session-env.sh"
+    env_file.write_text("export ALREADY=there\n")
+    ran = run_session_start(tmp_path, CLAUDE_ENV_FILE=str(env_file), **{core.OPTION_VAR: key})
+    assert (ran.returncode, ran.stdout, ran.stderr) == (0, "", "")
+    lines = env_file.read_text().splitlines()
+    assert lines[0] == "export ALREADY=there" and len(lines) == 2
+    sourced = subprocess.run(
+        ["bash", "-c", f'. "$1"; printf %s "${core.OPTION_VAR}"', "bash", str(env_file)],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ["PATH"]},
+        check=True,
+    )
+    assert sourced.stdout == key
+
+
+def test_session_start_writes_nothing_without_an_env_file(tmp_path):
+    ran = run_session_start(tmp_path, **{core.OPTION_VAR: "ts-abc123"})
+    assert (ran.returncode, ran.stdout, ran.stderr) == (0, "", "")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_session_start_without_the_option_clears_a_key_an_earlier_session_exported(tmp_path):
+    env_file = tmp_path / "session-env.sh"
+    env_file.write_text(f"export {core.OPTION_VAR}='ts-removed'\n")
+    ran = run_session_start(tmp_path, CLAUDE_ENV_FILE=str(env_file))
+    assert (ran.returncode, ran.stdout, ran.stderr) == (0, "", "")
+    sourced = subprocess.run(
+        ["bash", "-c", f'. "$1"; printf %s "${{{core.OPTION_VAR}-unset}}"', "bash", str(env_file)],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ["PATH"]},
+        check=True,
+    )
+    assert sourced.stdout == "unset"
+
+
+KEY_SOURCES = re.compile(r"TYPESAFE_API_KEY|Keychain|keychain|find-generic-password|add-generic-password")
+
+
+def test_no_shipped_file_names_an_exported_key_or_the_keychain_as_the_key_source():
+    """The directory holds a plugin that sends a credential it read from the user's machine; the key comes from
+    userConfig alone. The option's own variable, CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY, is not a match."""
+    shipped = [PLUGIN_ROOT / "README.md", PLUGIN_ROOT.parent / "README.md"] + [
+        path
+        for folder in SHIPPED_CODE
+        for path in (PLUGIN_ROOT / folder).rglob("*")
+        if path.is_file() and "__pycache__" not in path.parts
+    ]
+    named = sorted(
+        f"{path.relative_to(PLUGIN_ROOT.parent)}:{number}"
+        for path in shipped
+        for number, line in enumerate(path.read_text(errors="ignore").splitlines(), 1)
+        if KEY_SOURCES.search(line.replace(core.OPTION_VAR, ""))
+    )
+    assert named == []
+
+
 def test_the_plugins_project_pins_its_runtime_exactly_and_locks_a_wheel_for_every_package():
     import tomllib
 
@@ -862,7 +949,8 @@ def test_the_readme_discloses_every_host_the_key_and_every_place_compost_writes(
     section = readme.split("## What compost runs and sends\n", 1)[1].split("\n## ", 1)[0]
     manifest = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text())
     assert [host for host in manifest["network"]["hosts"] if f"`{host}`" not in section] == []
-    assert "`TYPESAFE_API_KEY`" in section and "Keychain" in section
+    assert f"`{core.OPTION}`" in section and "`CLAUDE_ENV_FILE`" in section
+    assert "Python 3.11 or later" in section
     home_paths = {
         "~/" + "/".join(re.findall(r'"([^"]+)"', chain))
         for path in (PLUGIN_ROOT / "scripts").rglob("*.py")
