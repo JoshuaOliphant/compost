@@ -175,8 +175,9 @@ def test_notice_carries_each_sources_copyright_line_and_the_mit_permission_notic
     assert notice.endswith("OTHER DEALINGS IN THE\nSOFTWARE.\n")
 
 
-def test_notice_leaves_out_the_mit_permission_notice_when_no_listed_source_is_mit(pile_file):
-    pile_file.write_text(pile_file.read_text().replace('license = "MIT"', 'license = "Apache-2.0"'))
+@pytest.mark.parametrize("license", ["Apache-2.0", "none published"], ids=["sorts-before-mit", "sorts-after-mit"])
+def test_notice_leaves_out_the_mit_permission_notice_when_no_listed_source_is_mit(pile_file, license):
+    pile_file.write_text(pile_file.read_text().replace('license = "MIT"', f'license = "{license}"'))
     assert "Permission is hereby granted" not in pile.render_notice(pile.load(pile_file).sources)
 
 

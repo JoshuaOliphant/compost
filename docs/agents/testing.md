@@ -51,7 +51,7 @@ in its docstring and `scripts/smoke --help`.
 
 ## Coverage
 
-Threshold: 100% line coverage, enforced by `fail_under = 100` in `plugin/pyproject.toml`. The repo-level scripts
+Threshold: 100% line coverage, enforced by `fail_under = 100` in `plugin-dev/pyproject.toml`. The repo-level scripts
 are not gated; new Python there still aims for 100%. It is a gate, not a target to pad: when reaching it would take
 tests that prove nothing, bring the uncovered lines to the user with a proposed exclusion or a
 lower threshold. When running unattended, under `compost:implement`, or as a worker, post the
@@ -72,11 +72,14 @@ Tool: thin.py survivors, compost's own. Status: working, last proved on this too
 behavior, equivalent, or excluded. The exclusions above apply to mutants too.
 
 Run: the Python steps in compost's mutation reference
-(`plugin/skills/verify/references/mutation.md`) from `plugin/`, with
-`--paths scripts` and the plain `pytest` collecting contexts for every module `addopts` covers
+(`plugin/skills/verify/references/mutation.md`) from `plugin-dev/`, with
+`--paths ../plugin/scripts` and the plain `pytest` collecting contexts for every module `addopts` covers
 (`uv run --group dev python -m pytest -q -p no:cacheprovider --cov-context=test --cov-report= --cov-fail-under=0`).
 Covers `plugin/scripts/` only; the TypeScript hooks and workflows
 get only `compost:build`'s walk by hand.
+`thin.py survivors` reads the diff with `git diff --relative`, which drops paths outside `plugin-dev/`,
+so until it takes sources above its directory, run it from a driver that supplies the changed lines of
+`../plugin/scripts` (OLI-422 tracks the fix).
 
 Sorted on JoshuaOliphant/claude-plugins#123: the 11 survivors are equivalent. `workers` 1 to 2 on the baseline's single job;
 `strays[0]` to `[-1]` and `- named` to `^`, as on cb0b2ef; `len(new) > 1` to `!= 1`, since a hunk
