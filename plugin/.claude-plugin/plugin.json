@@ -1,13 +1,42 @@
 {
   "name": "compost",
-  "version": "0.76.0",
+  "version": "0.79.0",
   "description": "One software-engineering workflow composted from Matt Pocock's skills, superpowers, pstack, Imbue's blueprint, and autonomous-sdlc: specs with BDD acceptance criteria, tracer-bullet issues in your tracker, builds that fit tests into the existing suite, automatic subagent review, browser diff review, semantic lint for Python, a prune skill that keeps docs to what the code can't say, and a turn skill that works in upstream changes.",
   "author": {
     "name": "Joshua Oliphant",
     "email": "joshua.oliphant@hey.com"
   },
-  "keywords": ["sdlc", "spec", "bdd", "issues", "code-review", "subagents", "domain-driven-design", "tracer-bullets"],
+  "keywords": [
+    "sdlc",
+    "spec",
+    "bdd",
+    "issues",
+    "code-review",
+    "subagents",
+    "domain-driven-design",
+    "tracer-bullets"
+  ],
   "license": "MIT",
   "types": "./types/index.d.ts",
-  "repository": "https://github.com/JoshuaOliphant/compost"
+  "repository": "https://github.com/JoshuaOliphant/compost",
+  "network": {
+    "hosts": [
+      "api.typesafe.ai",
+      "pypi.org",
+      "files.pythonhosted.org",
+      "github.com",
+      "api.github.com",
+      "raw.githubusercontent.com",
+      "cdn.tailwindcss.com",
+      "cdn.jsdelivr.net"
+    ]
+  },
+  "userConfig": {
+    "typesafe_api_key": {
+      "type": "string",
+      "title": "TypeSafe API key",
+      "description": "Optional. Lets compost ask TypeSafe's Jev decision model (stop-guard, skill-drift, the Jev tools). Get one at https://docs.typesafe.ai. Leave empty to skip Jev or to use a local Ollaya server.",
+      "sensitive": true
+    }
+  }
 }

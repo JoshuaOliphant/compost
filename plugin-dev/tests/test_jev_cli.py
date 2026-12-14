@@ -30,13 +30,13 @@ def placing(state, questions):
 
 
 def test_status_reports_a_key_without_calling_the_api(monkeypatch, capsys):
-    monkeypatch.setenv("TYPESAFE_API_KEY", "k")
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY", "k")
     assert jev.main(["status"]) == 0
     assert capsys.readouterr().out.startswith("jev ready: jev-latest at https://api.typesafe.ai; 11 tools available")
 
 
 def test_status_against_a_local_server_needs_no_key(monkeypatch, capsys):
-    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY", raising=False)
     monkeypatch.setenv("PATH", "")
     monkeypatch.setenv("TYPESAFE_BASE_URL", "http://localhost:11435")
     monkeypatch.setenv("TYPESAFE_DEFAULT_MODEL", "winnow:e4b")
@@ -44,15 +44,15 @@ def test_status_against_a_local_server_needs_no_key(monkeypatch, capsys):
     assert capsys.readouterr().out.startswith("jev configured (not contacted): winnow:e4b at http://localhost:11435;")
 
 
-def test_status_without_a_key_exits_3_and_says_how_to_store_one(monkeypatch, capsys):
-    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+def test_status_without_a_key_exits_3_and_says_how_to_set_one(monkeypatch, capsys):
+    monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY", raising=False)
     monkeypatch.setenv("PATH", "")
     assert jev.main(["status"]) == jev.EXIT_UNAVAILABLE
-    assert "security add-generic-password -s typesafe" in capsys.readouterr().err
+    assert "/plugin configure compost" in capsys.readouterr().err
 
 
 def test_status_exits_3_when_the_client_cannot_start(monkeypatch, capsys):
-    monkeypatch.setenv("TYPESAFE_API_KEY", "k")
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY", "k")
     for name in ("HTTPS_PROXY", "https_proxy"):
         monkeypatch.setenv(name, "ftp://127.0.0.1:1")
     assert jev.main(["status"]) == jev.EXIT_UNAVAILABLE
@@ -157,7 +157,7 @@ def refuse(error):
     ],
 )
 def test_unavailable_jev_exits_3_with_one_line_saying_to_judge_yourself(cache_dir, repo, monkeypatch, capsys, factory):
-    monkeypatch.setenv("TYPESAFE_API_KEY", "k")
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY", "k")
     for name in ("HTTPS_PROXY", "https_proxy"):
         monkeypatch.setenv(name, "ftp://127.0.0.1:1")
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"repo": str(repo), "criterion": "c"})))

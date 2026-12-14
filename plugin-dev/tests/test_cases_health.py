@@ -253,12 +253,16 @@ DETACHED = (
 
 
 def test_a_descendant_that_left_the_group_does_not_hang_the_timeout(tmp_path, monkeypatch):
-    monkeypatch.setattr(score_module, "STOP_WAIT", 0.5)
+    monkeypatch.setattr(score_module, "STOP_WAIT", 0.1)
     pid = tmp_path / "detached.pid"
     (tmp_path / "detach.py").write_text(DETACHED)
+    # The command says it is waiting only once the descendant has left the group, so the timeout always meets one.
+    detached = (
+        f"python3 detach.py {pid} 30 & while [ ! -s {pid} ]; do sleep 0.01; done; echo waiting on port; sleep 300"
+    )
     try:
-        passed, tail = run_command(f"python3 detach.py {pid} 30 & echo waiting on port; sleep 300", tmp_path, timeout=1)
-        assert not passed and "waiting on port" in tail and tail.endswith("[timed out after 1s]")
+        passed, tail = run_command(detached, tmp_path, timeout=0.5)
+        assert not passed and "waiting on port" in tail and tail.endswith("[timed out after 0.5s]")
     finally:
         os.kill(int(pid.read_text()), signal.SIGKILL)
 

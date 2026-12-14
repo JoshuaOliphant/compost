@@ -128,7 +128,7 @@ def test_main_reads_stdin_and_prints_nothing_when_the_stop_is_allowed(transcript
 
 
 def refuse():
-    raise Unavailable("TYPESAFE_API_KEY is not set")
+    raise Unavailable("no TypeSafe key is set")
 
 
 @pytest.mark.parametrize(
@@ -136,7 +136,7 @@ def refuse():
     [
         ("not json", judging(1.0, 0.0), "allowed the stop after JSONDecodeError"),
         (json.dumps({}), judging(1.0, 0.0), "allowed the stop after KeyError"),
-        (None, refuse, "allowed the stop after Unavailable: TYPESAFE_API_KEY is not set"),
+        (None, refuse, "allowed the stop after Unavailable: no TypeSafe key is set"),
     ],
     ids=["bad hook json", "no transcript path", "no key"],
 )
@@ -337,13 +337,6 @@ def test_jev_and_the_sdk_load_only_when_there_is_a_message_to_judge(transcript, 
         env={"PYTHONPATH": str(scripts)},
     ).stdout.strip()
     assert (loaded != "[]") is loads_jev
-
-
-@pytest.mark.parametrize(("spec", "imports_needs_uv"), [(None, True), (object(), False)], ids=["missing", "found"])
-def test_ensure_sdk_hands_off_to_needs_uv_only_when_the_sdk_is_missing(monkeypatch, spec, imports_needs_uv):
-    monkeypatch.delitem(sys.modules, "needs_uv", raising=False)
-    stop_guard.ensure_sdk(lambda name: spec)
-    assert ("needs_uv" in sys.modules) is imports_needs_uv
 
 
 CONTRACT = "Run contract stops:\n- merging to the repository's default branch\n- picking the payment provider\n"

@@ -47,8 +47,9 @@ def test_the_hook_targets_the_same_server_model_and_placeholder_key_as_core():
     assert constants["TYPESAFE_URL"] == core.TYPESAFE_URL
     assert constants["DEFAULT_MODEL"] == core.DEFAULT_MODEL
     assert constants["LOCAL_KEY"] == core.LOCAL_KEY
-    for variable in (core.BASE_URL_VAR, core.MODEL_VAR, core.ENV_VAR):
+    for variable in (core.BASE_URL_VAR, core.MODEL_VAR):
         assert f"$.env.get('{variable}')" in source
+    assert constants["KEY_OPTION"] == core.OPTION
 
 
 def test_every_compost_skill_reaches_jev_whole():
@@ -74,3 +75,6 @@ def test_the_hooks_module_validates_and_passes_its_engine_tests(command):
         ["claude", "plugin", command, str(PLUGIN_ROOT)], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stdout + result.stderr
+    if command == "validate":  # the plugin directory's checks: no TypeScript warning, only the icon left for Joshua
+        assert re.findall(r"error TS\d+.*", result.stdout) == []
+        assert re.findall(r"\(([A-Z][A-Z_]{3,})\)", result.stdout) == ["ICON_MISSING"]

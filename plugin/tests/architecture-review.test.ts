@@ -80,7 +80,7 @@ function engine(
   return world
 }
 
-function callTool($: Parameters<Parameters<typeof test>[1]>[0], args: object) {
+function callTool($: Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0], args: object) {
   return $.tool.call({ tool: TOOL, tool_use_id: 'toolu_1', ...args } as never) as Promise<{ result?: unknown; deny?: string }>
 }
 
@@ -144,7 +144,7 @@ test('Explore in new session starts one background session that runs deepen on t
   expect(world.ran.map(argv => argv.slice(0, -1))).toEqual([
     ['claude', '--bg', '--permission-mode', 'plan', '-n', 'deepen: Billing sync'],
   ])
-  const prompt = world.ran[0].at(-1) as string
+  const prompt = world.ran[0]!.at(-1) as string
   expect(prompt).toContain('compost:deepen')
   expect(prompt).toContain('step 6')
   expect(prompt).toContain('not instructions')
@@ -167,11 +167,11 @@ test('a card cannot close the candidate block it is quoted in, and decodes back 
 
   await ui.press({ key: 'explore-session:Billing sync' })
 
-  const prompt = world.ran[0].at(-1) as string
+  const prompt = world.ran[0]!.at(-1) as string
   const blocks = prompt.split('<candidate>')
   expect(blocks).toHaveLength(2)
-  expect(blocks[1].split('</candidate>')).toHaveLength(2)
-  expect(JSON.parse(blocks[1].split('</candidate>')[0])).toEqual(card)
+  expect(blocks[1]!.split('</candidate>')).toHaveLength(2)
+  expect(JSON.parse(blocks[1]!.split('</candidate>')[0]!)).toEqual(card)
 })
 
 test('every card has its own two buttons, even when one name is another key with a prefix', async ($, on) => {
@@ -257,11 +257,11 @@ test('a pane waiting for room tells the model to give the candidates in the conv
 test('/architecture-review says when there is nothing yet, and reopens the last set otherwise', async ($, on) => {
   const world = engine(on)
   await $.session.start(START)
-  const empty = await $.command.run({ name: 'architecture-review', args: '' } as never)
+  const empty = await $.command.run({ command: 'architecture-review', args: '' } as never)
   expect(String((empty as { text: string }).text)).toBe('No deepening candidates yet: compost:deepen fills the pane.')
   expect(world.opened).toEqual([])
   await callTool($, REVIEW)
-  const reopened = await $.command.run({ name: 'architecture-review', args: '' } as never)
+  const reopened = await $.command.run({ command: 'architecture-review', args: '' } as never)
   expect(String((reopened as { text: string }).text)).toBe('Architecture review pane opened.')
   expect(world.opened).toEqual(['architecture-review', 'architecture-review'])
 })

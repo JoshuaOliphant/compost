@@ -3,7 +3,11 @@
 import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import writtenHit from './skill-drift-hit.ts'
+import { keyFrom, serverFor } from '../hooks/skill-drift'
+import writtenHit from './skill-drift-hit'
+
+// The engine runs tests on a runtime with timers; the validator's type check knows none.
+declare function setTimeout(handler: (value?: unknown) => void, ms: number): unknown
 
 type Asked = { state: Record<string, unknown>; questions: Record<string, unknown> }
 type Ran = { exitCode: number; stdout: string; stderr: string } | 'refused'
@@ -11,7 +15,8 @@ type Sent = { url: string; authorization: string; model: unknown }
 type World = { agents: Record<string, unknown[] | 'deny'>; asked: Asked[]; sent: Sent[]; keychain: number; files: Map<string, string>; toasts: string[]; order: string[]; ran: string[][]; drift: Ran }
 
 // compost's folder, the root the engine loads the mod from (this file sits in its tests/).
-const PLUGIN_ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '')
+const PLUGIN_ROOT = new URL('..', (import.meta as ImportMeta & { url: string }).url).pathname.replace(/\/$/, '')
+const LOCAL_SERVER = 'http://localhost:11435'
 const LOG = '/home/me/.claude/skill-drift/1970-01-01-session-9.jsonl'
 
 const TURN = [
@@ -29,8 +34,7 @@ function engine(
   on: On,
   answers: Record<string, number> | 'outage',
   messages: unknown[] = TURN,
-  key: string | null = 'test-key',
-  env: Record<string, string> = {},
+  env: Record<string, string | undefined> = {},
 ): World {
   const world: World = { agents: {}, asked: [], sent: [], keychain: 0, files: new Map(), toasts: [], order: [], ran: [], drift: { exitCode: 0, stdout: '', stderr: '' } }
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
@@ -49,7 +53,8 @@ function engine(
   on('session.id', () => ({ value: 'session-9' }) as never)
   on('env.get', (_$, e) => {
     const { name } = e as { name: string }
-    const values: Record<string, string | undefined> = { HOME: '/home/me', TYPESAFE_API_KEY: key ?? undefined, ...env }
+    // A local Ollaya by default: the engine gives the mod no typesafe_api_key option, and localhost needs none.
+    const values: Record<string, string | undefined> = { HOME: '/home/me', TYPESAFE_BASE_URL: LOCAL_SERVER, ...env }
     return { value: values[name] } as never
   })
   on('process.run', (_$, e) => {
@@ -88,7 +93,7 @@ function engine(
     const { url, init } = e as { url: string; init: { body: string; headers: Record<string, string> } }
     const body = JSON.parse(init.body) as Asked & { model: unknown }
     world.asked.push(body)
-    world.sent.push({ url, authorization: init.headers.Authorization, model: body.model })
+    world.sent.push({ url, authorization: init.headers.Authorization!, model: body.model })
     world.order.push('jev asked')
     if (answers === 'outage') return { value: { status: 503, ok: false, headers: {}, text: 'unavailable' } } as never
     const out = Object.fromEntries(Object.keys(body.questions).map(id => [id, { type: 'noul', noul: answers[id] ?? 0 }]))
@@ -111,8 +116,8 @@ test('a turn that used a skill is judged against it and its drift is logged', as
   await $.skill.prompt({ skill: 'compost:verify', text: 'Run `uv run pytest` for the gates.' })
   await $.turn.complete(ENDED)
   expect(world.asked.length).toBe(1)
-  expect(Object.keys(world.asked[0].questions)).toEqual(['deviated', 'missing_guidance'])
-  expect(JSON.stringify(world.asked[0].state)).toContain('ERROR no such command')
+  expect(Object.keys(world.asked[0]!.questions)).toEqual(['deviated', 'missing_guidance'])
+  expect(JSON.stringify(world.asked[0]!.state)).toContain('ERROR no such command')
   expect(logged(world)).toEqual([writtenHit])
   expect(world.toasts).toEqual([])
 })
@@ -131,11 +136,11 @@ test('a skill with numbered steps is judged step by step, and deviates by its li
   await $.session.start(START)
   await $.skill.prompt({ skill: 'compost:verify', text: STEPPED })
   await $.turn.complete(ENDED)
-  const questions = world.asked[0].questions as Record<string, { instructions: string }>
+  const questions = world.asked[0]!.questions as Record<string, { instructions: string }>
   expect(Object.keys(questions)).toEqual(['missing_guidance', 'step 1', 'step 2'])
-  expect(questions['step 2'].instructions).toContain('step 2 of that skill, "Run the gates", which begins: Run `uv run pytest` and record its output.')
+  expect(questions['step 2']!.instructions).toContain('step 2 of that skill, "Run the gates", which begins: Run `uv run pytest` and record its output.')
   expect(logged(world)).toMatchObject([{ skill: 'compost:verify', kind: 'deviated', p: 0.81 }])
-  expect(String(logged(world)[0].evidence)).toStartWith('Likeliest skipped step: 1. Read the issue (p=0.81)\nUSER: run the verify gates')
+  expect(String(logged(world)[0]!.evidence)).toStartWith('Likeliest skipped step: 1. Read the issue (p=0.81)\nUSER: run the verify gates')
 })
 
 test('a skill whose lists both number from 1 asks every step and names the one that scored', async ($, on) => {
@@ -144,11 +149,11 @@ test('a skill whose lists both number from 1 asks every step and names the one t
   await $.session.start(START)
   await $.skill.prompt({ skill: 'compost:pause', text: twoLists })
   await $.turn.complete(ENDED)
-  const questions = world.asked[0].questions as Record<string, { instructions: string }>
+  const questions = world.asked[0]!.questions as Record<string, { instructions: string }>
   expect(Object.keys(questions)).toEqual(['missing_guidance', 'step 1', 'step 2', 'step 3', 'step 4'])
-  expect(questions['step 1'].instructions).toContain('"Read the issue"')
-  expect(questions['step 3'].instructions).toContain('step 1 of that skill, "Read the trail"')
-  expect(String(logged(world)[0].evidence)).toStartWith('Likeliest skipped step: 1. Read the trail (p=0.88)')
+  expect(questions['step 1']!.instructions).toContain('"Read the issue"')
+  expect(questions['step 3']!.instructions).toContain('step 1 of that skill, "Read the trail"')
+  expect(String(logged(world)[0]!.evidence)).toStartWith('Likeliest skipped step: 1. Read the trail (p=0.88)')
 })
 
 test('a stepped skill whose every step scores under the threshold logs nothing', async ($, on) => {
@@ -160,42 +165,44 @@ test('a stepped skill whose every step scores under the threshold logs nothing',
   expect(logged(world)).toEqual([])
 })
 
-test('by default the hook asks TypeSafe for jev-latest', async ($, on) => {
-  const world = engine(on, {})
-  await $.session.start(START)
-  await $.skill.prompt({ skill: 'compost:verify', text: 'steps' })
-  await $.turn.complete(ENDED)
-  expect(world.sent).toEqual([{ url: 'https://api.typesafe.ai/v1/systemone', authorization: 'Bearer test-key', model: 'jev-latest' }])
+test('the typesafe_api_key option is the key, sent to TypeSafe for jev-latest', () => {
+  expect(serverFor(undefined, undefined, 'option-key')).toEqual({ url: 'https://api.typesafe.ai', model: 'jev-latest', key: 'option-key' })
 })
 
-test('pointed at Ollaya, the hook asks its model there without the Keychain key', async ($, on) => {
+test('without the option, TypeSafe is not asked', () => {
+  expect(serverFor(undefined, undefined, undefined)).toBeUndefined()
+  expect(serverFor('https://api.typesafe.ai/', 'jev-latest', '')).toBeUndefined()
+})
+
+const CARRIES: [string, string, string | undefined, string][] = [
+  ['a plain-HTTP server elsewhere gets the placeholder, not the option', 'http://192.168.1.20:11435', 'option-key', 'local'],
+  ['an HTTPS server gets the option', 'https://decisions.example.com', 'option-key', 'option-key'],
+  ['this machine gets the option', 'http://127.0.0.1:11435', 'option-key', 'option-key'],
+  ['this machine without the option gets the placeholder', 'http://localhost:11435/', undefined, 'local'],
+]
+for (const [name, base, key, sent] of CARRIES) {
+  test(name, () => {
+    expect(serverFor(base, 'laya', key)?.key).toBe(sent)
+  })
+}
+
+test('the key is the typesafe_api_key option the plugin registers with, and nothing else', () => {
+  expect(keyFrom({ typesafe_api_key: 'option-key' })).toBe('option-key')
+  expect(keyFrom({ typesafe_api_key: '' })).toBe(undefined)
+  expect(keyFrom({ typesafe_api_key: 42 })).toBe(undefined)
+  expect(keyFrom({ TYPESAFE_API_KEY: 'exported' })).toBe(undefined)
+  expect(keyFrom(undefined)).toBe(undefined)
+})
+
+test('pointed at Ollaya, the hook asks its model there', async ($, on) => {
   const local = { TYPESAFE_BASE_URL: 'http://localhost:11435/', TYPESAFE_DEFAULT_MODEL: 'winnow:e4b' }
-  const world = engine(on, { deviated: 0.99 }, TURN, null, local)
+  const world = engine(on, { deviated: 0.99 }, TURN, local)
   await $.session.start(START)
   await $.skill.prompt({ skill: 'compost:verify', text: 'steps' })
   await $.turn.complete(ENDED)
   expect(world.sent).toEqual([{ url: 'http://localhost:11435/v1/systemone', authorization: 'Bearer local', model: 'winnow:e4b' }])
   expect(world.keychain).toBe(0)
   expect(logged(world).map(hit => hit.kind)).toEqual(['deviated'])
-})
-
-test('an exported key is held back from a plain-HTTP server elsewhere', async ($, on) => {
-  const remote = { TYPESAFE_BASE_URL: 'http://192.168.1.20:11435', TYPESAFE_DEFAULT_MODEL: 'laya' }
-  const plain = engine(on, {}, TURN, 'exported', remote)
-  await $.session.start(START)
-  await $.skill.prompt({ skill: 'compost:verify', text: 'steps' })
-  await $.turn.complete(ENDED)
-  expect(plain.sent.map(sent => sent.authorization)).toEqual(['Bearer local'])
-  expect(plain.keychain).toBe(0)
-})
-
-test('an exported key goes to an HTTPS server', async ($, on) => {
-  const secure = { TYPESAFE_BASE_URL: 'https://decisions.example.com', TYPESAFE_DEFAULT_MODEL: 'laya' }
-  const world = engine(on, {}, TURN, 'exported', secure)
-  await $.session.start(START)
-  await $.skill.prompt({ skill: 'compost:verify', text: 'steps' })
-  await $.turn.complete(ENDED)
-  expect(world.sent).toEqual([{ url: 'https://decisions.example.com/v1/systemone', authorization: 'Bearer exported', model: 'laya' }])
 })
 
 test('a turn that loaded no skill is not judged', async ($, on) => {
@@ -211,7 +218,7 @@ const WORKER_TURN = [
   { role: 'assistant', text: 'Status: DONE', toolUses: [] },
 ]
 
-type Engine = Parameters<Parameters<typeof test>[1]>[0]
+type Engine = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0]
 
 // Answers the model's Skill calls as the engine does: the skill's expansion (skill.prompt) happens inside the call.
 // Register it before the test's first call on $; the returned function makes one such call.
@@ -242,7 +249,7 @@ test("a skill a subagent loads is judged against that subagent's turn, never the
   expect(world.asked.length).toBe(0)
   await $.turn.complete({ ...(ENDED as object), turnId: 'worker-turn', agentId: 'agent-7' } as never)
   expect(world.asked.map(a => (a.state.skill as { name: string }).name)).toEqual(['compost:build'])
-  expect(String(world.asked[0].state.turn)).toContain('USER: You are a lane worker')
+  expect(String(world.asked[0]!.state.turn)).toContain('USER: You are a lane worker')
   expect(logged(world)).toMatchObject([{ skill: 'compost:build', kind: 'deviated', turn: 'worker-turn' }])
   await $.prompt.submit({ text: 'no, that is wrong', origin: TYPED } as never)
   expect(world.asked.length).toBe(1)
@@ -297,7 +304,7 @@ test("the user's next message is checked for a correction of the skill's work", 
   await $.turn.complete(ENDED)
   await $.prompt.submit({ text: 'no, the gates never ran, pytest is not on PATH', origin: TYPED } as never)
   expect(world.order.slice(-2)).toEqual(['prompt entered', 'jev asked'])
-  expect(world.asked[1].state.next_user_message).toBe('no, the gates never ran, pytest is not on PATH')
+  expect(world.asked[1]!.state.next_user_message).toBe('no, the gates never ran, pytest is not on PATH')
   expect(logged(world)).toMatchObject([
     { skill: 'compost:verify', kind: 'corrected', p: 0.88, turn: 'turn-1', prompt: 'no, the gates never ran, pytest is not on PATH' },
   ])
@@ -323,15 +330,15 @@ test("a correction check and the next turn's judgment that overlap both keep the
 test('hits append to the session file without a toast and carry the skill version', async ($, on) => {
   const world = engine(on, { deviated: 0.9 })
   await $.session.start(START)
-  for (const [turnId, text] of [['turn-1', 'steps'], ['turn-2', 'steps'], ['turn-3', 'steps, revised']]) {
+  for (const [turnId, text] of [['turn-1', 'steps'], ['turn-2', 'steps'], ['turn-3', 'steps, revised']] as const) {
     await $.skill.prompt({ skill: 'compost:build', text })
     await $.turn.complete({ ...(ENDED as object), turnId } as never)
   }
   const hits = logged(world)
   expect(hits.map(hit => hit.turn)).toEqual(['turn-1', 'turn-2', 'turn-3'])
-  expect(hits[0].skill_hash).toMatch(/^[0-9a-f]{8}$/)
-  expect(hits[1].skill_hash).toBe(hits[0].skill_hash)
-  expect(hits[2].skill_hash).not.toBe(hits[0].skill_hash)
+  expect(hits[0]!.skill_hash).toMatch(/^[0-9a-f]{8}$/)
+  expect(hits[1]!.skill_hash).toBe(hits[0]!.skill_hash)
+  expect(hits[2]!.skill_hash).not.toBe(hits[0]!.skill_hash)
   expect(world.toasts).toEqual([])
 })
 
@@ -339,7 +346,7 @@ test("/drift prints skill_drift.py's summary of the log, so it shows the hits co
   const world = engine(on, {})
   world.drift = { exitCode: 0, stdout: 'compost:build  deviated×2 sessions (pattern)\n', stderr: '' }
   await $.session.start(START)
-  const shown = await $.command.run({ name: 'drift', args: '' } as never)
+  const shown = await $.command.run({ command: 'drift', args: '' } as never)
   expect((shown as { text: string }).text).toBe('compost:build  deviated×2 sessions (pattern)')
   expect(world.ran).toHaveLength(1)
   expect(world.ran[0]).toEqual([
@@ -357,7 +364,7 @@ test('/drift reports a failed or refused run of skill_drift.py instead of throwi
   const world = engine(on, {})
   world.drift = { exitCode: 1, stdout: '', stderr: '\nskill_drift: settings.json is not valid JSON\n' }
   await $.session.start(START)
-  const failed = await $.command.run({ name: 'drift', args: '' } as never)
+  const failed = await $.command.run({ command: 'drift', args: '' } as never)
   expect((failed as { text: string }).text).toBe(
     'skill-drift: skill_drift.py summary failed (exit 1): skill_drift: settings.json is not valid JSON',
   )
@@ -366,10 +373,10 @@ test('/drift reports a failed or refused run of skill_drift.py instead of throwi
     stdout: '',
     stderr: 'Traceback (most recent call last):\n  File "skill_drift.py", line 9, in <module>\nKeyError: \'p\'\n\n',
   }
-  const crashed = await $.command.run({ name: 'drift', args: '' } as never)
+  const crashed = await $.command.run({ command: 'drift', args: '' } as never)
   expect((crashed as { text: string }).text).toBe("skill-drift: skill_drift.py summary failed (exit 1): KeyError: 'p'")
   world.drift = 'refused'
-  const refused = await $.command.run({ name: 'drift', args: '' } as never)
+  const refused = await $.command.run({ command: 'drift', args: '' } as never)
   expect((refused as { text: string }).text).toStartWith('skill-drift: could not run skill_drift.py: ')
 })
 
@@ -382,7 +389,7 @@ test("a long turn is trimmed from the middle, so Jev still reads the user's requ
   await $.session.start(START)
   await $.skill.prompt({ skill: 'compost:slice', text: 'steps' })
   await $.turn.complete(ENDED)
-  const turn = (world.asked[0].state.turn as string)
+  const turn = (world.asked[0]!.state.turn as string)
   expect(turn.startsWith('USER: slice spec #12 into issues\n…\n')).toBe(true)
   expect(turn).toContain('step 79')
   expect(turn).not.toContain('step 0 ')
@@ -400,13 +407,14 @@ test("an agent's message neither counts as a correction nor uses up the pending 
   expect(logged(world).map(hit => hit.kind)).toEqual(['corrected'])
 })
 
-test('without a TypeSafe key nothing is asked and nothing is written', async ($, on) => {
-  const world = engine(on, { deviated: 0.99, corrected: 0.99 }, TURN, null)
+test('without the option, an exported key and the Keychain go unread: nothing is asked or written', async ($, on) => {
+  const world = engine(on, { deviated: 0.99, corrected: 0.99 }, TURN, { TYPESAFE_BASE_URL: undefined, TYPESAFE_API_KEY: 'exported' })
   await $.session.start(START)
   await $.skill.prompt({ skill: 'compost:verify', text: 'steps' })
   await $.turn.complete(ENDED)
   await $.prompt.submit({ text: 'no, that is wrong', origin: TYPED } as never)
   expect(world.asked).toEqual([])
+  expect(world.keychain).toBe(0)
   expect([...world.files.keys()]).toEqual([])
   expect(world.toasts).toEqual([])
 })

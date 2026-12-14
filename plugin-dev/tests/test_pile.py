@@ -23,7 +23,7 @@ def test_load_reads_the_replaces_table_and_tolerates_its_absence(pile_file):
     assert pile.load(pile_file).replaces == pile.Replaces(("a@b",), ())
 
 
-VALID = '[[source]]\nname = "x"\nrepo = "a/b"\nrole = "input"\nlicense = "MIT"\npin = "c"\n'
+VALID = '[[source]]\nname = "x"\nrepo = "a/b"\nrole = "input"\nlicense = "MIT"\ncopyright = "(c) X"\npin = "c"\n'
 WITHOUT_PIN = VALID.replace('pin = "c"\n', "")
 WITH_EXTRA = VALID + 'sha = "d"\n'
 
@@ -34,9 +34,17 @@ WITH_EXTRA = VALID + 'sha = "d"\n'
         (VALID.replace("input", "vendored"), "x: role must be one of input, frozen, reference, not 'vendored'"),
         (WITHOUT_PIN, r"source 1 \(x\): missing pin"),
         (WITH_EXTRA, r"source 1 \(x\): unknown field sha"),
+        (
+            VALID.replace('copyright = "(c) X"\n', ""),
+            "x: needs its copyright line, which NOTICE carries for every input source",
+        ),
+        (
+            VALID.replace('copyright = "(c) X"\n', 'copyright = ""\n'),
+            "x: needs its copyright line, which NOTICE carries for every input source",
+        ),
         ("[[source]\n", "cannot read .*pile.toml"),
     ],
-    ids=["unknown role", "missing field", "unknown field", "not toml"],
+    ids=["unknown role", "missing field", "unknown field", "no copyright", "empty copyright", "not toml"],
 )
 def test_load_names_what_is_wrong_with_the_file(tmp_path, text, message):
     path = tmp_path / "pile.toml"
@@ -164,6 +172,21 @@ def test_notice_lists_inputs_and_frozen_sources_but_not_references(pile_file):
     assert "- acme: https://github.com/acme/skills (MIT), from " in notice
     assert "- own: https://github.com/me/old-plugins (MIT), from aaaaaaaaaaaa" in notice
     assert "else/skills" not in notice
+
+
+def test_notice_carries_each_sources_copyright_line_and_the_mit_permission_notice_once(pile_file):
+    notice = pile.render_notice(pile.load(pile_file).sources)
+    acme = "- acme: https://github.com/acme/skills (MIT), from "
+    assert notice.split(acme, 1)[1].split("\n")[1] == "  Copyright (c) 2026 Acme Corp"
+    assert notice.split("- own: ", 1)[1].split("\n")[1] == "  Copyright (c) Me"
+    assert notice.count("Permission is hereby granted, free of charge") == 1
+    assert notice.endswith("OTHER DEALINGS IN THE\nSOFTWARE.\n")
+
+
+@pytest.mark.parametrize("license", ["Apache-2.0", "none published"], ids=["sorts-before-mit", "sorts-after-mit"])
+def test_notice_leaves_out_the_mit_permission_notice_when_no_listed_source_is_mit(pile_file, license):
+    pile_file.write_text(pile_file.read_text().replace('license = "MIT"', f'license = "{license}"'))
+    assert "Permission is hereby granted" not in pile.render_notice(pile.load(pile_file).sources)
 
 
 def test_cli_status_prints_the_report(pile_file, capsys):

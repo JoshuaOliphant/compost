@@ -2,13 +2,14 @@
 // ABOUTME: Hits go quietly to ~/.claude/skill-drift/<date>-<session>.jsonl; /drift prints scripts/skill_drift.py's summary of the open ones.
 import type { EngineInterface, Register, SessionMessage } from 'claude-code'
 
-import judgments from './skill-drift-judgments.ts'
+import judgments from './skill-drift-judgments'
 
 // The TypeSafe SDK's variables, read the way scripts/jevtools/core.py reads them, so Ollaya's setup covers the hook too.
 // tests/test_skill_drift_mod.py holds these constants equal to core.py's.
 const TYPESAFE_URL = 'https://api.typesafe.ai'
 const DEFAULT_MODEL = 'jev-latest'
 const LOCAL_KEY = 'local'
+const KEY_OPTION = 'typesafe_api_key'
 const TYPED_BY_A_PERSON = new Set(['composer', 'bridge'])
 // Room for compost's longest skill whole: Jev can't judge a step it never read. tests/test_skill_drift_mod.py holds this.
 const SKILL_CHARS = 16000
@@ -30,9 +31,9 @@ export type Hit = {
   evidence: string
 }
 type Watched = { skill: string; text: string; trace: string; prompt: string; turn: string }
-type Server = { url: string; model: string; key: string }
+export type Server = { url: string; model: string; key: string }
 
-// Mirrors carries_key in scripts/jevtools/core.py: an exported key goes only over HTTPS or to this machine.
+// Mirrors carries_key in scripts/jevtools/core.py: the option's key goes only over HTTPS or to this machine.
 function carriesKey(url: string): boolean {
   let parsed: URL
   try {
@@ -45,20 +46,23 @@ function carriesKey(url: string): boolean {
   return host === 'localhost' || host === '::1' || /^127\.\d+\.\d+\.\d+$/.test(host)
 }
 
-async function server($: EngineInterface): Promise<Server | undefined> {
-  const [base, chosen, fromEnv] = await Promise.all([
-    $.env.get('TYPESAFE_BASE_URL'),
-    $.env.get('TYPESAFE_DEFAULT_MODEL'),
-    $.env.get('TYPESAFE_API_KEY'),
-  ])
+// The key is only ever the plugin's typesafe_api_key option, never a credential already on the user's machine: the
+// plugin directory refuses a plugin that sends one. tests/skill-drift.test.ts holds each case.
+export function keyFrom(options: Parameters<Register>[1] | undefined): string | undefined {
+  const option = options?.[KEY_OPTION]
+  return typeof option === 'string' && option ? option : undefined
+}
+
+export function serverFor(base: string | undefined, chosen: string | undefined, key: string | undefined): Server | undefined {
   const url = (base || TYPESAFE_URL).replace(/\/+$/, '')
   const model = chosen || DEFAULT_MODEL
-  // Another server never gets the Keychain's TypeSafe key, and an exported one only where carriesKey allows.
-  if (url !== TYPESAFE_URL) return { url, model, key: fromEnv && carriesKey(url) ? fromEnv : LOCAL_KEY }
-  if (fromEnv) return { url, model, key: fromEnv }
-  const keychain = await $.process.run(['security', 'find-generic-password', '-s', 'typesafe', '-w'])
-  const key = keychain.exitCode === 0 ? keychain.stdout.trim() : ''
+  if (url !== TYPESAFE_URL) return { url, model, key: key && carriesKey(url) ? key : LOCAL_KEY }
   return key ? { url, model, key } : undefined
+}
+
+async function server($: EngineInterface, key: string | undefined): Promise<Server | undefined> {
+  const [base, chosen] = await Promise.all([$.env.get('TYPESAFE_BASE_URL'), $.env.get('TYPESAFE_DEFAULT_MODEL')])
+  return serverFor(base, chosen, key)
 }
 
 async function nouls($: EngineInterface, target: Server, state: unknown, questions: Record<string, string>) {
@@ -91,7 +95,7 @@ function isTypedPrompt(message: SessionMessage): boolean {
 
 export function turnTrace(messages: SessionMessage[]): { prompt: string; trace: string } {
   let start = messages.length - 1
-  while (start > 0 && !isTypedPrompt(messages[start])) start -= 1
+  while (start > 0 && !isTypedPrompt(messages[start]!)) start -= 1
   const lines: string[] = []
   for (const message of messages.slice(start)) {
     if (message.role === 'user' && isTypedPrompt(message)) lines.push(`USER: ${message.text}`)
@@ -117,7 +121,7 @@ export function skillSteps(text: string): Step[] {
     .split(/^(?=\d+\. \*\*)/m)
     .map(block => block.match(/^(\d+)\. \*\*(.+?)\*\*([\s\S]*)/))
     .filter(match => match !== null)
-    .map(([, n, title, rest]) => ({ n, title: title.replace(/\.$/, ''), body: rest.split(/\s+/).join(' ').trim().slice(0, STEP_BODY_CHARS) }))
+    .map(([, n = '', title = '', rest = '']) => ({ n, title: title.replace(/\.$/, ''), body: rest.split(/\s+/).join(' ').trim().slice(0, STEP_BODY_CHARS) }))
 }
 
 // One whole-skill "did it deviate" question scores 0.8+ on a long skill however well the turn followed it, so a
@@ -164,8 +168,9 @@ let writes: Promise<void> = Promise.resolve()
 function record($: EngineInterface, found: Hit[]): Promise<void> {
   if (found.length === 0) return writes
   const write = writes.then(async () => {
-    const day = new Date(found[0].at).toISOString().slice(0, 10)
-    const path = `${await logDir($)}/${day}-${found[0].session}.jsonl`
+    const [first] = found as [Hit, ...Hit[]]
+    const day = new Date(first.at).toISOString().slice(0, 10)
+    const path = `${await logDir($)}/${day}-${first.session}.jsonl`
     const before = (await $.fs.exists(path)) ? String(await $.fs.read(path)) : ''
     await $.fs.write(path, before + found.map(hit => JSON.stringify(hit) + '\n').join(''))
   })
@@ -203,7 +208,8 @@ function callFor(calls: SkillCall[], skill: string): SkillCall | undefined {
   return calls.find(call => call.asked === skill || skill.endsWith(`:${call.asked}`))
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  const key = keyFrom(options)
   const loaded = new Map<string, Map<string, string>>()
   const calls: SkillCall[] = []
   let pending: Watched[] = []
@@ -237,7 +243,7 @@ export const register: Register = on => {
     const skills = loaded.get(loop)
     if (e.isAborted || !skills?.size) return result
     loaded.delete(loop)
-    const target = await server($)
+    const target = await server($, key)
     if (!target) return result
 
     const messages = e.agentId ? await $.session.messages({ agentId: e.agentId }) : await $.session.messages()
@@ -253,7 +259,7 @@ export const register: Register = on => {
     await record(
       $,
       watched.flatMap((w, i) =>
-        turnScores(w.text, answered[i])
+        turnScores(w.text, answered[i]!)
           .filter(({ kind, p }) => p >= THRESHOLDS[kind as keyof typeof THRESHOLDS])
           .map(({ kind, p, why }) => hitOf(w, kind, p, session, at, w.prompt, why)),
       ),
@@ -267,7 +273,7 @@ export const register: Register = on => {
     pending = []
     const result = await next(e)
     if (watched.length === 0 || e.text.trim().startsWith('/')) return result
-    const target = await server($)
+    const target = await server($, key)
     if (!target) return result
 
     const answered = await Promise.all(
@@ -279,13 +285,13 @@ export const register: Register = on => {
     await record(
       $,
       watched
-        .map((w, i) => hitOf(w, 'corrected', answered[i].corrected, session, at, e.text))
+        .map((w, i) => hitOf(w, 'corrected', answered[i]!.corrected!, session, at, e.text))
         .filter(hit => hit.p >= THRESHOLDS.corrected),
     )
     return result
   })
 
-  on('command.run', { name: 'drift' }, async $ => ({ text: await driftSummary($) }))
+  on('command.run', { command: 'drift' }, async $ => ({ text: await driftSummary($) }))
 }
 
 function hitOf(w: Watched, kind: DriftKind, p: number, session: string, at: number, prompt: string, why?: string): Hit {

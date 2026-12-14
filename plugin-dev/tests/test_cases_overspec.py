@@ -50,9 +50,11 @@ def test_ac7_an_attempt_that_passes_everything_admits_unless_the_request_was_a_p
 
 def test_ac7_a_timed_out_attempt_flags_every_test_file(case_repo, stub_agent):
     case = healthy(case_repo)
-    overspec.flag_overspec(case_repo.path, case, [stub_agent(extra="sleep 20")], 1)
+    overspec.flag_overspec(case_repo.path, case, [stub_agent(extra="sleep 20")], 0.3)
     assert case.state == "review"
     assert [entry["test"] for entry in case.flagged] == ["tests/test_calc.py", "tests/test_fmt.py"]
+    # An empty attempt fails both files too; the output is what says the timeout flagged them.
+    assert {entry["output"] for entry in case.flagged} == {"the attempt timed out"}
 
 
 def test_ac7_an_attempt_that_read_the_answer_goes_to_review(case_repo, stub_agent):
