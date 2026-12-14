@@ -6,7 +6,7 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 ### Added
 
-- compost:spec's first round offers an ambition check on Altitude and Range for architectural requests when the `ambition-check` skill (ambition plugin in oliphant-plugins) is available, recommended only when the request names a format instead of an outcome. Silent without the skill. Spec: JoshuaOliphant/claude-plugins#216.
+- compost:spec's first round offers an ambition check on Altitude and Range for architectural requests when the `ambition-check` skill (ambition-check plugin in oliphant-plugins) is available, recommended only when the request names a format instead of an outcome. Silent without the skill. Spec: JoshuaOliphant/claude-plugins#216.
 
 ## [0.75.0] - 2026-12-13
 
