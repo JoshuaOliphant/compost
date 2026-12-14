@@ -1,6 +1,6 @@
 [project]
 name = "compost"
-version = "0.77.0"
+version = "0"  # compost's version lives in .claude-plugin/plugin.json alone
 description = "Runtime dependencies for the scripts the compost plugin runs; the dev project and tests live in ../plugin-dev."
 requires-python = ">=3.11"
 dependencies = ["typesafe-sdk==0.7.1"]

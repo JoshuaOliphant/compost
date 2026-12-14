@@ -179,9 +179,12 @@ it reaches and keeps.
   - TypeSafe's own retention of what it receives is set by TypeSafe.
 - **Python packages** (`pypi.org`, `files.pythonhosted.org`): the Stop hook runs
   `scripts/stop_guard.py` with `uv run --frozen` against this folder's `uv.lock`, so its first run
-  downloads the locked packages (typesafe-sdk and its dependencies) into uv's cache. If uv can't
-  start or install them, the hook allows the stop. Skills run `jev.py` with `uv run`, which installs
-  the SDK the same way.
+  downloads the locked packages (typesafe-sdk and its dependencies) into uv's cache. It needs a
+  Python 3.11 or later that uv can find, and it reads no uv config file, so index and certificate
+  settings have to come from uv's environment variables. If uv can't start or install them, the hook
+  exits 1: Claude Code shows a Stop hook error and the stop goes ahead. Skills run `jev.py` and the
+  lint scripts with `uv run`, which installs typesafe-sdk 0.7.1 or later from each script's own
+  header, not from the lock.
 - **GitHub** (`github.com`, `api.github.com`, `raw.githubusercontent.com`): with a GitHub tracker,
   skills run `git` and `gh` against your repo; verify links the screenshots it pushes to a branch of
   your repo; `compost:turn` clones the upstream repos listed in `pile.toml`.
@@ -193,10 +196,14 @@ it reaches and keeps.
 What it writes on your machine and in your repo:
 
 - `~/.cache/compost/`: Jev answers cached by content hash; `stop-guard.log`, one line each time
-  the Stop hook allows a stop after an error; and `compost:turn`'s clones of the upstream repos.
+  the Stop hook allows a stop after an error of its own; and `compost:turn`'s clones of the upstream repos.
 - `~/.claude/skill-drift/`: skill-drift hits, one JSONL file per day and session, with the evidence.
 - `~/.claude/compost-cases/` (or `COMPOST_CASES_HOME`): eval cases, only once you capture them in
   `compost:setup`'s eval-cases step; they stay out of your repo.
+- `compost-session` in your repo's git directory: the id `compost:implement` gives the clone, made
+  once.
+- The OS temp directory: the diff review page's comments under `diff-review/`, `compost:deepen`'s
+  HTML report, and the scratch files of `compost:thin` and mutation runs.
 - `refs/notes/compost-verify`: verify's stamps as git notes; `compost:finish` pushes them with the
   branch.
 - Issues, comments and draft PRs in your tracker, which the skills post as the work goes.

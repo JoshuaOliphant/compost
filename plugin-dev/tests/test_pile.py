@@ -23,7 +23,7 @@ def test_load_reads_the_replaces_table_and_tolerates_its_absence(pile_file):
     assert pile.load(pile_file).replaces == pile.Replaces(("a@b",), ())
 
 
-VALID = '[[source]]\nname = "x"\nrepo = "a/b"\nrole = "input"\nlicense = "MIT"\npin = "c"\n'
+VALID = '[[source]]\nname = "x"\nrepo = "a/b"\nrole = "input"\nlicense = "MIT"\ncopyright = "(c) X"\npin = "c"\n'
 WITHOUT_PIN = VALID.replace('pin = "c"\n', "")
 WITH_EXTRA = VALID + 'sha = "d"\n'
 
@@ -34,9 +34,17 @@ WITH_EXTRA = VALID + 'sha = "d"\n'
         (VALID.replace("input", "vendored"), "x: role must be one of input, frozen, reference, not 'vendored'"),
         (WITHOUT_PIN, r"source 1 \(x\): missing pin"),
         (WITH_EXTRA, r"source 1 \(x\): unknown field sha"),
+        (
+            VALID.replace('copyright = "(c) X"\n', ""),
+            "x: needs its copyright line, which NOTICE carries for every input source",
+        ),
+        (
+            VALID.replace('copyright = "(c) X"\n', 'copyright = ""\n'),
+            "x: needs its copyright line, which NOTICE carries for every input source",
+        ),
         ("[[source]\n", "cannot read .*pile.toml"),
     ],
-    ids=["unknown role", "missing field", "unknown field", "not toml"],
+    ids=["unknown role", "missing field", "unknown field", "no copyright", "empty copyright", "not toml"],
 )
 def test_load_names_what_is_wrong_with_the_file(tmp_path, text, message):
     path = tmp_path / "pile.toml"
@@ -170,7 +178,7 @@ def test_notice_carries_each_sources_copyright_line_and_the_mit_permission_notic
     notice = pile.render_notice(pile.load(pile_file).sources)
     acme = "- acme: https://github.com/acme/skills (MIT), from "
     assert notice.split(acme, 1)[1].split("\n")[1] == "  Copyright (c) 2026 Acme Corp"
-    assert notice.split("- own: ", 1)[1].split("\n")[1] == ""
+    assert notice.split("- own: ", 1)[1].split("\n")[1] == "  Copyright (c) Me"
     assert notice.count("Permission is hereby granted, free of charge") == 1
     assert notice.endswith("OTHER DEALINGS IN THE\nSOFTWARE.\n")
 

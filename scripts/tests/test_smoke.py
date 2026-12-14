@@ -126,7 +126,7 @@ def test_stop_commands_come_from_the_shipped_hooks_json():
         (
             'uv run --directory "${CLAUDE_PLUGIN_ROOT}" --project "${CLAUDE_PLUGIN_ROOT}" --frozen --isolated --no-dev '
             '--no-build --no-config --no-python-downloads --quiet "${CLAUDE_PLUGIN_ROOT}/scripts/stop_guard.py" '
-            "|| true",
+            "|| exit 1",
             30,
         )
     ]

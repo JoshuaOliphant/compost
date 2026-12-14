@@ -143,7 +143,7 @@ def test_every_compost_reference_names_a_skill_workflow_or_agent():
 
 
 # A mod is a file whose `register` the hooks module imports; helpers and the module itself are not.
-MOD_IMPORT = re.compile(r"import \{[^}]*\bregister as \w+[^}]*\} from '\./([\w-]+)\.tsx?'")
+MOD_IMPORT = re.compile(r"import \{[^}]*\bregister as \w+[^}]*\} from '\./([\w-]+)(?:\.tsx?)?'")
 
 
 def test_pile_feeds_only_existing_skills_the_canon_or_mechanisms_and_notice_is_current():
@@ -809,7 +809,7 @@ def stop_hook_command():
 
 def test_the_stop_hook_runs_stop_guard_from_the_plugins_own_lock_and_names_no_other_variable():
     command = stop_hook_command()
-    words = shlex.split(command.removesuffix(" || true"))
+    words = shlex.split(command.removesuffix(" || exit 1"))
     assert words[:2] == ["uv", "run"]
     assert set(UV_LOCKED_FLAGS) <= set(words)
     assert words[words.index("--directory") + 1] == words[words.index("--project") + 1] == "${CLAUDE_PLUGIN_ROOT}"
@@ -825,9 +825,11 @@ def test_the_plugins_project_pins_its_runtime_exactly_and_locks_a_wheel_for_ever
     assert set(project) == {"project"}
     assert "dynamic" not in project["project"]
     assert all(re.fullmatch(r"[\w.-]+==[\w.]+", dep) for dep in project["project"]["dependencies"])
+    assert [dep.split("==")[0] for dep in project["project"]["dependencies"]] == ["typesafe-sdk"]
     lock = tomllib.loads((PLUGIN_ROOT / "uv.lock").read_text())
     installed = [package for package in lock["package"] if "registry" in package.get("source", {})]
-    assert installed, "the lock installs nothing from an index; it no longer holds typesafe-sdk"
+    assert "typesafe-sdk" in {package["name"] for package in installed}
+    assert {package["source"]["registry"] for package in installed} == {"https://pypi.org/simple"}
     assert [package["name"] for package in installed if not package.get("wheels")] == []
     tracked = subprocess.run(
         ["git", "-C", str(PLUGIN_ROOT), "ls-files", "--", "."], capture_output=True, text=True, check=True
@@ -838,6 +840,8 @@ def test_the_plugins_project_pins_its_runtime_exactly_and_locks_a_wheel_for_ever
 
 def test_the_plugin_folder_carries_the_license_and_declares_every_host_it_reaches():
     assert (PLUGIN_ROOT / "LICENSE").read_text() == (PLUGIN_ROOT.parent / "LICENSE").read_text()
+    prose = re.sub(r"^```.*?^```", "", (PLUGIN_ROOT / "README.md").read_text(), flags=re.MULTILINE | re.DOTALL)
+    assert len(prose.split()) >= 40
     manifest = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text())
     assert set(manifest["network"]["hosts"]) == REACHED_HOSTS
     named = {
@@ -869,4 +873,9 @@ def test_the_readme_discloses_every_host_the_key_and_every_place_compost_writes(
     named = re.findall(r"^- `(~/[^`]+)`", section, flags=re.MULTILINE)
     assert sorted(path for path in written if not any(f"{path}/".startswith(n.rstrip("/") + "/") for n in named)) == []
     assert f"`~/.claude/{skill_drift.log_dir(Path('~/.claude')).name}/`" in section
+    code = "".join(path.read_text() for path in (PLUGIN_ROOT / "scripts").rglob("*.py"))
+    in_temp = set(re.findall(r'gettempdir\(\)\)\s*/\s*"([^"]+)"', code))
+    in_git_dir = set(re.findall(r'--git-common-dir"\]\)\.strip\(\)\)\s*/\s*"([^"]+)"', code))
+    assert in_temp and in_git_dir, "the scan no longer finds compost's temp or git-directory files"
+    assert sorted(name for name in in_temp | in_git_dir if f"`{name}" not in section) == []
     assert f"`refs/notes/{stamp.REF}`" in section

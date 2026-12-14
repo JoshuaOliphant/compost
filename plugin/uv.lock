@@ -30,7 +30,7 @@ wheels = [
 
 [[package]]
 name = "compost"
-version = "0.77.0"
+version = "0"
 source = { virtual = "." }
 dependencies = [
     { name = "typesafe-sdk" },

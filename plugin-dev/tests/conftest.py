@@ -255,6 +255,7 @@ name = "own"
 repo = "me/old-plugins"
 role = "frozen"
 license = "MIT"
+copyright = "Copyright (c) Me"
 pin = "aaaaaaaaaaaaaaaa"
 
 [[source]]

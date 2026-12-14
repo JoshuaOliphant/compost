@@ -71,7 +71,7 @@ Single context, glossary in `plugin/CONTEXT.md`. See `docs/agents/domain.md`.
 
 ### Tests and gates
 
-pytest; the 100% coverage gate runs from `plugin/`. See `docs/agents/testing.md`.
+pytest; the 100% coverage gate runs from `plugin-dev/`. See `docs/agents/testing.md`.
 
 ### Observability
 

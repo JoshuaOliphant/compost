@@ -64,7 +64,8 @@ Exclusions agreed so far:
 
 ## Mutation
 
-Tool: thin.py survivors, compost's own. Status: working, last proved on this tool's own branch
+Tool: thin.py survivors, compost's own. Status: works only through a driver from `plugin-dev/` until
+OLI-422 lands (see Run below); last proved on this tool's own branch
 (JoshuaOliphant/claude-plugins#123): 219 mutants on 134 changed lines of `scripts/thin.py`, 184 killed, 11 survived, 1 timeout,
 23 crashed, 348s.
 

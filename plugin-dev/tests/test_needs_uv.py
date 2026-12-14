@@ -149,14 +149,17 @@ class Refuses(BaseHTTPRequestHandler):
         pass
 
 
-def stop_hook(transcript, path, home):
+def stop_hook(transcript, path, home, cache=None):
     """Runs the Stop hook's own command from hooks.json through a shell, from a directory outside the plugin, the way
-    Claude Code runs it: ${CLAUDE_PLUGIN_ROOT} set, the hook's input on stdin."""
+    Claude Code runs it: ${CLAUDE_PLUGIN_ROOT} set, the hook's input on stdin. `cache` is uv's cache; by default the
+    one uv already has, so only the test that starts from an empty one downloads the lock."""
     hooks = json.loads((PLUGIN_ROOT / "hooks" / "hooks.json").read_text())
     command = hooks["hooks"]["Stop"][0]["hooks"][0]["command"]
     env = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
     env.update(PATH=path, HOME=str(home), CLAUDE_PLUGIN_ROOT=str(PLUGIN_ROOT))
-    if shutil.which("uv"):
+    if cache:
+        env["UV_CACHE_DIR"] = str(cache)
+    elif shutil.which("uv"):
         env.setdefault(
             "UV_CACHE_DIR",
             subprocess.run(["uv", "cache", "dir"], capture_output=True, text=True, check=True).stdout.strip(),
@@ -197,11 +200,17 @@ def test_the_stop_hook_command_reaches_jev_with_the_locked_sdk_from_any_director
     ],
 )
 def test_the_stop_hook_command_never_blocks_a_stop_outside_an_implement_run_or_when_uv_cannot_start(path, tmp_path):
+    """With uv, from an empty uv cache, the guard installs the lock and allows the stop silently. Without uv, the hook
+    exits 1, which Claude Code shows as a hook error and never treats as a block (exit 2 or a block decision)."""
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_text(json.dumps(said("m1", "Which library?")) + "\n")
     if path == "default":
         if shutil.which("uv") is None:
             pytest.skip("needs uv on PATH")
-        path = os.environ["PATH"]
-    transcript = tmp_path / "session.jsonl"
-    transcript.write_text(json.dumps(said("m1", "Which library?")) + "\n")
-    ran = stop_hook(transcript, path, tmp_path)
-    assert (ran.returncode, ran.stdout) == (0, "")
+        ran = stop_hook(transcript, os.environ["PATH"], tmp_path, cache=tmp_path / "empty-uv-cache")
+        assert (ran.returncode, ran.stdout, ran.stderr) == (0, "", "")
+        assert any((tmp_path / "empty-uv-cache").iterdir())
+    else:
+        ran = stop_hook(transcript, path, tmp_path)
+        assert (ran.returncode, ran.stdout) == (1, "")
+        assert "uv" in ran.stderr

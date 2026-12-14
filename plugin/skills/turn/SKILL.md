@@ -136,7 +136,7 @@ change merges ([Jev tools](references/jev-tools.md)):
 
 1. **Routing.** The 30 labeled prompts live in the private compost-evals repo, as
    `$COMPOST_EVALS/route.json`, where `COMPOST_EVALS` points at that checkout's `evals/` directory.
-   From `plugin` in the source repo, run
+   From `plugin-dev` in the source repo, run
    `COMPOST_EVALS=<checkout>/evals uv run --group dev pytest -m jev tests/test_evals_meta.py -k route -s`.
    It routes every prompt through every skill's description and fails below 27 of 30. A new miss,
    or a prompt now marked `close`, points at the description that moved; fix the description, not

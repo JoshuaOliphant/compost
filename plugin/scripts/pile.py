@@ -76,6 +76,10 @@ def load(path: Path = PILE) -> Pile:
             raise PileError(f"{label}: unknown field {', '.join(unknown)}")
         if entry["role"] not in ROLES:
             raise PileError(f"{entry['name']}: role must be one of {', '.join(ROLES)}, not {entry['role']!r}")
+        if entry["role"] != "reference" and not entry.get("copyright"):
+            raise PileError(
+                f"{entry['name']}: needs its copyright line, which NOTICE carries for every {entry['role']} source"
+            )
         sources.append(Source(**entry))
     table = data.get("replaces", {})
     return Pile(sources, Replaces(tuple(table.get("plugins", [])), tuple(table.get("skills", []))))
@@ -234,8 +238,7 @@ def render_notice(sources: list[Source]) -> str:
     listed = [source for source in sources if source.role != "reference"]
     for source in listed:
         lines.append(f"- {source.name}: https://github.com/{source.repo} ({source.license}), from {source.pin[:12]}")
-        if source.copyright:
-            lines.append(f"  {source.copyright}")
+        lines.append(f"  {source.copyright}")
     if any(source.license == "MIT" for source in listed):
         lines += [
             "",
