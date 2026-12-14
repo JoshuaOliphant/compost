@@ -181,7 +181,7 @@ def test_the_stop_hook_command_reaches_jev_with_the_locked_sdk_from_any_director
     server = ThreadingHTTPServer(("127.0.0.1", 0), Refuses)
     threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     monkeypatch.setenv("TYPESAFE_BASE_URL", f"http://127.0.0.1:{server.server_port}")
-    monkeypatch.setenv("TYPESAFE_API_KEY", "unit-test")
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY", "unit-test")
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
     try:
         ran = stop_hook(transcript, os.environ["PATH"], tmp_path)

@@ -1,4 +1,4 @@
-# ABOUTME: Tests jevtools.core: key lookup (env, then Keychain), the content-hash cache, and Jev.ask's
+# ABOUTME: Tests jevtools.core: key lookup (the userConfig option only), the content-hash cache, and Jev.ask's
 # ABOUTME: caching, token counting, and turning API failures into Unavailable.
 import ast
 import asyncio
@@ -8,6 +8,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import version
+from pathlib import Path
 
 import pytest
 from packaging.version import Version
@@ -21,31 +22,40 @@ SDK = Version(version("typesafe-sdk"))
 SCRIPTS = PLUGIN_ROOT / "scripts"
 
 
-def fake_security(tmp_path, monkeypatch, script: str) -> None:
+def fake_security(tmp_path, monkeypatch) -> Path:
+    """A `security` that would hand out a Keychain key, and leaves a mark if anything runs it."""
+    mark = tmp_path / "security-ran"
     binary = tmp_path / "bin" / "security"
     binary.parent.mkdir()
-    binary.write_text(f"#!/bin/sh\n{script}\n")
+    binary.write_text(f"#!/bin/sh\ntouch {mark}\necho from-keychain\n")
     binary.chmod(0o755)
     monkeypatch.setenv("PATH", str(binary.parent))
+    return mark
 
 
-def test_environment_key_wins(monkeypatch):
-    monkeypatch.setenv(core.ENV_VAR, "from-env")
-    assert core.resolve_key() == "from-env"
+def test_the_userconfig_option_is_the_key(monkeypatch):
+    monkeypatch.setenv(core.OPTION_VAR, "from-userconfig")
+    assert core.resolve_key() == "from-userconfig"
 
 
-@pytest.mark.parametrize(("script", "expected"), [("echo from-keychain", "from-keychain"), ("exit 44", None)])
-def test_keychain_is_the_fallback(tmp_path, monkeypatch, script, expected):
-    monkeypatch.delenv(core.ENV_VAR, raising=False)
-    fake_security(tmp_path, monkeypatch, script)
-    assert core.resolve_key() == expected
+@pytest.mark.parametrize("base_url", [None, "http://localhost:11435"], ids=["typesafe", "another-server"])
+def test_an_exported_key_and_the_keychain_are_never_read(tmp_path, monkeypatch, base_url):
+    monkeypatch.delenv(core.OPTION_VAR, raising=False)
+    monkeypatch.setenv("TYPESAFE_API_KEY", "exported")
+    if base_url:
+        monkeypatch.setenv(core.BASE_URL_VAR, base_url)
+    else:
+        monkeypatch.delenv(core.BASE_URL_VAR, raising=False)
+    ran = fake_security(tmp_path, monkeypatch)
+    assert core.resolve_key() == (core.LOCAL_KEY if base_url else None)
+    assert not ran.exists()
 
 
-def test_open_client_without_a_key_explains_how_to_store_one(monkeypatch):
-    monkeypatch.delenv(core.ENV_VAR, raising=False)
-    monkeypatch.setenv("PATH", "")
-    with pytest.raises(core.Unavailable, match="security add-generic-password -s typesafe"):
+def test_open_client_without_a_key_explains_how_to_set_one(monkeypatch):
+    monkeypatch.delenv(core.OPTION_VAR, raising=False)
+    with pytest.raises(core.Unavailable, match="/plugin configure compost") as raised:
         core.open_client()
+    assert "TYPESAFE_API_KEY" not in str(raised.value) and "Keychain" not in str(raised.value)
 
 
 @pytest.mark.parametrize(
@@ -71,7 +81,7 @@ def test_open_client_without_a_key_explains_how_to_store_one(monkeypatch):
     ],
 )
 def test_a_client_that_cannot_start_is_unavailable(monkeypatch, key, proxy, reason):
-    monkeypatch.setenv(core.ENV_VAR, key)
+    monkeypatch.setenv(core.OPTION_VAR, key)
     for name in ("HTTPS_PROXY", "https_proxy"):
         if proxy:
             monkeypatch.setenv(name, proxy)
@@ -91,15 +101,8 @@ def test_the_sdk_variables_pick_another_server_and_model(monkeypatch):
     assert (core.base_url(), core.model()) == ("http://localhost:11435", "winnow:e4b")
 
 
-def test_another_server_never_gets_the_keychain_key(tmp_path, monkeypatch):
-    monkeypatch.delenv(core.ENV_VAR, raising=False)
-    monkeypatch.setenv(core.BASE_URL_VAR, "http://localhost:11435")
-    fake_security(tmp_path, monkeypatch, "echo typesafe-secret")
-    assert core.resolve_key() == core.LOCAL_KEY
-
-
-def test_another_server_gets_an_exported_key(monkeypatch):
-    monkeypatch.setenv(core.ENV_VAR, "ollaya-key")
+def test_another_server_gets_the_options_key(monkeypatch):
+    monkeypatch.setenv(core.OPTION_VAR, "ollaya-key")
     monkeypatch.setenv(core.BASE_URL_VAR, "http://localhost:11435")
     assert core.resolve_key() == "ollaya-key"
 
@@ -115,8 +118,8 @@ def test_another_server_gets_an_exported_key(monkeypatch):
         ("http://ollaya.lan:11435", False),
     ],
 )
-def test_an_exported_key_goes_only_over_https_or_to_this_machine(monkeypatch, url, carries):
-    monkeypatch.setenv(core.ENV_VAR, "exported")
+def test_the_options_key_goes_only_over_https_or_to_this_machine(monkeypatch, url, carries):
+    monkeypatch.setenv(core.OPTION_VAR, "exported")
     monkeypatch.setenv(core.BASE_URL_VAR, url)
     assert core.resolve_key() == ("exported" if carries else core.LOCAL_KEY)
 
@@ -144,7 +147,7 @@ def test_open_client_reaches_the_configured_server_with_its_model_and_the_placeh
     OllayaStandIn.seen = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), OllayaStandIn)
     threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
-    monkeypatch.delenv(core.ENV_VAR, raising=False)
+    monkeypatch.delenv(core.OPTION_VAR, raising=False)
     monkeypatch.setenv(core.BASE_URL_VAR, f"http://127.0.0.1:{server.server_port}")
     monkeypatch.setenv(core.MODEL_VAR, "winnow:e4b")
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
@@ -168,7 +171,7 @@ def test_ask_names_the_configured_model(tmp_path, monkeypatch):
 
 
 def test_open_client_with_a_key(monkeypatch):
-    monkeypatch.setenv(core.ENV_VAR, "k")
+    monkeypatch.setenv(core.OPTION_VAR, "k")
     assert core.open_client() is not None
 
 

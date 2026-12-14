@@ -47,8 +47,9 @@ def test_the_hook_targets_the_same_server_model_and_placeholder_key_as_core():
     assert constants["TYPESAFE_URL"] == core.TYPESAFE_URL
     assert constants["DEFAULT_MODEL"] == core.DEFAULT_MODEL
     assert constants["LOCAL_KEY"] == core.LOCAL_KEY
-    for variable in (core.BASE_URL_VAR, core.MODEL_VAR, core.ENV_VAR):
+    for variable in (core.BASE_URL_VAR, core.MODEL_VAR):
         assert f"$.env.get('{variable}')" in source
+    assert constants["KEY_OPTION"] == core.OPTION
 
 
 def test_every_compost_skill_reaches_jev_whole():

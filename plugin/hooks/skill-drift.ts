@@ -9,6 +9,7 @@ import judgments from './skill-drift-judgments'
 const TYPESAFE_URL = 'https://api.typesafe.ai'
 const DEFAULT_MODEL = 'jev-latest'
 const LOCAL_KEY = 'local'
+const KEY_OPTION = 'typesafe_api_key'
 const TYPED_BY_A_PERSON = new Set(['composer', 'bridge'])
 // Room for compost's longest skill whole: Jev can't judge a step it never read. tests/test_skill_drift_mod.py holds this.
 const SKILL_CHARS = 16000
@@ -30,9 +31,9 @@ export type Hit = {
   evidence: string
 }
 type Watched = { skill: string; text: string; trace: string; prompt: string; turn: string }
-type Server = { url: string; model: string; key: string }
+export type Server = { url: string; model: string; key: string }
 
-// Mirrors carries_key in scripts/jevtools/core.py: an exported key goes only over HTTPS or to this machine.
+// Mirrors carries_key in scripts/jevtools/core.py: the option's key goes only over HTTPS or to this machine.
 function carriesKey(url: string): boolean {
   let parsed: URL
   try {
@@ -45,20 +46,18 @@ function carriesKey(url: string): boolean {
   return host === 'localhost' || host === '::1' || /^127\.\d+\.\d+\.\d+$/.test(host)
 }
 
-async function server($: EngineInterface): Promise<Server | undefined> {
-  const [base, chosen, fromEnv] = await Promise.all([
-    $.env.get('TYPESAFE_BASE_URL'),
-    $.env.get('TYPESAFE_DEFAULT_MODEL'),
-    $.env.get('TYPESAFE_API_KEY'),
-  ])
+// The key is only ever the plugin's typesafe_api_key option, never a credential already on the user's machine: the
+// plugin directory holds a plugin that sends one. tests/skill-drift.test.ts holds each case.
+export function serverFor(base: string | undefined, chosen: string | undefined, key: string | undefined): Server | undefined {
   const url = (base || TYPESAFE_URL).replace(/\/+$/, '')
   const model = chosen || DEFAULT_MODEL
-  // Another server never gets the Keychain's TypeSafe key, and an exported one only where carriesKey allows.
-  if (url !== TYPESAFE_URL) return { url, model, key: fromEnv && carriesKey(url) ? fromEnv : LOCAL_KEY }
-  if (fromEnv) return { url, model, key: fromEnv }
-  const keychain = await $.process.run(['security', 'find-generic-password', '-s', 'typesafe', '-w'])
-  const key = keychain.exitCode === 0 ? keychain.stdout.trim() : ''
+  if (url !== TYPESAFE_URL) return { url, model, key: key && carriesKey(url) ? key : LOCAL_KEY }
   return key ? { url, model, key } : undefined
+}
+
+async function server($: EngineInterface, key: string | undefined): Promise<Server | undefined> {
+  const [base, chosen] = await Promise.all([$.env.get('TYPESAFE_BASE_URL'), $.env.get('TYPESAFE_DEFAULT_MODEL')])
+  return serverFor(base, chosen, key)
 }
 
 async function nouls($: EngineInterface, target: Server, state: unknown, questions: Record<string, string>) {
@@ -204,7 +203,9 @@ function callFor(calls: SkillCall[], skill: string): SkillCall | undefined {
   return calls.find(call => call.asked === skill || skill.endsWith(`:${call.asked}`))
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  const option = options?.[KEY_OPTION]
+  const key = typeof option === 'string' && option ? option : undefined
   const loaded = new Map<string, Map<string, string>>()
   const calls: SkillCall[] = []
   let pending: Watched[] = []
@@ -238,7 +239,7 @@ export const register: Register = on => {
     const skills = loaded.get(loop)
     if (e.isAborted || !skills?.size) return result
     loaded.delete(loop)
-    const target = await server($)
+    const target = await server($, key)
     if (!target) return result
 
     const messages = e.agentId ? await $.session.messages({ agentId: e.agentId }) : await $.session.messages()
@@ -268,7 +269,7 @@ export const register: Register = on => {
     pending = []
     const result = await next(e)
     if (watched.length === 0 || e.text.trim().startsWith('/')) return result
-    const target = await server($)
+    const target = await server($, key)
     if (!target) return result
 
     const answered = await Promise.all(

@@ -3,6 +3,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { serverFor } from '../hooks/skill-drift'
 import writtenHit from './skill-drift-hit'
 
 // The engine runs tests on a runtime with timers; the validator's type check knows none.
@@ -15,6 +16,7 @@ type World = { agents: Record<string, unknown[] | 'deny'>; asked: Asked[]; sent:
 
 // compost's folder, the root the engine loads the mod from (this file sits in its tests/).
 const PLUGIN_ROOT = new URL('..', (import.meta as ImportMeta & { url: string }).url).pathname.replace(/\/$/, '')
+const LOCAL_SERVER = 'http://localhost:11435'
 const LOG = '/home/me/.claude/skill-drift/1970-01-01-session-9.jsonl'
 
 const TURN = [
@@ -32,8 +34,7 @@ function engine(
   on: On,
   answers: Record<string, number> | 'outage',
   messages: unknown[] = TURN,
-  key: string | null = 'test-key',
-  env: Record<string, string> = {},
+  env: Record<string, string | undefined> = {},
 ): World {
   const world: World = { agents: {}, asked: [], sent: [], keychain: 0, files: new Map(), toasts: [], order: [], ran: [], drift: { exitCode: 0, stdout: '', stderr: '' } }
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
@@ -52,7 +53,8 @@ function engine(
   on('session.id', () => ({ value: 'session-9' }) as never)
   on('env.get', (_$, e) => {
     const { name } = e as { name: string }
-    const values: Record<string, string | undefined> = { HOME: '/home/me', TYPESAFE_API_KEY: key ?? undefined, ...env }
+    // A local Ollaya by default: the engine gives the mod no typesafe_api_key option, and localhost needs none.
+    const values: Record<string, string | undefined> = { HOME: '/home/me', TYPESAFE_BASE_URL: LOCAL_SERVER, ...env }
     return { value: values[name] } as never
   })
   on('process.run', (_$, e) => {
@@ -163,42 +165,36 @@ test('a stepped skill whose every step scores under the threshold logs nothing',
   expect(logged(world)).toEqual([])
 })
 
-test('by default the hook asks TypeSafe for jev-latest', async ($, on) => {
-  const world = engine(on, {})
-  await $.session.start(START)
-  await $.skill.prompt({ skill: 'compost:verify', text: 'steps' })
-  await $.turn.complete(ENDED)
-  expect(world.sent).toEqual([{ url: 'https://api.typesafe.ai/v1/systemone', authorization: 'Bearer test-key', model: 'jev-latest' }])
+test('the typesafe_api_key option is the key, sent to TypeSafe for jev-latest', () => {
+  expect(serverFor(undefined, undefined, 'option-key')).toEqual({ url: 'https://api.typesafe.ai', model: 'jev-latest', key: 'option-key' })
 })
 
-test('pointed at Ollaya, the hook asks its model there without the Keychain key', async ($, on) => {
+test('without the option, TypeSafe is not asked', () => {
+  expect(serverFor(undefined, undefined, undefined)).toBeUndefined()
+  expect(serverFor('https://api.typesafe.ai/', 'jev-latest', '')).toBeUndefined()
+})
+
+const CARRIES: [string, string, string | undefined, string][] = [
+  ['a plain-HTTP server elsewhere gets the placeholder, not the option', 'http://192.168.1.20:11435', 'option-key', 'local'],
+  ['an HTTPS server gets the option', 'https://decisions.example.com', 'option-key', 'option-key'],
+  ['this machine gets the option', 'http://127.0.0.1:11435', 'option-key', 'option-key'],
+  ['this machine without the option gets the placeholder', 'http://localhost:11435/', undefined, 'local'],
+]
+for (const [name, base, key, sent] of CARRIES) {
+  test(name, () => {
+    expect(serverFor(base, 'laya', key)?.key).toBe(sent)
+  })
+}
+
+test('pointed at Ollaya, the hook asks its model there', async ($, on) => {
   const local = { TYPESAFE_BASE_URL: 'http://localhost:11435/', TYPESAFE_DEFAULT_MODEL: 'winnow:e4b' }
-  const world = engine(on, { deviated: 0.99 }, TURN, null, local)
+  const world = engine(on, { deviated: 0.99 }, TURN, local)
   await $.session.start(START)
   await $.skill.prompt({ skill: 'compost:verify', text: 'steps' })
   await $.turn.complete(ENDED)
   expect(world.sent).toEqual([{ url: 'http://localhost:11435/v1/systemone', authorization: 'Bearer local', model: 'winnow:e4b' }])
   expect(world.keychain).toBe(0)
   expect(logged(world).map(hit => hit.kind)).toEqual(['deviated'])
-})
-
-test('an exported key is held back from a plain-HTTP server elsewhere', async ($, on) => {
-  const remote = { TYPESAFE_BASE_URL: 'http://192.168.1.20:11435', TYPESAFE_DEFAULT_MODEL: 'laya' }
-  const plain = engine(on, {}, TURN, 'exported', remote)
-  await $.session.start(START)
-  await $.skill.prompt({ skill: 'compost:verify', text: 'steps' })
-  await $.turn.complete(ENDED)
-  expect(plain.sent.map(sent => sent.authorization)).toEqual(['Bearer local'])
-  expect(plain.keychain).toBe(0)
-})
-
-test('an exported key goes to an HTTPS server', async ($, on) => {
-  const secure = { TYPESAFE_BASE_URL: 'https://decisions.example.com', TYPESAFE_DEFAULT_MODEL: 'laya' }
-  const world = engine(on, {}, TURN, 'exported', secure)
-  await $.session.start(START)
-  await $.skill.prompt({ skill: 'compost:verify', text: 'steps' })
-  await $.turn.complete(ENDED)
-  expect(world.sent).toEqual([{ url: 'https://decisions.example.com/v1/systemone', authorization: 'Bearer exported', model: 'laya' }])
 })
 
 test('a turn that loaded no skill is not judged', async ($, on) => {
@@ -403,13 +399,14 @@ test("an agent's message neither counts as a correction nor uses up the pending 
   expect(logged(world).map(hit => hit.kind)).toEqual(['corrected'])
 })
 
-test('without a TypeSafe key nothing is asked and nothing is written', async ($, on) => {
-  const world = engine(on, { deviated: 0.99, corrected: 0.99 }, TURN, null)
+test('without the option, an exported key and the Keychain go unread: nothing is asked or written', async ($, on) => {
+  const world = engine(on, { deviated: 0.99, corrected: 0.99 }, TURN, { TYPESAFE_BASE_URL: undefined, TYPESAFE_API_KEY: 'exported' })
   await $.session.start(START)
   await $.skill.prompt({ skill: 'compost:verify', text: 'steps' })
   await $.turn.complete(ENDED)
   await $.prompt.submit({ text: 'no, that is wrong', origin: TYPED } as never)
   expect(world.asked).toEqual([])
+  expect(world.keychain).toBe(0)
   expect([...world.files.keys()]).toEqual([])
   expect(world.toasts).toEqual([])
 })

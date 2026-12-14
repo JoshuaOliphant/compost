@@ -128,7 +128,7 @@ def test_main_reads_stdin_and_prints_nothing_when_the_stop_is_allowed(transcript
 
 
 def refuse():
-    raise Unavailable("TYPESAFE_API_KEY is not set")
+    raise Unavailable("no TypeSafe key is set")
 
 
 @pytest.mark.parametrize(
@@ -136,7 +136,7 @@ def refuse():
     [
         ("not json", judging(1.0, 0.0), "allowed the stop after JSONDecodeError"),
         (json.dumps({}), judging(1.0, 0.0), "allowed the stop after KeyError"),
-        (None, refuse, "allowed the stop after Unavailable: TYPESAFE_API_KEY is not set"),
+        (None, refuse, "allowed the stop after Unavailable: no TypeSafe key is set"),
     ],
     ids=["bad hook json", "no transcript path", "no key"],
 )

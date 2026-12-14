@@ -66,11 +66,12 @@ second or two for a fraction of a cent, so the frontier model spends its tokens 
 
 Skills call `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> --input <file.json>`; `jev.py list`
 names them all. Code gathers the candidates, Jev picks or checks, and thresholds in code decide.
-Results are cached by content hash in `~/.cache/compost/`. The key comes from `TYPESAFE_API_KEY`
-or the macOS Keychain item `typesafe`. Without one, a tool exits 3 and the skill makes the call
-itself, so Jev speeds compost up and never blocks it. `jev.py status` names the model and server it
-will use and checks for a key without calling the API; `compost:setup` runs it and tells you how to
-store one.
+Results are cached by content hash in `~/.cache/compost/`. The key is the plugin's
+`typesafe_api_key` option: Claude Code asks for it when you enable compost, keeps it in its
+credential store, and you can change it with `/plugin configure compost`. compost reads no other
+place for it. Without one, a tool exits 3 and the skill makes the call itself, so Jev speeds
+compost up and never blocks it. `jev.py status` names the model and server it will use and checks
+for a key without calling the API; `compost:setup` runs it and tells you how to set one.
 
 ### Running on Ollaya instead
 
@@ -88,10 +89,10 @@ export TYPESAFE_DEFAULT_MODEL=winnow:e4b      # unset, compost asks for jev-late
 export NO_PROXY=localhost,127.0.0.1           # keep local requests off a system proxy
 ```
 
-With `TYPESAFE_BASE_URL` pointing anywhere but `https://api.typesafe.ai`, the Keychain's TypeSafe
-key stays home. An exported `TYPESAFE_API_KEY` does go to the server you name (that is how you
-send one when the server sets `OLLAYA_API_KEY`, and if it holds your TypeSafe key, the other
-server sees it), but only over HTTPS or to this machine (`localhost`, `127.0.0.0/8`, `::1`); a
+With `TYPESAFE_BASE_URL` pointing anywhere but `https://api.typesafe.ai`, the `typesafe_api_key`
+option goes to the server you name (that is how you send one when the server sets
+`OLLAYA_API_KEY`, and if the option holds your TypeSafe key, the other server sees it), but only
+over HTTPS or to this machine (`localhost`, `127.0.0.0/8`, `::1`); a
 plain-HTTP server elsewhere gets the placeholder `local` instead, so a keyed Ollaya on another
 machine answers 401 and every step falls back until you put it behind HTTPS or tunnel it to
 localhost. Answers are cached per model and server, so switching back and forth never mixes them;
@@ -168,7 +169,7 @@ compost sends nothing to an outside service until you give it a TypeSafe key. Th
 it reaches and keeps.
 
 - **TypeSafe Jev** (`api.typesafe.ai`, or the server `TYPESAFE_BASE_URL` names), only with a key in
-  `TYPESAFE_API_KEY` or the macOS Keychain item `typesafe`:
+  the `typesafe_api_key` option:
   - `jev.py` calls from the skills send what that step gathered: test names and bodies, review
     findings, draft spec questions, diff hunks.
   - The Stop hook, during a `compost:implement` run only, sends Claude's final message and the run
@@ -179,12 +180,14 @@ it reaches and keeps.
   - TypeSafe's own retention of what it receives is set by TypeSafe.
 - **Python packages** (`pypi.org`, `files.pythonhosted.org`): the Stop hook runs
   `scripts/stop_guard.py` with `uv run --frozen` against this folder's `uv.lock`, so its first run
-  downloads the locked packages (typesafe-sdk and its dependencies) into uv's cache. It needs a
-  Python 3.11 or later that uv can find, and it reads no uv config file, so index and certificate
+  downloads the locked packages (typesafe-sdk and its dependencies) into uv's cache. It reads no
+  uv config file, so index and certificate
   settings have to come from uv's environment variables. If uv can't start or install them, the hook
   exits 1: Claude Code shows a Stop hook error and the stop goes ahead. Skills run `jev.py` and the
   lint scripts with `uv run`, which installs typesafe-sdk 0.7.1 or later from each script's own
   header, not from the lock.
+- **Python 3.11 or later must already be installed.** uv finds it; compost does not install
+  Python, and without it the Stop hook exits 1 as above and the Jev tools exit 3.
 - **GitHub** (`github.com`, `api.github.com`, `raw.githubusercontent.com`): with a GitHub tracker,
   skills run `git` and `gh` against your repo; verify links the screenshots it pushes to a branch of
   your repo; `compost:turn` clones the upstream repos listed in `pile.toml`.
@@ -198,6 +201,10 @@ What it writes on your machine and in your repo:
 - `~/.cache/compost/`: Jev answers cached by content hash; `stop-guard.log`, one line each time
   the Stop hook allows a stop after an error of its own; and `compost:turn`'s clones of the upstream repos.
 - `~/.claude/skill-drift/`: skill-drift hits, one JSONL file per day and session, with the evidence.
+- Claude's shell environment for the session: when the `typesafe_api_key` option is set, a
+  SessionStart hook appends one `export` line holding it to the file Claude Code names in
+  `CLAUDE_ENV_FILE`, so the `jev.py` and lint runs the skills start can read it. Claude Code gives
+  the option to hooks but not to the commands Claude runs. Nothing is written without the option.
 - `~/.claude/compost-cases/` (or `COMPOST_CASES_HOME`): eval cases, only once you capture them in
   `compost:setup`'s eval-cases step; they stay out of your repo.
 - `compost-session` in your repo's git directory: the id `compost:implement` gives the clone, made

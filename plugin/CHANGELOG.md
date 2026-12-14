@@ -2,6 +2,18 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.78.0] - 2026-12-14
+
+### Added
+
+- `plugin.json` asks for the TypeSafe key as a sensitive, optional `typesafe_api_key` option, which Claude Code keeps in its credential store and you can change with `/plugin configure compost` (OLI-426).
+- A SessionStart hook copies that option into Claude's shell for the session, so the `jev.py` and lint runs the skills start can read it; it writes nothing when the option is unset (OLI-426).
+
+### Changed
+
+- The `typesafe_api_key` option is the only place compost reads the key. The Jev tools, jev-lint, the Stop guard and the skill-drift mod no longer read an exported `TYPESAFE_API_KEY` or the macOS Keychain item `typesafe`, since the plugin directory holds a plugin that sends a credential it finds on the user's machine. Enter your key once with `/plugin configure compost` (OLI-426).
+- The README and the root README state that Python 3.11 or later must already be installed, and disclose the SessionStart hook's write to `CLAUDE_ENV_FILE` (OLI-426).
+
 ## [0.77.0] - 2026-12-14
 
 ### Added
