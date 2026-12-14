@@ -3,7 +3,10 @@
 import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import writtenHit from './skill-drift-hit.ts'
+import writtenHit from './skill-drift-hit'
+
+// The engine runs tests on a runtime with timers; the validator's type check knows none.
+declare function setTimeout(handler: (value?: unknown) => void, ms: number): unknown
 
 type Asked = { state: Record<string, unknown>; questions: Record<string, unknown> }
 type Ran = { exitCode: number; stdout: string; stderr: string } | 'refused'
@@ -11,7 +14,7 @@ type Sent = { url: string; authorization: string; model: unknown }
 type World = { agents: Record<string, unknown[] | 'deny'>; asked: Asked[]; sent: Sent[]; keychain: number; files: Map<string, string>; toasts: string[]; order: string[]; ran: string[][]; drift: Ran }
 
 // compost's folder, the root the engine loads the mod from (this file sits in its tests/).
-const PLUGIN_ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '')
+const PLUGIN_ROOT = new URL('..', (import.meta as ImportMeta & { url: string }).url).pathname.replace(/\/$/, '')
 const LOG = '/home/me/.claude/skill-drift/1970-01-01-session-9.jsonl'
 
 const TURN = [
@@ -88,7 +91,7 @@ function engine(
     const { url, init } = e as { url: string; init: { body: string; headers: Record<string, string> } }
     const body = JSON.parse(init.body) as Asked & { model: unknown }
     world.asked.push(body)
-    world.sent.push({ url, authorization: init.headers.Authorization, model: body.model })
+    world.sent.push({ url, authorization: init.headers.Authorization!, model: body.model })
     world.order.push('jev asked')
     if (answers === 'outage') return { value: { status: 503, ok: false, headers: {}, text: 'unavailable' } } as never
     const out = Object.fromEntries(Object.keys(body.questions).map(id => [id, { type: 'noul', noul: answers[id] ?? 0 }]))
@@ -111,8 +114,8 @@ test('a turn that used a skill is judged against it and its drift is logged', as
   await $.skill.prompt({ skill: 'compost:verify', text: 'Run `uv run pytest` for the gates.' })
   await $.turn.complete(ENDED)
   expect(world.asked.length).toBe(1)
-  expect(Object.keys(world.asked[0].questions)).toEqual(['deviated', 'missing_guidance'])
-  expect(JSON.stringify(world.asked[0].state)).toContain('ERROR no such command')
+  expect(Object.keys(world.asked[0]!.questions)).toEqual(['deviated', 'missing_guidance'])
+  expect(JSON.stringify(world.asked[0]!.state)).toContain('ERROR no such command')
   expect(logged(world)).toEqual([writtenHit])
   expect(world.toasts).toEqual([])
 })
@@ -131,11 +134,11 @@ test('a skill with numbered steps is judged step by step, and deviates by its li
   await $.session.start(START)
   await $.skill.prompt({ skill: 'compost:verify', text: STEPPED })
   await $.turn.complete(ENDED)
-  const questions = world.asked[0].questions as Record<string, { instructions: string }>
+  const questions = world.asked[0]!.questions as Record<string, { instructions: string }>
   expect(Object.keys(questions)).toEqual(['missing_guidance', 'step 1', 'step 2'])
-  expect(questions['step 2'].instructions).toContain('step 2 of that skill, "Run the gates", which begins: Run `uv run pytest` and record its output.')
+  expect(questions['step 2']!.instructions).toContain('step 2 of that skill, "Run the gates", which begins: Run `uv run pytest` and record its output.')
   expect(logged(world)).toMatchObject([{ skill: 'compost:verify', kind: 'deviated', p: 0.81 }])
-  expect(String(logged(world)[0].evidence)).toStartWith('Likeliest skipped step: 1. Read the issue (p=0.81)\nUSER: run the verify gates')
+  expect(String(logged(world)[0]!.evidence)).toStartWith('Likeliest skipped step: 1. Read the issue (p=0.81)\nUSER: run the verify gates')
 })
 
 test('a skill whose lists both number from 1 asks every step and names the one that scored', async ($, on) => {
@@ -144,11 +147,11 @@ test('a skill whose lists both number from 1 asks every step and names the one t
   await $.session.start(START)
   await $.skill.prompt({ skill: 'compost:pause', text: twoLists })
   await $.turn.complete(ENDED)
-  const questions = world.asked[0].questions as Record<string, { instructions: string }>
+  const questions = world.asked[0]!.questions as Record<string, { instructions: string }>
   expect(Object.keys(questions)).toEqual(['missing_guidance', 'step 1', 'step 2', 'step 3', 'step 4'])
-  expect(questions['step 1'].instructions).toContain('"Read the issue"')
-  expect(questions['step 3'].instructions).toContain('step 1 of that skill, "Read the trail"')
-  expect(String(logged(world)[0].evidence)).toStartWith('Likeliest skipped step: 1. Read the trail (p=0.88)')
+  expect(questions['step 1']!.instructions).toContain('"Read the issue"')
+  expect(questions['step 3']!.instructions).toContain('step 1 of that skill, "Read the trail"')
+  expect(String(logged(world)[0]!.evidence)).toStartWith('Likeliest skipped step: 1. Read the trail (p=0.88)')
 })
 
 test('a stepped skill whose every step scores under the threshold logs nothing', async ($, on) => {
@@ -211,7 +214,7 @@ const WORKER_TURN = [
   { role: 'assistant', text: 'Status: DONE', toolUses: [] },
 ]
 
-type Engine = Parameters<Parameters<typeof test>[1]>[0]
+type Engine = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0]
 
 // Answers the model's Skill calls as the engine does: the skill's expansion (skill.prompt) happens inside the call.
 // Register it before the test's first call on $; the returned function makes one such call.
@@ -242,7 +245,7 @@ test("a skill a subagent loads is judged against that subagent's turn, never the
   expect(world.asked.length).toBe(0)
   await $.turn.complete({ ...(ENDED as object), turnId: 'worker-turn', agentId: 'agent-7' } as never)
   expect(world.asked.map(a => (a.state.skill as { name: string }).name)).toEqual(['compost:build'])
-  expect(String(world.asked[0].state.turn)).toContain('USER: You are a lane worker')
+  expect(String(world.asked[0]!.state.turn)).toContain('USER: You are a lane worker')
   expect(logged(world)).toMatchObject([{ skill: 'compost:build', kind: 'deviated', turn: 'worker-turn' }])
   await $.prompt.submit({ text: 'no, that is wrong', origin: TYPED } as never)
   expect(world.asked.length).toBe(1)
@@ -297,7 +300,7 @@ test("the user's next message is checked for a correction of the skill's work", 
   await $.turn.complete(ENDED)
   await $.prompt.submit({ text: 'no, the gates never ran, pytest is not on PATH', origin: TYPED } as never)
   expect(world.order.slice(-2)).toEqual(['prompt entered', 'jev asked'])
-  expect(world.asked[1].state.next_user_message).toBe('no, the gates never ran, pytest is not on PATH')
+  expect(world.asked[1]!.state.next_user_message).toBe('no, the gates never ran, pytest is not on PATH')
   expect(logged(world)).toMatchObject([
     { skill: 'compost:verify', kind: 'corrected', p: 0.88, turn: 'turn-1', prompt: 'no, the gates never ran, pytest is not on PATH' },
   ])
@@ -323,15 +326,15 @@ test("a correction check and the next turn's judgment that overlap both keep the
 test('hits append to the session file without a toast and carry the skill version', async ($, on) => {
   const world = engine(on, { deviated: 0.9 })
   await $.session.start(START)
-  for (const [turnId, text] of [['turn-1', 'steps'], ['turn-2', 'steps'], ['turn-3', 'steps, revised']]) {
+  for (const [turnId, text] of [['turn-1', 'steps'], ['turn-2', 'steps'], ['turn-3', 'steps, revised']] as const) {
     await $.skill.prompt({ skill: 'compost:build', text })
     await $.turn.complete({ ...(ENDED as object), turnId } as never)
   }
   const hits = logged(world)
   expect(hits.map(hit => hit.turn)).toEqual(['turn-1', 'turn-2', 'turn-3'])
-  expect(hits[0].skill_hash).toMatch(/^[0-9a-f]{8}$/)
-  expect(hits[1].skill_hash).toBe(hits[0].skill_hash)
-  expect(hits[2].skill_hash).not.toBe(hits[0].skill_hash)
+  expect(hits[0]!.skill_hash).toMatch(/^[0-9a-f]{8}$/)
+  expect(hits[1]!.skill_hash).toBe(hits[0]!.skill_hash)
+  expect(hits[2]!.skill_hash).not.toBe(hits[0]!.skill_hash)
   expect(world.toasts).toEqual([])
 })
 
@@ -382,7 +385,7 @@ test("a long turn is trimmed from the middle, so Jev still reads the user's requ
   await $.session.start(START)
   await $.skill.prompt({ skill: 'compost:slice', text: 'steps' })
   await $.turn.complete(ENDED)
-  const turn = (world.asked[0].state.turn as string)
+  const turn = (world.asked[0]!.state.turn as string)
   expect(turn.startsWith('USER: slice spec #12 into issues\n…\n')).toBe(true)
   expect(turn).toContain('step 79')
   expect(turn).not.toContain('step 0 ')

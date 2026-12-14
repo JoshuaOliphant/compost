@@ -2,7 +2,7 @@
 // ABOUTME: Hits go quietly to ~/.claude/skill-drift/<date>-<session>.jsonl; /drift prints scripts/skill_drift.py's summary of the open ones.
 import type { EngineInterface, Register, SessionMessage } from 'claude-code'
 
-import judgments from './skill-drift-judgments.ts'
+import judgments from './skill-drift-judgments'
 
 // The TypeSafe SDK's variables, read the way scripts/jevtools/core.py reads them, so Ollaya's setup covers the hook too.
 // tests/test_skill_drift_mod.py holds these constants equal to core.py's.
