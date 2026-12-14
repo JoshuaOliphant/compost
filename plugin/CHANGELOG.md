@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.80.0] - 2026-12-14
+
+### Added
+
+- A UI smells reference, [`skills/verify/references/ui-smells.md`](skills/verify/references/ui-smells.md), from the LLM UI Smells gist (OLI-377): eight patterns that mark a UI as generated without a decision behind it (eyebrow labels, leaked build copy, telemetry badges, the purple default, card inception, emoji decoration, marketing copy, the cream-and-serif over-correction). `compost:verify` runs it after it has screenshotted the changed screens, with a Playwright snippet that checks emoji, marketing words, gradients, blur and animation on the rendered page, and lists each real smell under Risk. The Standards reviewer reads it when a diff changes UI files and raises a smell as a `minor` finding. A smell the project's design doc justifies is not one, and it blocks only when the design doc or an AC-N forbids it. Run against the digital garden's /skills pages it found two small issues and one false positive the garden's own `DESIGN.md` justifies.
+
 ## [0.79.0] - 2026-12-14
 
 ### Added

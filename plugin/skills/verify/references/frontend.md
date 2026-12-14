@@ -63,6 +63,14 @@ name, an emoji, a large and a zero count, an empty list), screenshot it, and rea
 that overflows, truncates with no way to see it whole, or reads wrong ("1 members"). A break is a
 finding for review, not a failed AC, unless an AC-N covers that value.
 
+## The smell pass
+
+Run the screenshots through [UI smells](ui-smells.md) before moving on: its page script on the
+same Playwright page for the checkable smells, and a read of each screenshot and changed template
+for the rest. A smell the project's design doc justifies is not one. List each real smell under
+Risk with its number, the screen, and the file or element; a smell never fails verify unless an
+AC-N or the design doc forbids it.
+
 ## Baselines
 
 Pixel comparison runs only against a baseline that already exists: a file under the Baselines
