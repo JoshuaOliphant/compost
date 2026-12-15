@@ -1,7 +1,8 @@
 # compost glossary
 
 **Upstream drift**: the changes a pile source has made since compost's pin for it. `compost:turn`
-reads it with `pile.py status` and decides what to work in. In code: `pile.Drift`.
+reads it with compostskills' `status --paths` and decides what to work in. In code: compostskills'
+`paths` module.
 _Avoid_: drift (alone), upstream changes.
 
 **Skill drift**: a skill's use not matching what it says. The agent skipped a step it states
@@ -19,7 +20,7 @@ _Avoid_: drift (alone), stale docs, doc rot.
 rule it makes happen rather than states. "Mod or hook" is the kind of an upstream item;
 "mechanism" is how `compost:turn` judges one, and what a `feeds` target in `pile.toml` names on
 compost's side: `hooks` for its hooks as a whole, `hooks/<mod>` for one mod its hooks module
-registers. In code: `pile.is_mechanism`.
+registers. In code: those `feeds` targets in `pile.toml`.
 _Avoid_: guard, enforcement hook.
 
 **Semantic invariant**: a law central to what a context means, which holds whatever policy or

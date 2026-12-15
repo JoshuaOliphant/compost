@@ -247,9 +247,11 @@ uv run --group dev pytest        # tooling tests (100% coverage) and checks on t
 ```
 
 The mods' own tests stay in `tests/` here, since `claude plugin test` runs them from inside the
-plugin. From `plugin`, `pile.py` tracks the upstream sources:
+plugin. [compostskills](https://pypi.org/project/compostskills/) tracks the upstream sources in
+`pile.toml` and writes NOTICE, through uv with nothing to install. From the repo root:
 
 ```sh
-uv run scripts/pile.py status    # upstream changes since each source's pin (Python 3.11+ via uv)
-uv run scripts/pile.py discover  # popular skill repos pile.toml does not track (needs gh)
+uvx compostskills@0.2.0 --manifest plugin/pile.toml status --paths --references  # upstream changes since each pin
+uvx compostskills@0.2.0 --manifest plugin/pile.toml notice --check               # NOTICE matches pile.toml
+uv run plugin/scripts/pile.py discover  # popular skill repos pile.toml does not track (needs gh)
 ```

@@ -1,5 +1,5 @@
 # ABOUTME: Checks the plugin as shipped: frontmatter, links, compost:<name> and ${CLAUDE_PLUGIN_ROOT} references,
-# ABOUTME: pile.toml feeds and NOTICE, the tracker-doc fork-check fallback, the lane-routing table's values,
+# ABOUTME: pile.toml feeds, the tracker-doc fork-check fallback, the lane-routing table's values,
 # ABOUTME: implement's stop list against the Stop hook's, that branching skills update the default branch first,
 # ABOUTME: the smoke, stamp, and verification rules the skills carry, and that git tracks every shipped file.
 import io
@@ -146,7 +146,7 @@ def test_every_compost_reference_names_a_skill_workflow_or_agent():
 MOD_IMPORT = re.compile(r"import \{[^}]*\bregister as \w+[^}]*\} from '\./([\w-]+)(?:\.tsx?)?'")
 
 
-def test_pile_feeds_only_existing_skills_the_canon_or_mechanisms_and_notice_is_current():
+def test_pile_feeds_only_existing_skills_the_canon_or_mechanisms():
     sources = pile.load(PLUGIN_ROOT / "pile.toml").sources
     module = (PLUGIN_ROOT / "hooks" / "compost.ts").read_text()
     mods = {f"hooks/{name}" for name in MOD_IMPORT.findall(module)}
@@ -154,7 +154,6 @@ def test_pile_feeds_only_existing_skills_the_canon_or_mechanisms_and_notice_is_c
     targets = {path.name for path in SKILLS} | {"canon", "hooks"} | mods
     fed = {skill for source in sources for skills in source.feeds.values() for skill in skills}
     assert fed - targets == set()
-    assert (PLUGIN_ROOT / "NOTICE").read_text() == pile.render_notice(sources)
 
 
 def test_plugin_root_paths_exist_and_scripts_are_executable():

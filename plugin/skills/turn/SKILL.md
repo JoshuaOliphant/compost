@@ -16,12 +16,15 @@ reviewed.
 
 - `input`: a source compost takes text from. `pin` is the upstream commit compost reflects, and
   `feeds` maps upstream paths to what they fed: a compost skill by name, `canon` for the essays, or
-  a mechanism, `hooks` for compost's hooks as a whole or `hooks/<mod>` for one mod, so `pile.py
-  status` reports an adopted mod's upstream drift as it does a skill's.
+  a mechanism, `hooks` for compost's hooks as a whole or `hooks/<mod>` for one mod, so `status
+  --paths` reports an adopted mod's upstream drift as it does a skill's.
 - `frozen`: an input that will not change again (a retired plugin). Listed for attribution only.
 - `reference`: a repo watched for ideas and not drawn from yet.
 
-`${CLAUDE_PLUGIN_ROOT}/scripts/pile.py` does the bookkeeping (Python 3.11+ via uv, stdlib only).
+[compostskills](https://pypi.org/project/compostskills/) does the bookkeeping for the sources:
+`uvx compostskills@0.2.0 --manifest plugin/pile.toml <command>` runs the pinned release through uv,
+with nothing to install. `${CLAUDE_PLUGIN_ROOT}/scripts/pile.py` keeps `discover` (Python 3.11+ via
+uv, stdlib only).
 
 ## Kinds and rulings
 
@@ -47,20 +50,23 @@ judged against the step it serves. Report the two apart.
 ## Check for upstream changes
 
 1. In a checkout of the compost repo on its default branch, freshly pulled, run
-   `uv run plugin/scripts/pile.py status --references`; the installed plugin's `pile.toml` lags
-   until a release ships, so it would list changes an unreleased pin move already ruled on. For
-   each input it keeps a blobless
-   clone under `~/.cache/compost/upstream/`, lists every file changed since the pin, and groups
-   them by the compost skill or mechanism they feed, then lists the names of the changed files no
-   `feeds` entry maps. `--references` adds each reference source, whose changed files all feed
-   nothing; that is how a watched repo gets watched. It prints the `git diff` command for reading
-   each change.
+   `uvx compostskills@0.2.0 --manifest plugin/pile.toml status --paths --references`; the
+   installed plugin's `pile.toml` lags until a release ships, so it would list changes an
+   unreleased pin move already ruled on. For each input it lists every file changed between the
+   pin and upstream's newest version, grouped under `Feeds <target>:` by the compost skill,
+   `canon` or mechanism they feed, then lists the changed files no `feeds` entry maps under
+   `Feeds nothing in compost:`. `--references` adds each reference source, whose changed files
+   all feed nothing; that is how a watched repo gets watched. Each source's line names the two
+   versions it compared, by their first 12 characters.
 2. Skim the unmapped file names for an item that did not exist when the pin was set: a skill, mod
    or hook, agent, or script. Note its kind. One that overlaps a compost skill or mechanism becomes
    a `feeds` entry now; a candidate add gets one once its issue lands, naming what it became. Its
    paths go into the sort below.
 3. Read the diff of every path listed under a compost skill or mechanism, plus promising
-   unmapped skills, mods and hooks, against the compost text it fed. Much of what upstream adds,
+   unmapped skills, mods and hooks, against the compost text it fed:
+   `uvx compostskills@0.2.0 --manifest plugin/pile.toml diff <source> <path> --to <version>`,
+   with `<version>` the newer one `status` printed for that source, so the diff matches what
+   `status` listed even if upstream moved since. Much of what upstream adds,
    compost already says in other words: that is ignore. Give each change a ruling from [kinds and rulings](#kinds-and-rulings), against the
    [canon](../../canon/README.md). When dozens of changes remain to read, split them across
    parallel subagents, one per compost skill or mechanism, each returning a ruling with a one-line
@@ -73,11 +79,11 @@ judged against the step it serves. Report the two apart.
    an add, the step it serves and what it makes cheaper or harder to skip.
 5. Once every change since a pin has a ruling, move the pin. Pins live in the source repo, not the
    installed plugin: in a worktree of that repo run
-   `uv run plugin/scripts/pile.py advance <source> <commit>`, with `<commit>` the full hash
-   `status` printed for that source (a ref would resolve after a fresh fetch and could move the pin
-   past changes nobody ruled on, so `advance` refuses one), then
-   `uv run plugin/scripts/pile.py notice`, and commit both with the ignored changes and
-   their reasons in the commit message. That is the record that keeps them from resurfacing.
+   `uvx compostskills@0.2.0 --manifest plugin/pile.toml advance <source> --to <version>`, with
+   `<version>` the newer one `status` printed for that source (it takes only a version, never a
+   branch or tag name, which would resolve after a fresh fetch and could move the pin past changes
+   nobody ruled on), then `uvx compostskills@0.2.0 --manifest plugin/pile.toml notice`, and commit
+   both with the ignored changes and their reasons in the commit message. That is the record that keeps them from resurfacing.
 6. Report per source, in two parts: overlaps, with how many changes were adopted, adapted, and
    ignored and the issue links; then additions, each add with its kind, the step it serves, and
    its issue link.
@@ -94,9 +100,10 @@ judged against the step it serves. Report the two apart.
    sharper trigger, a rule enforced instead of stated. For each add, name the step it serves and
    what it makes cheaper or harder to skip.
 3. Add a `[[source]]` with `role = "reference"`, its license, and `pin` set to the commit you read.
-   Later `status --references` runs list what it adds after that commit.
+   Later `status --paths --references` runs list what it adds after that commit.
 4. A reference becomes an `input` the first time compost takes text or a mod or hook from it: set
-   the role, add `feeds` (a skill name, `hooks`, or `hooks/<mod>`), and regenerate NOTICE.
+   the role, add `feeds` (a skill name, `hooks`, or `hooks/<mod>`), and regenerate NOTICE with
+   compostskills' `notice`.
 
 ## Discover new sources
 
