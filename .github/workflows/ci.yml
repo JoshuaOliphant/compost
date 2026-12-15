@@ -43,6 +43,8 @@ jobs:
         run: uv run --group dev ruff check .
       - name: Format
         run: uv run --group dev ruff format --check .
+      - name: NOTICE matches pile.toml
+        run: uvx compostskills@0.2.0 --manifest plugin/pile.toml notice --check
 
   version-bump:
     name: Changed plugin has a version above main

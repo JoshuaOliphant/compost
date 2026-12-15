@@ -2,6 +2,16 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.81.0] - 2026-12-15
+
+### Changed
+
+- compost tracks its upstream sources with [compostskills](https://pypi.org/project/compostskills/) 0.2.0, run as `uvx compostskills@0.2.0 --manifest plugin/pile.toml`, so compost is the first real user of the tool built from its own pile. `compost:turn` reads upstream drift with `status --paths --references`, reads one change with `diff <source> <path> --to <version>`, moves a pin with `advance <source> --to <version>`, and writes NOTICE with `notice`. On compost's own `pile.toml` the two gave the same result: all 12 tracked sources listed the same files under the same skills, NOTICE came out byte for byte the same, and advancing mattpocock wrote the same `pile.toml`. `pile.toml`'s format is unchanged. CI checks NOTICE with `notice --check`.
+
+### Removed
+
+- `pile.py status`, `advance` and `notice`, with the drift, pin and NOTICE code behind them; compostskills does that work now. `pile.py` keeps `replaced` and `discover`. `discover` now keeps its marketplace clones in `~/.cache/compost/marketplaces/`; `~/.cache/compost/upstream/` held the old pile.py clones and can be deleted.
+
 ## [0.80.0] - 2026-12-14
 
 ### Added

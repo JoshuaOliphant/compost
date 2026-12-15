@@ -1,6 +1,6 @@
 # ABOUTME: Reads compost's pile.toml: the sources compost was made from, and the plugins and skills it replaces.
-# ABOUTME: CLI: `status` (`--references` too)/`advance`/`notice` track upstream sources, `discover` finds untracked skill repos;
-# ABOUTME: `replaced` turns off superseded skills and uninstalls plugins their marketplace no longer lists.
+# ABOUTME: CLI: `discover` finds untracked skill repos; `replaced` turns off superseded skills and uninstalls plugins
+# ABOUTME: their marketplace no longer lists. compostskills tracks the sources' upstream changes and writes NOTICE.
 import argparse
 import dataclasses
 import json
@@ -17,11 +17,9 @@ import claude_config
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 PILE = PLUGIN_ROOT / "pile.toml"
-CLONES = Path.home() / ".cache" / "compost" / "upstream"
-UNMAPPED_SHOWN = 20
+CLONES = Path.home() / ".cache" / "compost" / "marketplaces"
 
 ROLES = ("input", "frozen", "reference")
-FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 @dataclass(frozen=True)
@@ -34,14 +32,6 @@ class Source:
     feeds: dict[str, list[str]] = field(default_factory=dict, hash=False)
     note: str = ""
     copyright: str = ""
-
-
-@dataclass
-class Drift:
-    source: Source
-    head: str
-    by_target: dict[str, list[str]]
-    unmapped: list[str]
 
 
 @dataclass(frozen=True)
@@ -85,23 +75,6 @@ def load(path: Path = PILE) -> Pile:
     return Pile(sources, Replaces(tuple(table.get("plugins", [])), tuple(table.get("skills", []))))
 
 
-def map_changes(changed: list[str], feeds: dict[str, list[str]]) -> tuple[dict[str, list[str]], list[str]]:
-    by_target: dict[str, list[str]] = {}
-    unmapped = []
-    for path in changed:
-        fed = sorted({target for prefix, targets in feeds.items() if _under(path, prefix) for target in targets})
-        if not fed:
-            unmapped.append(path)
-        for target in fed:
-            by_target.setdefault(target, []).append(path)
-    return by_target, unmapped
-
-
-def _under(path: str, prefix: str) -> bool:
-    root = prefix.rstrip("/")
-    return path == root or path.startswith(root + "/")
-
-
 def git(*args: str) -> str:
     try:
         result = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
@@ -117,7 +90,7 @@ def clone_path(repo: str) -> Path:
 
 
 def sync_clone(repo: str) -> Path:
-    """Keeps a blobless clone, since GitHub's compare API stops listing files at 300."""
+    """Keeps a blobless clone of a marketplace repo, to read its marketplace.json at the newest version."""
     path = clone_path(repo)
     if not (path / ".git").exists():
         url = f"https://github.com/{repo}.git"
@@ -126,127 +99,6 @@ def sync_clone(repo: str) -> Path:
         git("-C", str(path), "fetch", "--quiet", "--prune", "origin")
         git("-C", str(path), "remote", "set-head", "origin", "--auto")
     return path
-
-
-def git_compare(repo: str, pin: str) -> tuple[str, list[str]]:
-    path = sync_clone(repo)
-    head = git("-C", str(path), "rev-parse", "origin/HEAD").strip()
-    output = git("-C", str(path), "diff", "--name-only", "--no-renames", "-z", pin, head)
-    return head, sorted(name for name in output.split("\0") if name)
-
-
-def drift(sources: list[Source], roles: tuple[str, ...] = ("input",)) -> list[Drift]:
-    """Inputs by default; `roles` adds references, whose changes all feed nothing, so their new skills can be read."""
-    report = []
-    for source in sources:
-        if source.role not in roles:
-            continue
-        head, changed = git_compare(source.repo, source.pin)
-        by_target, unmapped = map_changes(changed, source.feeds)
-        report.append(Drift(source, head, by_target, unmapped))
-    return report
-
-
-def is_mechanism(target: str) -> bool:
-    """A `feeds` target names a compost skill, `canon` for the essays, or a mechanism: `hooks` for compost's hooks
-    as a whole, or `hooks/<mod>` for one mod in its hooks/ directory."""
-    return target == "hooks" or target.startswith("hooks/")
-
-
-def target_label(target: str) -> str:
-    if is_mechanism(target):
-        return f"mechanism {target}"
-    return "canon" if target == "canon" else f"compost:{target}"
-
-
-def _target_order(target: str) -> tuple[int, str]:
-    return (2 if is_mechanism(target) else 1 if target == "canon" else 0, target)
-
-
-def render_status(report: list[Drift]) -> str:
-    lines = []
-    for item in report:
-        source = item.source
-        label = f"{source.name} ({source.repo}{', reference' if source.role == 'reference' else ''})"
-        if not item.by_target and not item.unmapped:
-            lines.append(f"{label}: nothing new since {source.pin[:7]}")
-            continue
-        lines.append(f"{label}: {source.pin[:7]} → {item.head}")
-        lines.append(f"  diffs: git -C {clone_path(source.repo)} diff {source.pin} {item.head} -- <path>")
-        for target in sorted(item.by_target, key=_target_order):
-            lines.append(f"  {target_label(target)}")
-            lines.extend(f"    {path}" for path in item.by_target[target])
-        if item.unmapped:
-            lines.append("  feed nothing in compost:")
-            lines.extend(f"    {path}" for path in item.unmapped[:UNMAPPED_SHOWN])
-            if len(item.unmapped) > UNMAPPED_SHOWN:
-                lines.append(f"    and {len(item.unmapped) - UNMAPPED_SHOWN} more")
-    return "\n".join(lines)
-
-
-def advance(path: Path, name: str, commit: str) -> tuple[str, str]:
-    sources = {source.name: source for source in load(path).sources}
-    if name not in sources:
-        raise PileError(f"no source named {name!r} in {path.name}")
-    source = sources[name]
-    if not FULL_SHA.fullmatch(commit):
-        raise PileError(
-            f"pass the full commit hash `status` printed, not {commit!r}: a ref or short hash resolves after the "
-            "fetch, so it can move the pin past changes nobody ruled on"
-        )
-    old = f'pin = "{source.pin}"'
-    text = path.read_text()
-    if text.count(old) == 0:
-        raise PileError(f"{name}'s pin is not written as `{old}` in {path.name}; edit it by hand")
-    if text.count(old) > 1:
-        raise PileError(f"{name}'s pin {source.pin} is shared with another source; edit {path.name} by hand")
-    clone = sync_clone(source.repo)
-    try:
-        resolved = git("-C", str(clone), "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}").strip()
-    except PileError as error:
-        raise PileError(f"{commit} is not a commit in {source.repo}") from error
-    path.write_text(text.replace(old, f'pin = "{resolved}"'))
-    return source.pin, resolved
-
-
-MIT_PERMISSION = """\
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE."""
-
-
-def render_notice(sources: list[Source]) -> str:
-    lines = [
-        "compost is made from other people's skills, reworked. Each source below keeps its license;",
-        "their copyright notices apply to the parts of compost derived from them.",
-        "",
-    ]
-    listed = [source for source in sources if source.role != "reference"]
-    for source in listed:
-        lines.append(f"- {source.name}: https://github.com/{source.repo} ({source.license}), from {source.pin[:12]}")
-        lines.append(f"  {source.copyright}")
-    if any(source.license == "MIT" for source in listed):
-        lines += [
-            "",
-            "The MIT License that those marked MIT carry, under their copyright lines above:",
-            "",
-            MIT_PERMISSION,
-        ]
-    return "\n".join(lines) + "\n"
 
 
 @dataclass
@@ -524,7 +376,9 @@ def render_discover(found: Found) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="pile", description="Track the upstream sources compost was made from.")
+    parser = argparse.ArgumentParser(
+        prog="pile", description="Find skill repos compost does not track, and turn off what compost replaces."
+    )
     parser.add_argument("--pile", type=Path, default=PILE)
     commands = parser.add_subparsers(dest="command", required=True)
     superseded = commands.add_parser(
@@ -536,13 +390,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     superseded.add_argument("--keep-orphans", action="store_true", help="with --apply, uninstall nothing")
     superseded.add_argument("--claude-dir", type=Path, default=claude_config.CLAUDE_DIR)
-    status = commands.add_parser("status", help="list upstream changes since each input's pin, by compost skill")
-    status.add_argument("--references", action="store_true", help="also list changes in the reference sources")
-    move = commands.add_parser(
-        "advance", help="move SOURCE's pin to COMMIT, the full hash `status` printed (checked to exist upstream)"
-    )
-    move.add_argument("source")
-    move.add_argument("commit")
     find = commands.add_parser(
         "discover", help="find popular, active skill repos pile.toml does not track, from its [discover] table"
     )
@@ -552,29 +399,12 @@ def main(argv: list[str] | None = None) -> int:
         default=15,
         help="how many candidates that ship skills, hooks or agents to list (default 15)",
     )
-    notice = commands.add_parser("notice", help="write NOTICE from pile.toml")
-    notice.add_argument("--check", action="store_true", help="exit 1 if NOTICE is out of date instead of writing")
     args = parser.parse_args(argv)
     try:
         if args.command == "replaced":
             print(replaced(args.pile, args.claude_dir, args.apply, args.keep_orphans))
-        elif args.command == "status":
-            roles = ("input", "reference") if args.references else ("input",)
-            print(render_status(drift(load(args.pile).sources, roles)))
-        elif args.command == "advance":
-            old, new = advance(args.pile, args.source, args.commit)
-            print(f"{args.source}: {old[:7]} → {new[:7]}")
-        elif args.command == "discover":
-            print(render_discover(discover(args.pile, args.limit)))
         else:
-            notice_path = args.pile.parent / "NOTICE"
-            expected = render_notice(load(args.pile).sources)
-            if args.check:
-                if not notice_path.exists() or notice_path.read_text() != expected:
-                    print(f"{notice_path} is out of date; run `pile.py notice`", file=sys.stderr)
-                    return 1
-            else:
-                notice_path.write_text(expected)
+            print(render_discover(discover(args.pile, args.limit)))
     except (PileError, claude_config.ClaudeConfigError) as error:
         print(error, file=sys.stderr)
         return 1

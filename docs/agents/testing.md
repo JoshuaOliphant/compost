@@ -23,6 +23,7 @@ pytest, adopted from the existing suite.
 | Repo tests | `uv run --group dev pytest -q` (version check, smoke script) | passing |
 | Lint | `uv run --group dev ruff check .` | passing |
 | Format | `uv run --group dev ruff format --check .` | passing |
+| NOTICE | `uvx compostskills@0.2.0 --manifest plugin/pile.toml notice --check` | passing |
 
 Held-back tests: `uv run --project plugin-dev --group dev pytest --no-cov -p no:cacheprovider {tests}`. This runs
 the given plugin test files from the repo root without the coverage threshold. Eval cases use it to judge an
