@@ -1015,12 +1015,17 @@ def test_every_compostskills_call_names_the_same_release():
     """turn, the docs and CI each pin compostskills; a bump that misses one would check NOTICE and move pins with
     two releases at once."""
     root = PLUGIN_ROOT.parent
-    files = [*root.glob("plugin/**/*.md"), *root.glob("docs/**/*.md"), *root.glob(".github/workflows/*.yml")]
+    tracked = subprocess.run(["git", "-C", root, "ls-files"], capture_output=True, text=True, check=True).stdout.split()
+    files = [
+        root / name
+        for name in tracked
+        if Path(name).name != "CHANGELOG.md" and Path(name).suffix in {".md", ".yml", ".py", ".toml", ".json"}
+    ]
     pins = {
         (path.relative_to(root).as_posix(), version)
         for path in files
-        if path.name != "CHANGELOG.md"
-        for version in re.findall(r"compostskills@([\w.]+)", path.read_text())
+        if path.is_file()
+        for version in re.findall(r"compostskills@(\d+(?:\.\d+)+)", path.read_text())
     }
     assert pins, "no compostskills@<version> found; turn no longer pins the release it runs"
     assert len({version for _, version in pins}) == 1, sorted(pins)

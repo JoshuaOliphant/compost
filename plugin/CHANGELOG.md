@@ -10,7 +10,7 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 ### Removed
 
-- `pile.py status`, `advance` and `notice`, with the drift, pin and NOTICE code behind them; compostskills does that work now. `pile.py` keeps `replaced` and `discover`.
+- `pile.py status`, `advance` and `notice`, with the drift, pin and NOTICE code behind them; compostskills does that work now. `pile.py` keeps `replaced` and `discover`. `discover` now keeps its marketplace clones in `~/.cache/compost/marketplaces/`; `~/.cache/compost/upstream/` held the old pile.py clones and can be deleted.
 
 ## [0.80.0] - 2026-12-14
 

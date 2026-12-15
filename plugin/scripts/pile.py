@@ -17,7 +17,7 @@ import claude_config
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 PILE = PLUGIN_ROOT / "pile.toml"
-CLONES = Path.home() / ".cache" / "compost" / "upstream"
+CLONES = Path.home() / ".cache" / "compost" / "marketplaces"
 
 ROLES = ("input", "frozen", "reference")
 
