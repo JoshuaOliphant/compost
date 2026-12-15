@@ -185,12 +185,14 @@ it reaches and keeps.
   settings have to come from uv's environment variables. If uv can't start or install them, the hook
   exits 1: Claude Code shows a Stop hook error and the stop goes ahead. Skills run `jev.py` and the
   lint scripts with `uv run`, which installs typesafe-sdk 0.7.1 or later from each script's own
-  header, not from the lock.
+  header, not from the lock. `compost:turn` runs compostskills with `uvx compostskills@0.2.0`,
+  which downloads that release into uv's cache on first use.
 - **Python 3.11 or later must already be installed.** uv finds it; compost does not install
   Python, and without it the Stop hook exits 1 as above and the Jev tools exit 3.
 - **GitHub** (`github.com`, `api.github.com`, `raw.githubusercontent.com`): with a GitHub tracker,
   skills run `git` and `gh` against your repo; verify links the screenshots it pushes to a branch of
-  your repo; `compost:turn` clones the upstream repos listed in `pile.toml`.
+  your repo; `compost:turn` copies the upstream repos listed in `pile.toml` through compostskills,
+  and clones the marketplaces and candidate repos discovery reads.
 - **CDNs** (`cdn.tailwindcss.com`, `cdn.jsdelivr.net`): the HTML report `compost:deepen` writes loads
   Tailwind and Mermaid from them when you open it in a browser.
 - **Your machine only**: the diff review page serves on `localhost`, and the architecture-review
@@ -199,7 +201,10 @@ it reaches and keeps.
 What it writes on your machine and in your repo:
 
 - `~/.cache/compost/`: Jev answers cached by content hash; `stop-guard.log`, one line each time
-  the Stop hook allows a stop after an error of its own; and `compost:turn`'s clones of the upstream repos.
+  the Stop hook allows a stop after an error of its own; and the marketplace and candidate clones
+  `compost:turn`'s discovery reads.
+- `~/.compostskills/` (or `$COMPOSTSKILLS_HOME`): compostskills' copies of the upstream repos
+  `compost:turn` checks for upstream drift.
 - `~/.claude/skill-drift/`: skill-drift hits, one JSONL file per day and session, with the evidence.
 - Claude's shell environment for the session: when the `typesafe_api_key` option is set, a
   SessionStart hook appends one `export` line holding it to the file Claude Code names in

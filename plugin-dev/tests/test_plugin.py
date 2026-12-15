@@ -1009,3 +1009,18 @@ def test_standards_reviewer_reads_ui_smells_when_the_diff_changes_ui_files():
     text = " ".join((PLUGIN_ROOT / "agents" / "reviewer.md").read_text().split())
     for phrase in ("changes UI files", "references/ui-smells.md", "`minor` finding", "design doc justifies"):
         assert phrase in text, f"the reviewer lacks {phrase!r}"
+
+
+def test_every_compostskills_call_names_the_same_release():
+    """turn, the docs and CI each pin compostskills; a bump that misses one would check NOTICE and move pins with
+    two releases at once."""
+    root = PLUGIN_ROOT.parent
+    files = [*root.glob("plugin/**/*.md"), *root.glob("docs/**/*.md"), *root.glob(".github/workflows/*.yml")]
+    pins = {
+        (path.relative_to(root).as_posix(), version)
+        for path in files
+        if path.name != "CHANGELOG.md"
+        for version in re.findall(r"compostskills@([\w.]+)", path.read_text())
+    }
+    assert pins, "no compostskills@<version> found; turn no longer pins the release it runs"
+    assert len({version for _, version in pins}) == 1, sorted(pins)

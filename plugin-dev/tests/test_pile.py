@@ -1,5 +1,5 @@
 # ABOUTME: Tests pile.py: reading pile.toml, and discover's search for skill repos it does not track yet.
-# ABOUTME: compostskills tests the drift, pin moves and NOTICE that pile.py used to own.
+# ABOUTME: compostskills tests the upstream drift, pin moves and NOTICE that pile.py used to own.
 import json
 import os
 from datetime import date
