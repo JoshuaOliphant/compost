@@ -75,6 +75,6 @@ def test_the_hooks_module_validates_and_passes_its_engine_tests(command):
         ["claude", "plugin", command, str(PLUGIN_ROOT)], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    if command == "validate":  # the plugin directory's checks: no TypeScript warning, only the icon left for Joshua
+    if command == "validate":  # the plugin directory's checks: no TypeScript warning and no finding
         assert re.findall(r"error TS\d+.*", result.stdout) == []
-        assert re.findall(r"\(([A-Z][A-Z_]{3,})\)", result.stdout) == ["ICON_MISSING"]
+        assert re.findall(r"\(([A-Z][A-Z_]{3,})\)", result.stdout) == []
