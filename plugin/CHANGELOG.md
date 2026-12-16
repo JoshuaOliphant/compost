@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.82.0] - 2026-12-16
+
+### Added
+
+- A listing icon for the Claude plugin directory at `.claude-plugin/icon.png` (OLI-486): a white fern fiddlehead on deep green, a 1024 px square PNG. The directory takes a square PNG of 512 to 2048 px a side, under 2 MB, and reads it once, the first time the plugin is saved or submitted in the developer portal. With it, `claude plugin validate ./plugin --profile directory --strict` passes; before, the missing icon was its only finding.
+
 ## [0.81.0] - 2026-12-15
 
 ### Changed

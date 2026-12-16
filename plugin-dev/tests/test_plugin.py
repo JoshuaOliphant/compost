@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shlex
+import struct
 import subprocess
 from pathlib import Path
 
@@ -956,6 +957,26 @@ def test_the_plugin_folder_carries_the_license_and_declares_every_host_it_reache
     }
     undeclared = {host for host in named - REACHED_HOSTS - DOC_LINKS if not EXAMPLE_HOSTS.search(host)}
     assert undeclared == set()
+
+
+def test_the_plugin_carries_a_listing_icon_the_plugin_directory_accepts():
+    # OLI-486 AC-1. The rule is the plugin directory's, as `claude plugin validate` states it: a square PNG
+    # at .claude-plugin/icon.png, 512 to 2048 px on each side, under 2 MB. SVG and WebP are refused.
+    icon = PLUGIN_ROOT / ".claude-plugin" / "icon.png"
+    assert icon.is_file(), "the plugin directory takes the listing icon from .claude-plugin/icon.png"
+    data = icon.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR", "icon.png is not a PNG"
+    width, height = struct.unpack(">II", data[16:24])
+    assert width == height, f"the icon is {width}x{height}, not square"
+    assert 512 <= width <= 2048
+    assert len(data) < 2_000_000
+    tracked = subprocess.run(
+        ["git", "-C", str(PLUGIN_ROOT), "ls-files", "--", ".claude-plugin/icon.png"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    assert tracked == [".claude-plugin/icon.png"], "git does not track the icon, so an install would not get it"
 
 
 def test_the_readme_discloses_every_host_the_key_and_every_place_compost_writes():
