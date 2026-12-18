@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from casetools.gates import gate_commands, held_back_command, setup_commands
@@ -66,16 +66,31 @@ def agent_settings(command: list[str], model: str | None, timeout: float) -> dic
     return {"model": model, "timeout": timeout, "command": kept}
 
 
-def init_of(transcript: str) -> dict:
-    """The first stream-json `system` line that names a model: the session's own, printed before any helper runs."""
+def events(transcript: str) -> Iterator[dict]:
+    """Each stream-json object in the transcript. A line that is not one is skipped, whatever makes it unreadable."""
     for line in transcript.splitlines():
         try:
             event = json.loads(line)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             continue
-        if isinstance(event, dict) and event.get("type") == "system" and isinstance(event.get("model"), str):
-            return event
-    return {}
+        if isinstance(event, dict):
+            yield event
+
+
+def init_of(transcript: str) -> dict:
+    """The first stream-json `system` line that names a model: the session's own, printed before any helper runs."""
+    named = (event for event in events(transcript) if event.get("type") == "system")
+    return next((event for event in named if isinstance(event.get("model"), str)), {})
+
+
+def broke(transcript: str) -> str | None:
+    """Why the session behind a transcript is no measurement of the plugin: it printed no stream-json `result` line (it
+    died or never started), or its last one says the session ended in an error, as an API error does. None when the
+    session ran to an end of its own, whatever it solved."""
+    results = [event for event in events(transcript) if event.get("type") == "result"]
+    if not results:
+        return "the agent printed no result line"
+    return "the agent's session ended in an error" if results[-1].get("is_error") is True else None
 
 
 def reported(transcripts: list[Path]) -> dict:

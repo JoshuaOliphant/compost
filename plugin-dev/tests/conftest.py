@@ -558,7 +558,10 @@ class PlannedAgent:
                     "cat $here/init",
                     'if [ "$2" = solve ]; then git apply $here/fix.patch 2>/dev/null; fi',
                     'if [ "$3" = interrupt ]; then kill -TERM $PPID; sleep 30; fi',
-                    'echo "{\\"type\\": \\"result\\", \\"total_cost_usd\\": $1}"',
+                    'if [ "$3" = slow ]; then sleep 30; fi',
+                    'if [ "$3" = silent ]; then exit 1; fi',
+                    'if [ "$3" = error ]; then failed=true; else failed=false; fi',
+                    'echo "{\\"type\\": \\"result\\", \\"is_error\\": $failed, \\"total_cost_usd\\": $1}"',
                 ]
             )
             + "\n"
@@ -568,8 +571,10 @@ class PlannedAgent:
         self.plan("0.5 solve")
 
     def plan(self, *trials: str, model: str | None = None, claude_code: str | None = None) -> None:
-        """One line per trial: `<cost or null> <solve or skip> [interrupt]`. Trials past the plan repeat its last line.
-        With a model, each transcript opens with the init line a headless session prints."""
+        """One line per trial: `<cost or null> <solve or skip> [interrupt, slow, silent or error]`. Trials past the plan
+        repeat its last line. `slow` outlasts any test's time limit, `silent` dies before the result line and `error`
+        prints one that says the session ended in an error. With a model, each transcript opens with the init line a
+        headless session prints."""
         (self.folder / "plan").write_text("\n".join(trials) + "\n")
         (self.folder / "count").write_text("0\n")
         init = {"type": "system", "subtype": "init", "model": model, "claude_code_version": claude_code}

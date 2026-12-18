@@ -85,3 +85,14 @@ def test_differences_name_each_part_that_differs_in_the_order_asked():
     assert instrument.differences(old, new, instrument.ARM_PARTS) == ["requested model", "n"]
     assert instrument.differences(old, new, instrument.ROW_PARTS) == ["n", "agent settings", "reported model"]
     assert instrument.differences({"n": 3}, new, ("n", "requested model")) == ["n", "requested model"]
+
+
+def test_an_unreadable_transcript_line_is_skipped_and_a_broken_session_is_named():
+    init = {"type": "system", "subtype": "init", "model": "claude-test-1"}
+    noise = ["not json", "9" * 5000, "[" * 100000, "[1, 2]"]
+    assert instrument.init_of("\n".join([*noise, json.dumps(init)])) == init
+    ended = json.dumps({"type": "result", "is_error": False, "total_cost_usd": 0.5})
+    failed = json.dumps({"type": "result", "is_error": True, "total_cost_usd": 0})
+    assert instrument.broke("\n".join(noise)) == "the agent printed no result line"
+    assert instrument.broke(f"{ended}\n{failed}") == "the agent's session ended in an error"
+    assert instrument.broke(f"{failed}\n{ended}") is None

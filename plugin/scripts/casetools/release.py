@@ -253,14 +253,24 @@ def budget_stop(costs: list[float | None], budget_usd: float, planned: int) -> s
     )
 
 
+def agent_stop(case_id: str, why: str, transcript: Path | None, ran: int, planned: int) -> str:
+    """The line a release run prints when a trial's session broke: a row from it would record the outage as the
+    release's result, so the run stops there."""
+    return (
+        f"stopped at a trial of {case_id}: {why}, and it did not time out; "
+        f"{planned - ran} of {planned} trials not run; no row written; transcript: {transcript}"
+    )
+
+
 def stopped_for_budget(runs: list[dict], plugin: dict, measured: dict) -> float | None:
     """The budget at which this release's last release run stopped, when it stopped for budget and was planned with
-    the same case set, scorer digest, agent settings and n. An interrupted run in between does not clear it."""
+    the same case set, scorer digest, agent settings and n. A run in between that was cut short another way (interrupted,
+    stopped by an error or by a session that broke) does not clear it."""
     mine = (
         run
         for run in runs
         if run.get("kind") == "release"
-        and run.get("incomplete") != "interrupted"
+        and run.get("incomplete") in (None, "budget")
         and key(run["arms"][""]["plugin"]) == key(plugin)
         and not instrument.differences(run["arms"][""]["instrument"], measured, instrument.PLANNED_PARTS)
     )

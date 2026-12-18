@@ -70,22 +70,26 @@ named as not comparable and starts a new series.
    release is measured on; `evalcases.py pinned` lists them and says whether each still matches
    the store. Cases admitted later stay out until the next pin. A pinned case that was edited,
    left the admitted state or went missing refuses the run until the set is pinned again, and
-   a new pin starts a new series.
+   a pin that changes the set starts a new series.
 2. **Run one release by hand.** `evalcases.py release --plugin-dir <checkout>/plugin --n 3
    --budget <usd>` runs `--n` trials of each pinned case with the plugin in that checkout. Every
    trial is a headless `claude -p` run, about $1 to $4, so ask for the budget first. The checkout
-   must have nothing uncommitted. The budget is an estimated target, as in the backfill: the run
-   stops before the trial whose estimate would pass it. How it ends:
+   must have nothing uncommitted. A release is one commit of that checkout, so a later commit
+   is measured again even when it kept the version. The budget is an estimated target, as in the
+   backfill: the run stops before the trial whose estimate would pass it. How it ends:
    - It exits 0 with a row written and nothing beyond noise. A release that already has a row
      runs no trial and prints its comparison again.
    - It exits 4 with a row written and a regression: solved rate dropped, or mean cost or mean
      time rose, by more than two standard errors of the difference. The last line is
      `title: Eval regression from <old> to <new>`.
-   - It exits 5 when it stopped for budget. The trials are saved as an incomplete run and no row
-     is written. That release is refused at the same budget from then on; raise the budget or pin
-     fewer cases.
-   - It exits 2 with an `error:` line when it was refused before any trial, and 130 when
-     interrupted, with the trials so far saved as an incomplete run.
+   - It exits 5 when it stopped early, with the trials saved as an incomplete run and no row
+     written. Stopped for budget, that release is refused at the same budget from then on; raise
+     the budget or pin fewer cases. Stopped because a trial's session broke (the agent printed no
+     result line or its result says it ended in an error, as when a login or a usage limit runs
+     out), the same command runs again once the agent works.
+   - It exits 2 with an `error:` line when it was refused before any trial or an error stopped it
+     partway, and 130 when interrupted. Either way the trials so far are saved as an incomplete
+     run and no row is written.
 3. **Size it.** The report only names a drop the trial count can tell from noise. Against a row
    that solved 80%, the smallest drop named is about 40 points at 15 trials, 27 at 30, 17 at 60
    and 13 at 90. Cost and time need at least two trials per case.
@@ -95,8 +99,8 @@ named as not comparable and starts a new series.
    outside any skill.
    - **Instructions:** the prompt below, with the two paths and the budget filled in.
    - **Folder:** the project the pinned cases came from.
-   - **Schedule:** the user's choice. A release with a row is skipped, so the cadence only
-     decides how soon a new release is measured.
+   - **Schedule:** the user's choice. The prompt pulls main first, so each firing that finds a
+     new commit there pays for one run, and a firing that finds none runs no trial.
    - **Permission mode:** one that runs commands without asking. Click **Run now** once and
      answer each prompt with "always allow".
 

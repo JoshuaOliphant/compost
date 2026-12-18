@@ -13,8 +13,9 @@ from casetools import instrument, release, report, store
 from casetools.capture import capture
 from casetools.sandbox import fix_patch
 from casetools.trial import Trial
-from conftest import PLUGIN_ROOT, PlannedAgent
+from conftest import PLUGIN_ROOT, PlannedAgent, commit
 
+OLDEST = {"version": "0.0.9", "commit": "c" * 40}
 OLD = {"version": "0.1.0", "commit": "a" * 40}
 MIDDLE = {"version": "0.2.0", "commit": "b" * 40}
 
@@ -169,6 +170,19 @@ def test_oli489_ac12_ac13_a_complete_release_run_appends_one_row_and_is_not_run_
     assert len(store.load_history(ready.folder)) == 1 and len(store.runs(ready.folder)) == 1
 
 
+def test_oli489_ac13_another_trial_count_or_another_commit_is_measured_again(ready, plugin_checkout):
+    pin(ready, ready.a)
+    plugin = plugin_checkout("0.1.0")
+    assert run_release(ready, plugin, "--n", "2")[0] == evalcases.OK and ready.agent.ran() == 2
+    # The same commit at another n is another measurement, and so is a later commit that kept the version.
+    code, said = run_release(ready, plugin, "--n", "1")
+    assert code == evalcases.OK and ready.agent.ran() == 3 and "already recorded" not in said
+    commit(plugin, {"README.md": "a commit that leaves the version alone\n"}, "docs")
+    code, said = run_release(ready, plugin, "--n", "2")
+    assert code == evalcases.OK and ready.agent.ran() == 5 and "already recorded" not in said
+    assert len(store.load_history(ready.folder)) == 3
+
+
 def test_a_plugin_directory_that_is_no_checkout_is_a_release_named_by_its_version(ready, tmp_path):
     pin(ready, ready.a)
     plain = tmp_path / "unpacked"
@@ -193,19 +207,25 @@ def test_oli489_ac14_ac20_a_drop_beyond_noise_is_a_regression_with_a_stable_titl
     pin(ready, ready.a, ready.b)
     plugin = plugin_checkout("0.2.0")
     new = instrument.version_of(plugin)
-    solved = [(True, 1.0, 1.0)] * 15
+    solved = [(True, 1.0, 100.0)] * 4
     seed(ready, OLD, {ready.a.id: solved, ready.b.id: solved})
-    seed(ready, new, {ready.a.id: [(True, 1.0, 1.0)] * 6 + [(False, 1.0, 1.0)] * 9, ready.b.id: solved})
-    code, said = run_release(ready, plugin, "--n", "15")
-    assert code == evalcases.REGRESSION and ready.agent.ran() == 0
+    # The new row comes from trials this run makes: the agent fixes nothing, so case a fails every time.
+    ready.agent.plan("1 skip")
+    code, said = run_release(ready, plugin, "--n", "4")
+    assert code == evalcases.REGRESSION and ready.agent.ran() == 8
+    assert len(store.load_history(ready.folder)) == 2
     assert "compared with compost 0.1.0 (aaaaaaa)" in said
-    assert "solved rate: 100% (30/30) -> 70% (21/30): regression, past the noise band of 18 points" in said
-    assert [line for line in said.splitlines() if line.startswith("  ")] == [f"  {ready.a.id}: solved 15/15 -> 6/15"]
-    assert "cost: mean $1.00 -> $1.00: no rise" in said and "time: mean 1.0s -> 1.0s: no rise" in said
+    assert "solved rate: 100% (8/8) -> 50% (4/8): regression, past the noise band of 43 points" in said
+    compared = said.split("release row:")[1].splitlines()
+    assert [line for line in compared if line.startswith("  ")] == [f"  {ready.a.id}: solved 4/4 -> 0/4"]
+    assert "cost: mean $1.00 -> $1.00: no rise" in said and "time: mean 100.0s -> " in said
+    assert said.count(": regression") == 1
     title = f"title: Eval regression from compost 0.1.0 (aaaaaaa) to compost 0.2.0 ({new['commit'][:7]})"
     assert said.splitlines()[-1] == title
     # Asking again runs nothing and answers the same, so a schedule that fires twice files one issue.
-    assert run_release(ready, plugin, "--n", "15") == (code, said)
+    again, repeated = run_release(ready, plugin, "--n", "4")
+    assert again == evalcases.REGRESSION and ready.agent.ran() == 8
+    assert repeated.split("release row:")[1] == said.split("release row:")[1]
     assert len(store.load_history(ready.folder)) == 2
 
 
@@ -261,11 +281,13 @@ def test_oli489_ac16_a_rise_beyond_the_spread_within_each_case_is_a_regression(r
     assert said.count(": regression") == 1 and said.splitlines()[-1].startswith("title: Eval regression from")
 
 
-def test_oli489_ac17_cost_is_not_compared_when_a_receipt_is_missing(ready, plugin_checkout):
+@pytest.mark.parametrize("missing", ["old", "new"])
+def test_oli489_ac17_cost_is_not_compared_when_a_receipt_is_missing(ready, plugin_checkout, missing):
     pin(ready, ready.a)
     plugin = plugin_checkout("0.2.0")
-    seed(ready, OLD, {ready.a.id: [(True, 1.0, 1.0), (True, 1.0, 1.0)]})
-    seed(ready, instrument.version_of(plugin), {ready.a.id: [(True, 9.0, 1.0), (True, None, 1.0)]})
+    known, unknown = [(True, 1.0, 1.0), (True, 1.0, 1.0)], [(True, 9.0, 1.0), (True, None, 1.0)]
+    seed(ready, OLD, {ready.a.id: unknown if missing == "old" else known})
+    seed(ready, instrument.version_of(plugin), {ready.a.id: unknown if missing == "new" else known})
     code, said = run_release(ready, plugin, "--n", "2")
     assert code == evalcases.OK
     assert "cost: not compared: 1 cost unknown" in said and "regression" not in said
@@ -305,14 +327,16 @@ def test_oli489_ac18_rows_measured_differently_are_not_compared(ready, plugin_ch
 
 def test_oli489_ac19_a_row_is_compared_with_the_most_recent_row_measured_the_same_way(ready, plugin_checkout):
     pin(ready, ready.a)
+    # Two earlier rows were measured the same way; the older one failed, so a comparison with it would read 0% -> 100%.
+    seed(ready, OLDEST, {ready.a.id: [(False, 1.0, 1.0)]})
     seed(ready, OLD, {ready.a.id: [(True, 1.0, 1.0)]})
     seed(ready, MIDDLE, {ready.a.id: [(True, 1.0, 1.0)]}, scorer="0" * 64)
     code, said = run_release(ready, plugin_checkout("0.3.0"), "--n", "1")
-    assert code == evalcases.OK and len(store.load_history(ready.folder)) == 3
+    assert code == evalcases.OK and len(store.load_history(ready.folder)) == 4
     lines = said.splitlines()
     skipped = lines.index("not comparable with compost 0.2.0 (bbbbbbb): different scorer digest")
     assert lines[skipped + 1].startswith("compared with compost 0.1.0 (aaaaaaa), measured ")
-    assert "solved rate: 100% (1/1) -> 100% (1/1): no drop" in said
+    assert "solved rate: 100% (1/1) -> 100% (1/1): no drop" in said and "0.0.9" not in said
 
 
 def test_oli489_ac21_a_checkout_with_uncommitted_changes_is_refused(ready, plugin_checkout):
@@ -412,3 +436,55 @@ def test_oli489_ac27_the_eval_cases_reference_says_how_to_schedule_a_release_run
     for said in ("--budget", "scheduled task", "main", "exits 4", "exits 5", "no code"):
         assert said in section, said
     assert f"exits {evalcases.REGRESSION}" in section and f"exits {evalcases.INCOMPLETE}" in section
+
+
+@pytest.mark.parametrize(
+    ("how", "why"),
+    [("silent", "the agent printed no result line"), ("error", "the agent's session ended in an error")],
+)
+def test_oli489_ac28_a_trial_whose_session_broke_stops_the_run_and_writes_no_row(ready, plugin_checkout, how, why):
+    pin(ready, ready.a, ready.b)
+    plugin = plugin_checkout("0.1.0")
+    ready.agent.plan("0.5 solve", f"0.5 solve {how}")
+    code, said = run_release(ready, plugin, "--n", "2")
+    assert code == evalcases.INCOMPLETE and ready.agent.ran() == 2
+    assert re.search(rf"stopped at a trial of \S+: {why}, and it did not time out; 2 of 4 trials not run", said)
+    assert "no row written; transcript: " in said and "release row:" not in said
+    assert store.load_history(ready.folder) == []
+    (saved,) = store.runs(ready.folder)
+    assert (saved["kind"], saved["incomplete"], saved["arms"][""]["trials"]) == ("release", "agent", 2)
+    # Nothing was recorded and no budget was the cause, so the same command runs again once the agent works.
+    ready.agent.plan("0.5 solve")
+    code, said = run_release(ready, plugin, "--n", "2")
+    assert code == evalcases.OK and ready.agent.ran() == 4 and len(store.load_history(ready.folder)) == 1
+
+
+def test_oli489_ac28_a_trial_that_timed_out_is_a_result_and_the_run_goes_on(ready, plugin_checkout):
+    pin(ready, ready.a, ready.b)
+    ready.agent.plan("0.5 solve slow", "0.5 solve")
+    code, said = run_release(ready, plugin_checkout("0.1.0"), "--n", "1", "--timeout", "2")
+    assert code == evalcases.OK and ready.agent.ran() == 2 and "stopped at a trial" not in said
+    (row,) = store.load_history(ready.folder)
+    assert (row["trials"], row["solved"], row["timeouts"]) == (2, 1, 1)
+
+
+@pytest.mark.parametrize("command", ["run", "release"])
+def test_oli489_ac29_an_error_partway_keeps_the_trials_already_run(ready, plugin_checkout, monkeypatch, command):
+    pin(ready, ready.a)
+    real, calls = evalcases.run_trial, []
+
+    def second_fails(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise OSError("No space left on device")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(evalcases, "run_trial", second_fails)
+    if command == "release":
+        code, said = run_release(ready, plugin_checkout("0.1.0"), "--n", "2")
+    else:
+        code, said = cli(ready, "run", "--agent-cmd", ready.agent.command, "--case", ready.a.id, "--n", "2")
+    assert code == evalcases.STORE_ERROR and "No space left on device" in said
+    (saved,) = store.runs(ready.folder)
+    assert (saved["incomplete"], saved["arms"][""]["trials"]) == ("error", 1)
+    assert store.load_history(ready.folder) == [] and store.last_run(ready.folder) is None

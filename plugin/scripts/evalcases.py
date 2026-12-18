@@ -110,15 +110,30 @@ def attempt(
     transcripts: Path,
     trials: list[Trial],
     budget: float = math.inf,
-) -> bool:
-    """Run n trials of each case into `trials`, which keeps the finished ones when the run is interrupted. False when
-    the budget stopped it before every planned trial ran."""
+    strict: bool = False,
+) -> str | None:
+    """Run n trials of each case into `trials`, which keeps the finished ones when the run is cut short. Returns why
+    it stopped before every planned trial ran: "budget", or "agent" when `strict` and a trial's session broke."""
     for case in chosen:
         for _ in range(args.n):
             if not release.affordable([trial.cost_usd for trial in trials], budget):
-                return False
+                return "budget"
             trials.append(run_trial(args.repo, case, command, args.timeout, transcripts))
-    return True
+            if strict and session_broke(trials[-1]):
+                return "agent"
+    return None
+
+
+def session_broke(trial: Trial) -> str | None:
+    """Why this trial measured an outage and not the plugin; None for a trial that ran to its own end or timed out."""
+    if trial.reason == "timeout" or trial.transcript is None:
+        return None
+    return instrument.broke(trial.transcript.read_text(errors="replace"))
+
+
+def cut_short(error: BaseException) -> str:
+    """How a run that an exception ended is marked in the store."""
+    return "interrupted" if isinstance(error, KeyboardInterrupt) else "error"
 
 
 def record(
@@ -180,8 +195,8 @@ def run(args: argparse.Namespace, out: TextIO) -> int:
     trials: list[Trial] = []
     try:
         attempt(args, chosen, command, transcripts, trials)
-    except KeyboardInterrupt:
-        store.save_run(folder, record(args, cases, trials, measured, previous, incomplete="interrupted"))
+    except (KeyboardInterrupt, OSError, subprocess.CalledProcessError) as error:
+        store.save_run(folder, record(args, cases, trials, measured, previous, incomplete=cut_short(error)))
         raise
     results = record(args, cases, trials, measured, previous)
     print(report.render(results["arms"][args.arm or ""]), file=out)
@@ -242,17 +257,22 @@ def release_command(args: argparse.Namespace, out: TextIO) -> int:
     trials: list[Trial] = []
     marks = {"kind": "release", "budget_usd": args.budget}
     try:
-        finished = attempt(args, chosen, command, transcripts, trials, args.budget)
-    except KeyboardInterrupt:
-        store.save_run(folder, record(args, chosen, trials, measured, {}, incomplete="interrupted", **marks))
+        stop = attempt(args, chosen, command, transcripts, trials, args.budget, strict=True)
+    except (KeyboardInterrupt, OSError, subprocess.CalledProcessError) as error:
+        store.save_run(folder, record(args, chosen, trials, measured, {}, incomplete=cut_short(error), **marks))
         raise
-    results = record(args, chosen, trials, measured, {}, incomplete=None if finished else "budget", **marks)
+    results = record(args, chosen, trials, measured, {}, incomplete=stop, **marks)
     summary = results["arms"][""]
     print(report.render(summary), file=out)
     store.save_run(folder, results)
-    if not finished:
-        costs = [trial.cost_usd for trial in trials]
-        print(release.budget_stop(costs, args.budget, len(chosen) * args.n), file=out)
+    planned = len(chosen) * args.n
+    if stop == "budget":
+        print(release.budget_stop([trial.cost_usd for trial in trials], args.budget, planned), file=out)
+        return INCOMPLETE
+    if stop == "agent":
+        last = trials[-1]
+        why = session_broke(last) or ""
+        print(release.agent_stop(last.case_id, why, last.transcript, len(trials), planned), file=out)
         return INCOMPLETE
     new = release.row(summary, summary["instrument"], plugin, summary["runner"])
     store.append_history(folder, new)
