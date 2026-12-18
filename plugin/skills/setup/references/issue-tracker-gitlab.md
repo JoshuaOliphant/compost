@@ -49,6 +49,7 @@ request.
 | Ready for human | `ready-for-human` | A slice that needs a person (credentials, a manual step) |
 | Map | `map` | A map issue for long, foggy work |
 | Decision | `decision` | A decision sub-issue of a map |
+| Batch | `batch` | The parent of one `compost:sift` pass's small findings |
 
 Edit the middle column if the project already uses other names for these roles. `compost:setup`
 creates every label in the middle column that the project lacks with

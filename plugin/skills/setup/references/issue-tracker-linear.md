@@ -42,6 +42,7 @@ guesses. Write `OLI-<n>` for Linear issues and a full URL for GitHub ones.
 | Ready for human | `ready-for-human` | A slice that needs a person (credentials, a manual step) |
 | Map | `map` | A map issue for long, foggy work |
 | Decision | `decision` | A decision sub-issue of a map |
+| Batch | `batch` | The parent of one `compost:sift` pass's small findings |
 
 Linear's own `Bug`, `Feature` and `Improvement` labels are the user's to triage; compost never
 reads them.
@@ -73,6 +74,34 @@ Include any blocker that is not itself a sub-issue, so a Done one counts. Then r
 `frontier.py issues OLI-10 --tracker linear --snapshot <file>`. A snapshot is a moment in time:
 write it fresh before each run. A branch named `oli-12-slug` or `user/oli-12-slug` (Linear's
 `gitBranchName`) counts as issue 12's branch.
+
+## Reading the backlog with `sift.py`
+
+`compost:sift` lists what a pass could take with `sift.py`, which cannot call the connector either.
+List the project's open issues (`list_issues` with `team` and `project`, following `cursor`), read
+each Backlog one's relations (`get_issue` with `includeRelations: true`), and write one JSON file
+in the scratchpad:
+
+```json
+{"issues": [
+  {"identifier": "OLI-431", "title": "The stop guard logs a stop it allowed twice",
+   "state": "Backlog", "stateType": "backlog", "labels": ["repo:compost"],
+   "createdAt": "2026-11-30T17:12:00Z", "parent": null, "children": [], "blockedBy": ["OLI-120"]}
+ ],
+ "blockers": [
+  {"identifier": "OLI-120", "state": "Done", "stateType": "completed"}
+]}
+```
+
+`issues` holds every open issue of the project, and each gets a row. `parent` is the parent's
+identifier or `null`; `children` is the identifiers of its sub-issues when the connector gives
+them, and an issue another one names as its `parent` counts as having sub-issues either way.
+`stateType` is the state's type when the connector gives one (`backlog`, `unstarted`, `started`,
+`completed`, `canceled`); without it the listing goes by the state's name. `blockers` holds each
+named blocker `issues` lacks (a closed one, or one in another project), with its state and nothing
+else: it gets no row. A blocker the snapshot does not hold in a closed state still blocks. Then run
+`sift.py candidates --tracker linear --snapshot <file>`. A snapshot is a moment in time: write it
+fresh for each pass.
 
 ## Map operations
 

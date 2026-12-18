@@ -73,8 +73,10 @@ Used by `compost:finish`. `{owner}/{repo}` fills in as above; `<n>` is the pull 
 | Ready for human | `ready-for-human` | A slice that needs a person (credentials, a manual step) |
 | Map | `map` | A map issue for long, foggy work |
 | Decision | `decision` | A decision sub-issue of a map |
+| Batch | `batch` | The parent of one `compost:sift` pass's small findings |
 
-All five exist on the OLI team. Linear's own `Bug`, `Feature` and `Improvement` labels are free for
+The first five exist on the OLI team; `compost:sift` creates `batch` the first time it opens a
+batch. Linear's own `Bug`, `Feature` and `Improvement` labels are free for
 the user's triage; compost never reads them.
 
 ## Records

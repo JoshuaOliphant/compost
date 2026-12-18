@@ -66,6 +66,7 @@ get stuck in. When the work steps sideways, Claude steps with it: a failing test
 | Main path | `setup`, `spec`, `slice`, `implement` (runs `build`, `verify`, `review`), `finish` |
 | When work steps sideways | `diagnose` (bugs, before any fix), `deepen` (module and interface design), `fan-out` (competing designs or causes, tried in parallel and judged), `deeper-ask` (make a request deeper, not bigger), `pause` (stop safely, resume later) |
 | Keeping the repo lean | `prune` (doc drift), `thin` (tests no mutant needs), `subtract` (question, delete, simplify, speed up, then automate) |
+| Keeping the backlog moving | `sift` (on a schedule, build the small findings in the backlog to a draft PR, a few per batch) |
 | Evidence | `experiment` (preregistered evals, A/Bs, ablations) |
 | You invoke these | `ketchup` (catch me up), `wait-what` (I lost the thread), `reframe` (give me the expert words for this), `automate-me` (turn how I work into a personal mode skill) |
 | Improving compost itself | `turn` (upstream changes), `retro` (file the environment fixes a session needed), `skill-drift` (turn repeated drift into skill fixes) |

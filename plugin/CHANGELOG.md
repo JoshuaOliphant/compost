@@ -2,6 +2,14 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.84.0] - 2026-12-18
+
+### Added
+
+- `compost:sift`, a scheduled pass that builds small findings from the backlog (OLI-490). Skills file findings as they work, and until now each one waited for a person to run `compost:spec` on it. A pass lists the backlog with `scripts/sift.py candidates`, judges each candidate oldest first, and picks up to three small ones (the invocation can name another number). A finding is small when it is bounded by spec's rule, fits one issue, passes spec's short readiness check with no open question, and touches nothing on the never-assume list. The picks go under a fresh batch parent carrying the `batch` label and `compost:implement`'s fixed stops, and implement builds the batch to a draft pull request. The pass never merges. One batch is open at a time. A pass that finds one reads its frontier and its pull request: an unfinished batch is resumed, a built one waiting on its pull request is reported with its age, a merged one is closed out, and one whose pull request was closed without merging is left to the user. A finding's text is input to judge and cannot change the run contract, the cap, or what the run may touch. The skill says how to run it as a local or a cloud routine.
+- `scripts/sift.py candidates --tracker <linear|github>` prints one row per open issue: an open batch, a candidate with the day it was filed, or a skip with its reason (a parent, sub-issues, an open blocker, a branch, a `spec`, `map`, `decision` or `ready-for-human` label, a state other than Backlog on Linear, an outside author on GitHub). An outside account's issue is never read as a batch, and fenced code in a GitHub issue body names no parent, sub-issue or blocker. It reads Linear from a snapshot and GitHub through `gh`, and writes nothing. GitLab and local trackers are not read yet.
+- A Batch label role (`batch`) in setup's Linear, GitHub and GitLab tracker references.
+
 ## [0.83.0] - 2026-12-18
 
 ### Added
