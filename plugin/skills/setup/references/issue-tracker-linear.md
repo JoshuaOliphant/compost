@@ -86,16 +86,20 @@ in the scratchpad:
 {"issues": [
   {"identifier": "OLI-431", "title": "The stop guard logs a stop it allowed twice",
    "state": "Backlog", "stateType": "backlog", "labels": ["repo:compost"],
-   "createdAt": "2026-11-30T17:12:00Z", "parent": null, "children": [], "blockedBy": ["OLI-120"]},
-  {"identifier": "OLI-120", "title": "Merge when green", "state": "Done", "stateType": "completed",
-   "labels": [], "createdAt": "2026-10-02T09:00:00Z", "parent": null, "children": [], "blockedBy": []}
+   "createdAt": "2026-11-30T17:12:00Z", "parent": null, "children": [], "blockedBy": ["OLI-120"]}
+ ],
+ "blockers": [
+  {"identifier": "OLI-120", "state": "Done", "stateType": "completed"}
 ]}
 ```
 
-`parent` is the parent's identifier or `null`. `stateType` is the state's type when the connector
-gives one (`backlog`, `unstarted`, `started`, `completed`, `canceled`); without it the listing goes
-by the state's name. Add each named blocker the list lacks, with its state: a blocker the snapshot
-does not hold in a closed state still blocks. Then run
+`issues` holds every open issue of the project, and each gets a row. `parent` is the parent's
+identifier or `null`; `children` is the identifiers of its sub-issues when the connector gives
+them, and an issue another one names as its `parent` counts as having sub-issues either way.
+`stateType` is the state's type when the connector gives one (`backlog`, `unstarted`, `started`,
+`completed`, `canceled`); without it the listing goes by the state's name. `blockers` holds each
+named blocker `issues` lacks (a closed one, or one in another project), with its state and nothing
+else: it gets no row. A blocker the snapshot does not hold in a closed state still blocks. Then run
 `sift.py candidates --tracker linear --snapshot <file>`. A snapshot is a moment in time: write it
 fresh for each pass.
 

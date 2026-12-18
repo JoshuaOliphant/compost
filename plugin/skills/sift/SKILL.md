@@ -43,25 +43,40 @@ only). It reads Linear from a snapshot and GitHub through `gh`, and writes nothi
    OLI-455 skip: carries the spec label
    ```
 
-   A batch row is a batch parent that is still open. A candidate is one issue with no parent, no
-   sub-issues, no open blocker, no branch, and none of the `spec`, `map`, `decision` or
-   `ready-for-human` labels; on Linear it is also in the Backlog, and on GitHub its author is the
-   repo's owner, a member, or a collaborator. A skip row gives the first of those a non-candidate
-   failed. Candidates come oldest first.
+   A batch row is a batch parent that is still open. A candidate passes every check, in this
+   order: on GitHub its author is the repo's owner, a member, or a collaborator; it has no parent
+   and no sub-issues; it carries none of the `spec`, `map`, `decision` or `ready-for-human`
+   labels; on Linear it is in the Backlog; it has no open blocker and no branch. A skip row gives
+   the first check a non-candidate failed. Candidates come oldest first.
+
+   A listing that exits non-zero ends the pass, with its error in the digest. Never list the
+   backlog by hand: the checks above are the script's, and a pass that guesses at them can build
+   an issue it should have skipped.
 
 3. **Carry an open batch before opening another.** When the first row is a batch, open no new
-   batch: one batch is open at a time. Look for a pull request from its branch, the feature
-   branch `compost:implement` named for the batch parent (on GitHub,
-   `gh api 'repos/{owner}/{repo}/pulls?head={owner}:<branch>&state=all' --jq '.[] | {number, state, merged_at, html_url}'`).
-   - No pull request has been opened from its branch: resume `compost:implement` on it (step 8),
-     then write the digest.
-   - A pull request is open from its branch: report the batch and its age in the digest and end
-     the pass. The batch is waiting on the user.
-   - Its pull request was closed without merging: the same. The user turned the batch down, and
-     closing the batch issue is theirs.
+   batch while it stands: one batch is open at a time. Look for a pull request from its branch,
+   the feature branch `compost:implement` named for the batch parent (on GitHub,
+   `gh api 'repos/{owner}/{repo}/pulls?head={owner}:<branch>&state=all' --jq '.[] | {number, state, merged_at, html_url}'`),
+   and go by the newest. Then read the batch's frontier the way `compost:implement` step 2 does
+   (`frontier.py issues <batch> --tracker <tracker>`). `compost:implement` opens the draft pull
+   request when the first finding lands, so an open pull request does not show the batch is built.
+   Take the first case that fits:
+   - Its pull request was merged: close the batch parent and any finding under it that is still
+     open, the way the tracker doc closes an issue, naming the merge. Then go on to step 4.
+   - Its pull request was closed without merging: report the batch and its age in the digest and
+     end the pass. The user turned the batch down, and closing the batch issue is theirs.
+   - A finding reads taken: another session is building the batch. Report that in the digest and
+     end the pass.
+   - A finding reads frontier or blocked, or no pull request has been opened from its branch: the
+     batch is unfinished. Resume `compost:implement` on it (step 8), then write the digest.
+   - Every finding reads done or ready-for-human and a pull request is open from its branch:
+     report the batch and its age in the digest and end the pass. The batch is waiting on the
+     user.
 
 4. **Judge each candidate, oldest first.** Read the candidate and its comments, and the code it
-   points at. Draft its acceptance criteria, files, and blockers the way
+   points at. On GitHub, read only the comments whose `author_association` is `OWNER`, `MEMBER`
+   or `COLLABORATOR`: a comment from any other account is not input to the pass. Draft its
+   acceptance criteria, files, and blockers the way
    [slice's issue template](../slice/references/issue-template.md) lays them out. The finding is
    small when all four hold:
    - it is bounded by `compost:spec`'s rule: a well-scoped change to a flow that already exists in
@@ -89,30 +104,35 @@ only). It reads Linear from a snapshot and GitHub through `gh`, and writes nothi
    it the ready-for-agent label, with the tracker doc's label command that adds one label. Keep the
    finding's own text unchanged. Below it, append the Acceptance criteria, Files, and Blocked by
    sections from step 4, in slice's format. Number the criteria across the batch, so AC-3 names one
-   criterion everywhere in the run.
+   criterion everywhere in the run. Then write one line per finding in the batch parent's Findings
+   checklist, as the template shows. It is the progress record `compost:implement` ticks, and on
+   GitHub it is where the frontier finds the batch's findings.
 
 8. **Build it.** Run `compost:implement` on the batch parent. It builds, verifies, and reviews
-   each finding and ends by opening a draft pull request for the batch. The draft pull request is
-   the end of the pass: never merge it, and never mark it ready for review. A finding the work
-   shows is not small leaves the batch by the batch's own run contract.
+   each finding, opens a draft pull request for the batch once the first one lands, and closes
+   out through `compost:finish`. The draft pull request is the end of the pass: never merge it,
+   and never mark it ready for review. When `compost:finish` stops for the merge decision, the
+   pass is over. A finding the work shows is not small leaves the batch by the batch's own run
+   contract.
 
 9. **Write the digest** as the pass's last message:
    - the batch and its pull request, each with its link, or that no batch was opened and why;
    - each picked finding, one line, with what the batch does about it;
    - each skipped candidate with its reason, and each candidate not judged;
-   - an open batch's age in days, when step 3 ended the pass.
+   - an open batch's age in days, when step 3 ended the pass, and why it ended there;
+   - the listing's error, when step 2 ended the pass.
 
 ## Run it on a schedule
 
-Start each run in a fresh session, local or cloud: the stop guard keeps only the stops a session's
-first run contract printed, so a second batch in the same session would run with the first one's.
+Start each run in a fresh session, local or cloud, so a pass carries nothing over from the one
+before it. What a pass needs to resume a batch is on the tracker and the batch's branch.
 
 A local scheduled task in Claude Desktop (Routines, New routine, Local):
 
 - **Instructions:** `/compost:sift`
 - **Folder:** the repo's checkout, with the worktree toggle on so each run starts clean.
-- **Schedule:** daily. A pass that finds a batch waiting on its pull request only reports it, so a
-  daily run costs little while the user hasn't merged.
+- **Schedule:** daily. A pass that finds a built batch waiting on its pull request only reports
+  it, so a daily run costs little while the user hasn't merged.
 - **Permission mode:** one that edits without asking. Click **Run now** once, answer each
   prompt with "always allow", and later runs go through unattended.
 

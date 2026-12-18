@@ -30,6 +30,7 @@ HOLD_LABELS = "spec,map,decision,ready-for-human"
 CLOSED_TYPES = {"completed", "canceled"}
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 PART_OF = re.compile(r"^\s*Part of #(\d+)", re.MULTILINE)
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 SUPPORTED = "sift.py reads Linear (from a snapshot) and GitHub"
 
 
@@ -79,10 +80,13 @@ def skip_reason(finding: Finding, hold: set[str]) -> str | None:
 
 
 def rows(findings: list[Finding], batch: str, hold: set[str]) -> list[str]:
-    """Open batches, then candidates oldest first, then skips. The title is the issue's own text: data, never a command."""
+    """Open batches, then candidates oldest first, then skips. A title is the issue's own text: data, never a command.
+
+    An outside account's issue is never a batch, whatever its labels: a pass resumes the batch it finds.
+    """
     batches, candidates, skips = [], [], []
     for finding in sorted(findings, key=lambda found: (found.filed, found.number)):
-        if batch in {label.lower() for label in finding.labels}:
+        if not finding.outsider and batch in {label.lower() for label in finding.labels}:
             batches.append(f"{finding.ident} batch: open since {day(finding.filed)}")
             continue
         reason = skip_reason(finding, hold)
@@ -105,18 +109,23 @@ def read_linear(path: Path, run: Run) -> list[Finding]:
     """Every open issue in a findings snapshot of the Linear connector's answers.
 
     The connector is MCP only, so the agent lists the project's open issues with it and writes `{"issues":
-    [{"identifier", "title", "state", "stateType", "labels", "createdAt", "parent", "children", "blockedBy"}]}`.
-    A blocker counts as open unless the snapshot holds it in a closed state, so one the snapshot leaves out still
-    blocks: an unattended pass skips a finding it cannot show to be free.
+    [{"identifier", "title", "state", "stateType", "labels", "createdAt", "parent", "children", "blockedBy"}],
+    "blockers": [{"identifier", "state", "stateType"}]}`. `blockers` holds the blockers `issues` lacks, for their
+    state alone: they get no row. A blocker counts as open unless the snapshot holds it in a closed state, so one
+    the snapshot leaves out still blocks: an unattended pass skips a finding it cannot show to be free. An issue
+    another one names as its parent has sub-issues, whatever its own `children` says.
     """
     try:
-        issues = {issue["identifier"]: issue for issue in json.loads(path.read_text())["issues"]}
+        snapshot = json.loads(path.read_text())
+        issues = {issue["identifier"]: issue for issue in snapshot["issues"]}
+        known = {issue["identifier"]: issue for issue in snapshot.get("blockers") or []} | issues
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise FrontierError(f"cannot read the findings snapshot {path}: {error}") from error
 
     def closed(raw: dict) -> bool:
         return (raw.get("stateType") or "").lower() in CLOSED_TYPES or (raw.get("state") or "").lower() in CLOSED_STATES
 
+    parents = {raw.get("parent") for raw in issues.values()}
     branches = remote_branches(run)
     found = []
     for ident, raw in issues.items():
@@ -124,7 +133,7 @@ def read_linear(path: Path, run: Run) -> list[Finding]:
             continue
         kind, name = (raw.get("stateType") or "").lower(), raw.get("state") or ""
         in_backlog = kind == "backlog" if kind else name.lower() == "backlog"
-        waits = [b for b in raw.get("blockedBy") or [] if b not in issues or not closed(issues[b])]
+        waits = [b for b in raw.get("blockedBy") or [] if b not in known or not closed(known[b])]
         found.append(
             Finding(
                 ident,
@@ -133,13 +142,27 @@ def read_linear(path: Path, run: Run) -> list[Finding]:
                 filed_at(ident, raw.get("createdAt")),
                 list(raw.get("labels") or []),
                 parent=raw.get("parent"),
-                has_children=bool(raw.get("children")),
+                has_children=bool(raw.get("children")) or ident in parents,
                 state=None if in_backlog else name or kind or "unknown",
-                blocked_by=[b if b in issues else f"{b} (not in the snapshot)" for b in waits],
+                blocked_by=[b if b in known else f"{b} (not in the snapshot)" for b in waits],
                 branch=branch_for(linear_number(ident), branches, ident.rsplit("-", 1)[0]),
             )
         )
     return found
+
+
+def unfenced(body: str) -> str:
+    """The body without its fenced code blocks, as CommonMark reads it: a sample in a fence names no parent."""
+    kept, fence = [], ""
+    for line in body.splitlines():
+        marker = FENCE.match(line)
+        if not fence and marker:
+            fence = marker.group(1)
+        elif not fence:
+            kept.append(line)
+        elif marker and marker.group(1).startswith(fence) and line.strip() == marker.group(1):
+            fence = ""
+    return "\n".join(kept)
 
 
 def stated_parent(body: str) -> int | None:
@@ -158,8 +181,9 @@ def read_github(run: Run) -> list[Finding]:
     """Every open issue of origin's repo. Pull requests are left out: the issues endpoint lists them too.
 
     An unattended run builds from issue text, so an issue filed by an account that is not the repo's owner, a member,
-    or a collaborator is never a candidate. A parent is read from GitHub's own sub-issue link, from a task list on
-    another open issue, or from the body's own `Part of #n` line or `## Parent` section.
+    or a collaborator is never a candidate, and one with no association given counts as outside. A parent is read
+    from GitHub's own sub-issue link, from a task list on another open issue, or from the body's own `Part of #n`
+    line or `## Parent` section. Fenced code in a body is left out of all three.
     """
     repo, note = github_repo(run)
     if note:
@@ -167,14 +191,15 @@ def read_github(run: Run) -> list[Finding]:
     listed = pages(run(["gh", "api", "--paginate", f"repos/{repo}/issues?state=open&per_page=100"]))
     open_numbers = {raw["number"] for raw in listed}
     issues = [raw for raw in listed if "pull_request" not in raw]
+    bodies = {raw["number"]: unfenced(raw.get("body") or "") for raw in issues}
     listed_under: dict[int, int] = {}
     for raw in issues:
-        for child in ticks(raw.get("body") or ""):
+        for child in ticks(bodies[raw["number"]]):
             listed_under.setdefault(child, raw["number"])
     branches = remote_branches(run)
     found = []
     for raw in issues:
-        number, body = raw["number"], raw.get("body") or ""
+        number, body = raw["number"], bodies[raw["number"]]
         linked = re.search(r"/issues/(\d+)$", raw.get("parent_issue_url") or "")
         parent = int(linked.group(1)) if linked else listed_under.get(number) or stated_parent(body)
         association = raw.get("author_association") or "NONE"

@@ -116,6 +116,7 @@ question, and nothing on the never-assume list touched.
 _Avoid_: quick fix, trivial issue.
 
 **Batch**: the small findings one `compost:sift` pass picked, under one parent issue carrying the
-batch label, built by one `compost:implement` run to one draft pull request. One is open at a time.
+batch label, built by `compost:implement` to one draft pull request. One is open at a time, and a
+later pass resumes one left unfinished.
 In code: `sift.py`'s `batch` rows.
 _Avoid_: sweep, sprint.

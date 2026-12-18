@@ -48,9 +48,9 @@ def linear(identifier, filed="2026-12-01", **fields):
     return {**raw, **fields}
 
 
-def listing(tmp_path, issues, branches=(), extra=(), capsys=None):
+def listing(tmp_path, issues, branches=(), extra=(), capsys=None, blockers=None):
     path = tmp_path / "findings.json"
-    path.write_text(json.dumps({"issues": issues}))
+    path.write_text(json.dumps({"issues": issues} | ({} if blockers is None else {"blockers": blockers})))
     code = sift.main(["candidates", "--tracker", "linear", "--snapshot", str(path), *extra], Forge(branches=branches))
     return code, capsys.readouterr()
 
@@ -59,8 +59,9 @@ def test_ac1_linear_candidates_are_listed_oldest_first_with_the_day_filed(tmp_pa
     issues = [
         linear("OLI-30", "2026-12-10", title="Newest  finding\nwith a break"),
         linear("OLI-20", "2026-11-24"),
-        linear("OLI-25", "2026-12-02", stateType=None),
         linear("OLI-26", "2026-12-02"),
+        linear("OLI-25", "2026-12-02", stateType=None),
+        linear("OLI-27", createdAt="2026-12-03T23:30:00-08:00"),
     ]
     code, said = listing(tmp_path, issues, branches=["main", "x/oli-300-other"], capsys=capsys)
     assert code == 0
@@ -68,6 +69,7 @@ def test_ac1_linear_candidates_are_listed_oldest_first_with_the_day_filed(tmp_pa
         "OLI-20 candidate: filed 2026-11-24, Finding OLI-20",
         "OLI-25 candidate: filed 2026-12-02, Finding OLI-25",
         "OLI-26 candidate: filed 2026-12-02, Finding OLI-26",
+        "OLI-27 candidate: filed 2026-12-04, Finding OLI-27",
         "OLI-30 candidate: filed 2026-12-10, Newest finding with a break",
     ]
 
@@ -83,6 +85,7 @@ def test_ac1_linear_candidates_are_listed_oldest_first_with_the_day_filed(tmp_pa
         ({"labels": ["ready-for-human"]}, [], "carries the ready-for-human label"),
         ({"state": "Todo", "stateType": "unstarted"}, [], "in state Todo"),
         ({"state": "In Review", "stateType": None}, [], "in state In Review"),
+        ({"state": "Backlog", "stateType": "started"}, [], "in state Backlog"),
         ({"state": None, "stateType": "triage"}, [], "in state triage"),
         ({"state": None, "stateType": None}, [], "in state unknown"),
         ({"blockedBy": ["OLI-50", "OLI-51"]}, [], "blocked by OLI-50"),
@@ -98,6 +101,7 @@ def test_ac1_linear_candidates_are_listed_oldest_first_with_the_day_filed(tmp_pa
         "ready-for-human label",
         "not in Backlog",
         "state name alone",
+        "a Backlog name on a started type",
         "state type alone",
         "no state at all",
         "an open blocker, a closed one dropped",
@@ -134,9 +138,37 @@ def test_ac3_an_open_batch_is_the_first_row_with_the_day_it_was_opened(tmp_path,
     ]
 
 
+def test_skips_come_in_issue_order_whatever_day_each_was_filed(tmp_path, capsys):
+    issues = [linear("OLI-50", "2026-11-01", labels=["spec"]), linear("OLI-40", "2026-12-01", parent="OLI-10")]
+    code, said = listing(tmp_path, issues, capsys=capsys)
+    assert code == 0
+    assert said.out.splitlines() == ["OLI-40 skip: under its parent OLI-10", "OLI-50 skip: carries the spec label"]
+
+
+def test_an_issue_another_names_as_its_parent_has_sub_issues_whatever_its_own_children_say(tmp_path, capsys):
+    issues = [linear("OLI-10", children=[]), linear("OLI-11", parent="OLI-10")]
+    code, said = listing(tmp_path, issues, capsys=capsys)
+    assert code == 0
+    assert said.out.splitlines() == ["OLI-10 skip: has sub-issues", "OLI-11 skip: under its parent OLI-10"]
+
+
+def test_a_blocker_the_snapshot_holds_for_its_state_alone_gets_no_row(tmp_path, capsys):
+    issues = [linear("OLI-40", blockedBy=["OLI-900"]), linear("OLI-41", blockedBy=["OLI-901"])]
+    blockers = [
+        {"identifier": "OLI-900", "state": "Done", "stateType": "completed"},
+        {"identifier": "OLI-901", "state": "Backlog", "stateType": "backlog"},
+    ]
+    code, said = listing(tmp_path, issues, capsys=capsys, blockers=blockers)
+    assert code == 0
+    assert said.out.splitlines() == [
+        "OLI-40 candidate: filed 2026-12-01, Finding OLI-40",
+        "OLI-41 skip: blocked by OLI-901",
+    ]
+
+
 def test_the_batch_and_hold_labels_can_be_named(tmp_path, capsys):
     issues = [linear("OLI-20", labels=["spec"]), linear("OLI-21", labels=["Drain"]), linear("OLI-22", labels=["hold"])]
-    code, said = listing(tmp_path, issues, extra=["--batch-label", "drain", "--hold-labels", "hold, "], capsys=capsys)
+    code, said = listing(tmp_path, issues, extra=["--batch-label", "DRAIN", "--hold-labels", "hold, "], capsys=capsys)
     assert code == 0
     assert said.out.splitlines() == [
         "OLI-21 batch: open since 2026-12-01",
@@ -157,6 +189,14 @@ def github(number, filed="2026-12-01", association="OWNER", **fields):
     return {**raw, **fields}
 
 
+# A report that quotes sample issue text in fences: none of it names this issue's parent, sub-issues or blockers.
+FENCED = (
+    "The sample below was read as structure.\n\n"
+    "```md\nPart of #1\n- [ ] #5 Listed child\nBlocked by #5\n```\n\n"
+    "~~~~\n## Parent\n\n#1\n~~~\nstill fenced\n~~~~\n"
+)
+
+
 def test_ac4_github_issues_are_listed_by_the_same_rules(capsys, monkeypatch):
     monkeypatch.delenv("GH_REPO", raising=False)
     forge = Forge(
@@ -166,7 +206,7 @@ def test_ac4_github_issues_are_listed_by_the_same_rules(capsys, monkeypatch):
             github(3, "2026-11-03"),
             github(4, "2026-11-04", association="NONE"),
             github(5, "2026-11-05"),
-            github(6, "2026-11-06", association="CONTRIBUTOR", author_association="CONTRIBUTOR"),
+            github(6, "2026-11-06", association="CONTRIBUTOR"),
             github(7, "2026-11-07", association="MEMBER", body="Part of #1\n\nDetails."),
             github(8, "2026-11-08", association="COLLABORATOR", body="## Parent\n\n#1\n\n## What to build\n\nIt."),
             github(9, "2026-11-09", parent_issue_url="https://api.github.com/repos/me/proj/issues/1"),
@@ -174,8 +214,11 @@ def test_ac4_github_issues_are_listed_by_the_same_rules(capsys, monkeypatch):
             github(11, "2026-11-11", labels=[{"name": "spec"}]),
             github(12, "2026-11-12", body="Blocked by #5, #2 and #98"),
             github(13, "2026-11-13"),
-            github(14, "2026-11-14", labels=[{"name": "batch"}], author_association=None, body=None, title=None),
+            github(14, "2026-11-14", labels=[{"name": "batch"}], body=None, title=None),
             github(15, "2026-11-15", body="## Notes\n\nSee #1.\n\n## Parent\n\nNone yet.", title=None),
+            github(16, "2026-11-16", association=None, labels=[{"name": "batch"}]),
+            github(17, "2026-11-17", association="NONE", body="Part of #1"),
+            github(18, "2026-11-18", body=FENCED),
         ],
         branches=["main", "13-fix-it"],
     )
@@ -185,6 +228,7 @@ def test_ac4_github_issues_are_listed_by_the_same_rules(capsys, monkeypatch):
         "#14 batch: open since 2026-11-14",
         "#5 candidate: filed 2026-11-05, Finding 5",
         "#15 candidate: filed 2026-11-15, ",
+        "#18 candidate: filed 2026-11-18, Finding 18",
         "#1 skip: has sub-issues",
         "#3 skip: under its parent #1",
         "#4 skip: filed by an outside account (none)",
@@ -196,6 +240,8 @@ def test_ac4_github_issues_are_listed_by_the_same_rules(capsys, monkeypatch):
         "#11 skip: carries the spec label",
         "#12 skip: blocked by #2, #5",
         "#13 skip: has a branch 13-fix-it",
+        "#16 skip: filed by an outside account (none)",
+        "#17 skip: filed by an outside account (none)",
     ]
     assert said.err == ""
     assert ["gh", "api", "--paginate", "repos/me/proj/issues?state=open&per_page=100"] in forge.calls
@@ -265,7 +311,7 @@ def test_the_snapshot_the_linear_reference_gives_lists_the_candidate_row_the_ski
     section = reference.split("## Reading the backlog with `sift.py`", 1)[1]
     snapshot = json.loads(section.split("```json\n", 1)[1].split("```", 1)[0])
     assert "sift.py candidates --tracker linear --snapshot <file>" in " ".join(section.split())
-    code, said = listing(tmp_path, snapshot["issues"], capsys=capsys)
+    code, said = listing(tmp_path, snapshot["issues"], capsys=capsys, blockers=snapshot["blockers"])
     assert code == 0
     [row] = said.out.splitlines()
     assert row == "OLI-431 candidate: filed 2026-11-30, The stop guard logs a stop it allowed twice"
