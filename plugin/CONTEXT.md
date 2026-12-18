@@ -80,6 +80,25 @@ agent and used with the repo's gates to judge an attempt. Kept outside the repos
 ruled on). In code: `casetools.store.Case`, driven by `scripts/evalcases.py`.
 _Avoid_: task, benchmark, fixture.
 
+**Reference set**: the admitted eval cases pinned for measuring releases, each recorded with a digest
+of its request, start commit and held-back tests. A release run measures only these, so cases
+admitted later change nothing until the next pin, and a pinned case that was edited, left the
+admitted state or went missing refuses the run. In code: `casetools.release.pin`, stored as
+`reference.json` in the case store.
+_Avoid_: benchmark, test set, golden set.
+
+**Instrument**: what an eval run was measured with: the case set, the scorer digest, the trials per
+case, the agent settings, and the model and Claude Code version the transcripts report. Two results
+are compared only when their instruments match on the parts that could move the numbers. In code:
+`casetools.instrument.measure`.
+_Avoid_: config, environment, setup.
+
+**Release row**: one line of `history.jsonl` in the case store: one plugin release (version and
+commit) measured on the reference set, with its solved rate, mean cost, mean time, per-case trials
+and instrument. Written only by a release run that finished every trial. In code:
+`casetools.release.row`.
+_Avoid_: data point, result, snapshot.
+
 **Run contract**: the section of a parent issue that says what a `compost:implement` run on it
 stops for (Stops: compost's fixed list plus any the spec adds, never fewer irreversible ones), what a
 person must supply before it starts (Prerequisites, each with a check), and what it decides

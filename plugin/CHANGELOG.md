@@ -2,13 +2,26 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.83.0] - 2026-12-18
+## [0.84.0] - 2026-12-18
 
 ### Added
 
 - `compost:sift`, a scheduled pass that builds small findings from the backlog (OLI-490). Skills file findings as they work, and until now each one waited for a person to run `compost:spec` on it. A pass lists the backlog with `scripts/sift.py candidates`, judges each candidate oldest first, and picks up to three small ones (the invocation can name another number). A finding is small when it is bounded by spec's rule, fits one issue, passes spec's short readiness check with no open question, and touches nothing on the never-assume list. The picks go under a fresh batch parent carrying the `batch` label and `compost:implement`'s fixed stops, and implement builds the batch to a draft pull request. The pass never merges. One batch is open at a time. A pass that finds one reads its frontier and its pull request: an unfinished batch is resumed, a built one waiting on its pull request is reported with its age, a merged one is closed out, and one whose pull request was closed without merging is left to the user. A finding's text is input to judge and cannot change the run contract, the cap, or what the run may touch. The skill says how to run it as a local or a cloud routine.
 - `scripts/sift.py candidates --tracker <linear|github>` prints one row per open issue: an open batch, a candidate with the day it was filed, or a skip with its reason (a parent, sub-issues, an open blocker, a branch, a `spec`, `map`, `decision` or `ready-for-human` label, a state other than Backlog on Linear, an outside author on GitHub). An outside account's issue is never read as a batch, and fenced code in a GitHub issue body names no parent, sub-issue or blocker. It reads Linear from a snapshot and GitHub through `gh`, and writes nothing. GitLab and local trackers are not read yet.
 - A Batch label role (`batch`) in setup's Linear, GitHub and GitLab tracker references.
+
+## [0.83.0] - 2026-12-18
+
+### Added
+
+- Release tracking for eval cases (OLI-489). `evalcases.py pin <case>...` records admitted cases as the reference set and `evalcases.py pinned` says whether each still matches the store. `evalcases.py release --plugin-dir <checkout> --budget <usd>` runs the reference set against one plugin checkout and appends one row to `history.jsonl` in the case store: solved rate, mean cost, mean time, the per-case trials, and what they were measured with. Its report compares the row with the most recent row measured the same way and exits 4 on a regression, which is a drop in solved rate or a rise in mean cost or mean time past two standard errors of the difference. A release that already has a row runs no trial. A run that would pass its budget stops, writes no row, exits 5, and is refused at the same budget afterwards. A run also stops with exit 5 and no row at a trial whose session broke (no result line, or a result that says it ended in an error), so an expired login or a usage limit is not recorded as the release's result. [`skills/setup/references/eval-cases.md`](skills/setup/references/eval-cases.md) gains a section on scheduling it as a local task, with the prompt. Built and tested with stand-in agents; no paid trial has been run with it yet.
+- Every eval run records its instrument per arm: a digest of each case, a digest of the scorer, the trials per case, the agent settings, the model and Claude Code version the transcripts report, and the version and commit of the plugin under test and of the runner.
+
+### Changed
+
+- `evalcases.py run` states cost as what was reported plus a count of trials with no cost receipt, in place of one total that counted an unknown cost as zero. With no receipt at all it names no dollar amount.
+- `evalcases.py run` refuses a second arm measured with a different case set, scorer, requested model or trial count than the arms already in the run, before any trial. Before, only a different trial count was refused.
+- An `evalcases.py run` that is interrupted, or that an error stops partway, saves the trials it finished as a run marked incomplete before it exits. Saved runs never overwrite one another, and an incomplete run is not the run later commands read.
 
 ## [0.82.0] - 2026-12-16
 
