@@ -1,5 +1,5 @@
-# ABOUTME: Tests running a project's cases (OLI-230, and OLI-233's arms and summary): admitted cases only, N trials in
-# ABOUTME: fresh clones, scored by held-back tests and gates, contamination and timeouts counted, nothing left behind.
+# ABOUTME: Tests running a project's cases (OLI-230, OLI-233's arms and summary, OLI-489's cost line, interrupted runs
+# ABOUTME: and recorded instrument): admitted cases only, N trials in fresh clones, scored by held-back tests and gates.
 import copy
 import io
 import json
@@ -7,11 +7,11 @@ import tempfile
 
 import evalcases
 import pytest
-from casetools import health, overspec, report, trial
+from casetools import health, instrument, overspec, report, trial
 from casetools.capture import capture
 from casetools.sandbox import fix_patch
-from casetools.store import load_cases, save_case, store_dir
-from conftest import BASE_TEST, HALF_CALC, dated_commit, run_git
+from casetools.store import last_run, load_cases, runs, save_case, store_dir
+from conftest import BASE_TEST, HALF_CALC, PLUGIN_ROOT, dated_commit, run_git
 from test_cases_health import alive
 
 
@@ -258,7 +258,7 @@ def test_the_ref_defaults_to_the_plugin_checkouts_head(case_repo, store, stub_ag
     assert json.loads(results.read_text())["ref"] == run_git(case_repo.path, "rev-parse", "HEAD")
     run(case_repo, *args, "--plugin-dir", str(plugin))
     assert json.loads(results.read_text())["ref"] is None
-    assert evalcases.git_head(None) is None
+    assert instrument.head(None) is None
 
 
 def test_a_report_with_no_trials_has_no_rate():
@@ -344,3 +344,114 @@ def test_ac7_with_a_held_back_command_each_file_is_judged_by_it(
         assert covered.flagged[0]["check"] == HELD_BACK
     notes = [event["detail"].get("unattributed") for event in covered.history if event["kind"] == "overspec"]
     assert (notes[0] if len(notes) > 1 else None) == unattributed
+
+
+def test_oli489_ac1_a_trial_without_a_cost_receipt_is_counted_as_unknown(case_repo, store, stub_agent, tmp_path):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    second = tmp_path / "second-attempt"
+    # The first attempt solves the case and prints its receipt; the second hangs past the time limit and prints none.
+    hang = f"[ -e {second} ] && sleep 20; touch {second}"
+    agent = stub_agent(fix_patch(case_repo.path, admitted), cost=0.12, extra=hang)
+    code, said = run(case_repo, "--n", "2", "--timeout", "2", "--agent-cmd", agent)
+    assert code == evalcases.OK
+    assert "total: 1/2 solved; $0.12 reported; 1 cost unknown" in said
+    saved = last_run(store)["arms"][""]
+    assert (saved["cost_reported_usd"], saved["costs_unknown"]) == (0.12, 1)
+    assert saved["cases"][admitted.id]["trial_costs_usd"] == [0.12, None]
+
+
+def test_oli489_ac2_a_run_with_no_cost_receipt_names_no_dollar_amount(case_repo, store, stub_agent):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    code, said = run(case_repo, "--n", "1", "--agent-cmd", stub_agent(fix_patch(case_repo.path, admitted), cost=None))
+    assert code == evalcases.OK
+    (total,) = [line for line in said.splitlines() if line.startswith("total:")]
+    assert total == "total: 1/1 solved; no cost reported; 1 cost unknown"
+    assert last_run(store)["arms"][""]["mean_cost_usd"] is None
+
+
+def test_oli489_ac3_an_interrupted_run_is_saved_as_incomplete(case_repo, store, stub_agent, tmp_path):
+    for case in load_cases(store):
+        if case.state == "review":
+            case.state = "admitted"
+            save_case(store, case)
+    assert run(case_repo, "--n", "1", "--agent-cmd", stub_agent(name="whole"))[0] == evalcases.OK
+    complete = last_run(store)
+    second = tmp_path / "second-attempt"
+    stop = f"[ -e {second} ] && {{ kill -TERM $PPID; sleep 30; }}; touch {second}"
+    code, _ = run(case_repo, "--n", "1", "--agent-cmd", stub_agent(cost=0.25, extra=stop))
+    assert code == evalcases.INTERRUPTED
+    newest, earlier = runs(store)
+    assert newest["incomplete"] == "interrupted" and earlier == complete
+    (finished,) = newest["arms"][""]["cases"].values()
+    assert finished["trial_costs_usd"] == [0.25] and newest["arms"][""]["cost_reported_usd"] == 0.25
+    # The summary still reads the last complete run, so an interrupted one never becomes the project's solved rate.
+    assert last_run(store) == complete and "incomplete" not in complete
+    out = io.StringIO()
+    assert evalcases.main(["--repo", str(case_repo.path), "summary"], out) == evalcases.OK
+    assert json.loads(out.getvalue())["last_run"]["at"] == complete["at"]
+
+
+def test_oli489_ac4_a_saved_run_carries_what_it_was_measured_with(case_repo, store, planned_agent, plugin_checkout):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    agent = planned_agent(fix_patch(case_repo.path, admitted))
+    agent.plan("0.5 solve", model="claude-test-1", claude_code="9.9.9")
+    plugin = plugin_checkout("1.2.3")
+    code, _ = run(case_repo, "--n", "1", "--plugin-dir", str(plugin), "--agent-cmd", agent.command)
+    assert code == evalcases.OK
+    saved = last_run(store)["arms"][""]
+    assert saved["plugin"] == {"version": "1.2.3", "commit": run_git(plugin, "rev-parse", "HEAD")}
+    assert saved["runner"] == instrument.version_of(PLUGIN_ROOT) and saved["runner"]["version"]
+    assert saved["instrument"] == {
+        "cases": {admitted.id: instrument.case_digest(case_repo.path, admitted)},
+        "scorer": instrument.scorer_digest(case_repo.path, [admitted]),
+        "n": 1,
+        "agent": {"model": None, "timeout": 1800.0, "command": [agent.command]},
+        "model": "claude-test-1",
+        "claude_code": "9.9.9",
+    }
+
+
+@pytest.mark.parametrize("part", ["case set", "scorer digest", "requested model", "n"])
+def test_oli489_ac5_a_second_arm_measured_differently_is_refused_before_any_trial(
+    case_repo, store, stub_agent, tmp_path, part
+):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    results = tmp_path / "results.json"
+    first = ("--n", "1", "--results", str(results), "--arm", "a", "--agent-cmd", stub_agent(name="first"))
+    assert run(case_repo, *first)[0] == evalcases.OK
+    held = results.read_text()
+    extra: tuple[str, ...] = ()
+    if part == "case set":
+        admitted.request = "Fix add another way."
+        save_case(store, admitted)
+    elif part == "scorer digest":
+        written = json.loads(held)
+        written["arms"]["a"]["instrument"]["scorer"] = "0" * 64
+        held = json.dumps(written)
+        results.write_text(held)
+    else:
+        extra = ("--model", "another-model") if part == "requested model" else ("--n", "2")
+    started = tmp_path / "second-arm-started"
+    second = stub_agent(extra=f"touch {started}", name="second")
+    code, said = run(case_repo, "--n", "1", "--results", str(results), "--arm", "b", "--agent-cmd", second, *extra)
+    assert code == evalcases.STORE_ERROR
+    assert f"holds arms measured with a different {part}; run this arm at the same {part}" in said
+    assert not started.exists() and results.read_text() == held and len(runs(store)) == 1
+
+
+def test_oli489_ac6_an_edited_request_makes_the_case_set_read_as_different(case_repo, store, stub_agent):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    agent = stub_agent()
+    assert run(case_repo, "--n", "1", "--agent-cmd", agent)[0] == evalcases.OK
+    admitted.request = "Fix add, and say why."
+    save_case(store, admitted)
+    assert run(case_repo, "--n", "1", "--agent-cmd", agent)[0] == evalcases.OK
+    after, before = (found["arms"][""]["instrument"] for found in runs(store))
+    assert before["cases"][admitted.id] != after["cases"][admitted.id]
+    assert instrument.differences(before, after, instrument.ROW_PARTS) == ["case set"]
+
+
+def test_a_run_against_a_directory_that_is_no_plugin_records_no_version(case_repo, store, stub_agent, tmp_path):
+    code, _ = run(case_repo, "--n", "1", "--plugin-dir", str(tmp_path), "--agent-cmd", stub_agent())
+    assert code == evalcases.OK
+    assert last_run(store)["arms"][""]["plugin"] == {"version": None, "commit": None}

@@ -188,20 +188,52 @@ def save_case(store: Path, case: Case) -> None:
 
 
 def save_run(store: Path, results: dict) -> Path:
-    """Keep a run's results beside the cases, so `summary` can name the last run's solved rate."""
-    path = store / "runs" / f"{now().replace(':', '')}.json"
+    """Save a run under its timestamp. A second run in the same second gets a suffix that sorts after the first, so
+    no run ever replaces another."""
+    stamp = now().replace(":", "")
+    path, extra = store / "runs" / f"{stamp}.json", 0
+    while path.exists():
+        extra += 1
+        path = store / "runs" / f"{stamp}~{extra:03d}.json"
     _write(path, results)
     return path
 
 
-def last_run(store: Path) -> dict | None:
-    runs = sorted((store / "runs").glob("*.json")) if (store / "runs").is_dir() else []
-    for path in reversed(runs):
+def runs(store: Path) -> list[dict]:
+    """Every readable saved run, newest first."""
+    paths = sorted((store / "runs").glob("*.json")) if (store / "runs").is_dir() else []
+    found = []
+    for path in reversed(paths):
         try:
-            return json.loads(path.read_text())
+            found.append(json.loads(path.read_text()))
         except (OSError, json.JSONDecodeError):
             continue
-    return None
+    return found
+
+
+def last_run(store: Path) -> dict | None:
+    """The newest complete run. One that was interrupted or stopped for budget is kept in the store and skipped here."""
+    return next((run for run in runs(store) if not run.get("incomplete")), None)
+
+
+def append_history(store: Path, row: dict) -> None:
+    """Add one release row to the store's history: one JSON object per line, never rewritten."""
+    path = store / "history.jsonl"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a") as sink:
+            sink.write(json.dumps(row) + "\n")
+    except OSError as error:
+        raise CaseFileError(path, f"can't write: {error.strerror or error}") from None
+
+
+def load_history(store: Path) -> list[dict]:
+    """The release rows in the order they were run."""
+    path = store / "history.jsonl"
+    try:
+        return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+    except (OSError, json.JSONDecodeError) as error:
+        raise CaseFileError(path, f"unreadable: {error}") from None
 
 
 def save_meta(store: Path, name: str, data: dict) -> None:

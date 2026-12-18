@@ -2,6 +2,19 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.83.0] - 2026-12-18
+
+### Added
+
+- Release tracking for eval cases (OLI-489). `evalcases.py pin <case>...` records admitted cases as the reference set and `evalcases.py pinned` says whether each still matches the store. `evalcases.py release --plugin-dir <checkout> --budget <usd>` runs the reference set against one plugin checkout and appends one row to `history.jsonl` in the case store: solved rate, mean cost, mean time, the per-case trials, and what they were measured with. Its report compares the row with the most recent row measured the same way and exits 4 on a regression, which is a drop in solved rate or a rise in mean cost or mean time past two standard errors of the difference. A release that already has a row runs no trial. A run that would pass its budget stops, writes no row, exits 5, and is refused at the same budget afterwards. A run also stops with exit 5 and no row at a trial whose session broke (no result line, or a result that says it ended in an error), so an expired login or a usage limit is not recorded as the release's result. [`skills/setup/references/eval-cases.md`](skills/setup/references/eval-cases.md) gains a section on scheduling it as a local task, with the prompt. Built and tested with stand-in agents; no paid trial has been run with it yet.
+- Every eval run records its instrument per arm: a digest of each case, a digest of the scorer, the trials per case, the agent settings, the model and Claude Code version the transcripts report, and the version and commit of the plugin under test and of the runner.
+
+### Changed
+
+- `evalcases.py run` states cost as what was reported plus a count of trials with no cost receipt, in place of one total that counted an unknown cost as zero. With no receipt at all it names no dollar amount.
+- `evalcases.py run` refuses a second arm measured with a different case set, scorer, requested model or trial count than the arms already in the run, before any trial. Before, only a different trial count was refused.
+- An `evalcases.py run` that is interrupted, or that an error stops partway, saves the trials it finished as a run marked incomplete before it exits. Saved runs never overwrite one another, and an incomplete run is not the run later commands read.
+
 ## [0.82.0] - 2026-12-16
 
 ### Added

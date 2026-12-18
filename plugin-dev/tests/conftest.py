@@ -533,3 +533,77 @@ def stub_agent(tmp_path):
         return str(script)
 
     return make
+
+
+class PlannedAgent:
+    """An agent command at one path whose behavior per trial comes from a plan the test rewrites, so two release runs
+    can differ in what the agent did while their agent settings stay the same."""
+
+    def __init__(self, folder: Path, patch: bytes):
+        self.folder = folder
+        folder.mkdir()
+        (folder / "fix.patch").write_bytes(patch)
+        script = folder / "agent.sh"
+        script.write_text(
+            "\n".join(
+                [
+                    "#!/bin/sh",
+                    "cat > /dev/null",
+                    f"here={folder}",
+                    "count=$(($(cat $here/count) + 1))",
+                    "echo $count > $here/count",
+                    'line=$(sed -n "${count}p" $here/plan)',
+                    '[ -n "$line" ] || line=$(tail -n 1 $here/plan)',
+                    "set -- $line",
+                    "cat $here/init",
+                    'if [ "$2" = solve ]; then git apply $here/fix.patch 2>/dev/null; fi',
+                    'if [ "$3" = interrupt ]; then kill -TERM $PPID; sleep 30; fi',
+                    'if [ "$3" = slow ]; then sleep 30; fi',
+                    'if [ "$3" = silent ]; then exit 1; fi',
+                    'if [ "$3" = error ]; then failed=true; else failed=false; fi',
+                    'echo "{\\"type\\": \\"result\\", \\"is_error\\": $failed, \\"total_cost_usd\\": $1}"',
+                ]
+            )
+            + "\n"
+        )
+        script.chmod(0o755)
+        self.command = str(script)
+        self.plan("0.5 solve")
+
+    def plan(self, *trials: str, model: str | None = None, claude_code: str | None = None) -> None:
+        """One line per trial: `<cost or null> <solve or skip> [interrupt, slow, silent or error]`. Trials past the plan
+        repeat its last line. `slow` outlasts any test's time limit, `silent` dies before the result line and `error`
+        prints one that says the session ended in an error. With a model, each transcript opens with the init line a
+        headless session prints."""
+        (self.folder / "plan").write_text("\n".join(trials) + "\n")
+        (self.folder / "count").write_text("0\n")
+        init = {"type": "system", "subtype": "init", "model": model, "claude_code_version": claude_code}
+        (self.folder / "init").write_text(json.dumps(init) + "\n" if model else "")
+
+    def ran(self) -> int:
+        """How many trials the agent started since the last plan."""
+        return int((self.folder / "count").read_text())
+
+
+@pytest.fixture
+def planned_agent(tmp_path):
+    """Build a PlannedAgent that solves a case by applying `patch`."""
+    return lambda patch: PlannedAgent(tmp_path / "planned-agent", patch)
+
+
+@pytest.fixture
+def plugin_checkout(tmp_path):
+    """Build a plugin checkout whose plugin.json holds `version`, or commit a new version to one built before."""
+
+    def make(version: str, name: str = "plugin") -> Path:
+        folder = tmp_path / name
+        if not folder.exists():
+            folder.mkdir()
+            for args in (("init", "-q", "-b", "main"), ("config", "user.email", "t@example.com")):
+                run_git(folder, *args)
+            run_git(folder, "config", "user.name", "Tester")
+            run_git(folder, "config", "commit.gpgsign", "false")
+        commit(folder, {".claude-plugin/plugin.json": json.dumps({"name": "compost", "version": version})}, version)
+        return folder
+
+    return make
