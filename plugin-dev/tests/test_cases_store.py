@@ -115,3 +115,32 @@ def test_the_last_readable_run_and_store_records(tmp_path):
     (tmp_path / "backfill.json").write_text("{torn")
     with pytest.raises(store.CaseFileError, match="unreadable"):
         store.load_meta(tmp_path, "backfill")
+
+
+def test_a_run_never_replaces_another_and_an_incomplete_run_is_not_the_last_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "now", lambda: "2026-12-18T07:00:00+00:00")
+    paths = [
+        store.save_run(tmp_path, results)
+        for results in ({"order": 1}, {"order": 2, "incomplete": "interrupted"}, {"order": 3, "incomplete": "budget"})
+    ]
+    assert len({path.name for path in paths}) == 3
+    (tmp_path / "runs" / "zzzz.json").write_text("{torn")
+    assert [found["order"] for found in store.runs(tmp_path)] == [3, 2, 1]
+    assert store.last_run(tmp_path) == {"order": 1}
+    assert store.runs(tmp_path / "no-store") == []
+
+
+def test_release_rows_append_in_order_and_an_unreadable_history_is_refused(tmp_path):
+    assert store.load_history(tmp_path / "fresh") == []
+    store.append_history(tmp_path / "fresh", {"row": 1})
+    store.append_history(tmp_path / "fresh", {"row": 2})
+    assert store.load_history(tmp_path / "fresh") == [{"row": 1}, {"row": 2}]
+    (tmp_path / "torn").mkdir()
+    (tmp_path / "torn" / "history.jsonl").write_text('{"row": 1}\n{torn\n')
+    with pytest.raises(store.CaseFileError, match="unreadable"):
+        store.load_history(tmp_path / "torn")
+    (tmp_path / "blocked" / "history.jsonl").mkdir(parents=True)
+    with pytest.raises(store.CaseFileError, match="can't write"):
+        store.append_history(tmp_path / "blocked", {"row": 1})
+    with pytest.raises(store.CaseFileError, match="unreadable"):
+        store.load_history(tmp_path / "blocked")

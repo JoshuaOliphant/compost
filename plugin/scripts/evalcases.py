@@ -3,8 +3,8 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-# ABOUTME: A project's own eval cases, cut from its merged changes and kept outside the repo: capture, check (health,
-# ABOUTME: controls, the request-only attempt), review, run against a compost version, backfill, funnel and summary.
+# ABOUTME: A project's own eval cases, cut from its merged changes and kept outside the repo: capture, check, review, run
+# ABOUTME: against a compost version, backfill, funnel, summary, and the pinned reference set with its row per release.
 from __future__ import annotations
 
 import argparse
@@ -19,12 +19,14 @@ from typing import TextIO
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from casetools import backfill, report, store
+from casetools import backfill, instrument, release, report, store
 from casetools.capture import capture
 from casetools.overspec import RulingError, rule
 from casetools.trial import Trial, default_agent_cmd, run_trial
 
 OK, STORE_ERROR, NO_TESTS = 0, 2, 3
+# A release run's own exits: its row regressed against the row before it, or it stopped before it could write a row.
+REGRESSION, INCOMPLETE = 4, 5
 INTERRUPTED = 130
 
 
@@ -94,11 +96,66 @@ def review(args: argparse.Namespace, out: TextIO) -> int:
     return OK
 
 
-def git_head(path: Path | None) -> str | None:
-    if path is None:
-        return None
-    found = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
-    return found.stdout.strip() if found.returncode == 0 else None
+def measured_with(args: argparse.Namespace, chosen: list[store.Case]) -> tuple[list[str], dict]:
+    """The agent command and the instrument as planned, before any trial runs."""
+    command = agent_command(args)
+    settings = instrument.agent_settings(command, args.model, args.timeout)
+    return command, instrument.measure(args.repo, chosen, args.n, settings)
+
+
+def attempt(
+    args: argparse.Namespace,
+    chosen: list[store.Case],
+    command: list[str],
+    transcripts: Path,
+    trials: list[Trial],
+    budget: float = math.inf,
+) -> bool:
+    """Run n trials of each case into `trials`, which keeps the finished ones when the run is interrupted. False when
+    the budget stopped it before every planned trial ran."""
+    for case in chosen:
+        for _ in range(args.n):
+            if not release.affordable([trial.cost_usd for trial in trials], budget):
+                return False
+            trials.append(run_trial(args.repo, case, command, args.timeout, transcripts))
+    return True
+
+
+def record(
+    args: argparse.Namespace,
+    cases: list[store.Case],
+    trials: list[Trial],
+    measured: dict,
+    previous: dict,
+    **marks: object,
+) -> dict:
+    """The run as the store keeps it: this arm's summary with what it was measured with (the instrument, and the
+    plugin's and the runner's version and commit), beside any earlier arms. `marks` adds what sets a run apart: an
+    unfinished run's `incomplete`, a release run's kind and budget."""
+    summary = report.summarize(cases, trials)
+    summary["plugin_dir"] = str(args.plugin_dir or "")
+    summary["instrument"] = {
+        **measured,
+        **instrument.reported([trial.transcript for trial in trials if trial.transcript]),
+    }
+    summary["plugin"] = instrument.version_of(args.plugin_dir)
+    summary["runner"] = instrument.version_of(instrument.RUNNER)
+    arms = {**previous.get("arms", {}), args.arm or "": summary}
+    ref = args.ref or previous.get("ref") or summary["plugin"]["commit"]
+    kept = {name: mark for name, mark in marks.items() if mark is not None}
+    return {**report.results(arms, ref, args.n), "at": store.now(), **kept}
+
+
+def arm_differences(previous: dict, measured: dict) -> list[str]:
+    """The parts on which a results file's arms were measured differently from this run. A file whose arms carry no
+    instrument was written before runs recorded one, and is checked on n alone."""
+    if not previous:
+        return []
+    arms = previous.get("arms", {}).values()
+    held = next((arm["instrument"] for arm in arms if "instrument" in arm), None)
+    if held is None:
+        return instrument.differences({"n": previous.get("n")}, measured, ("n",))
+    return instrument.differences(held, measured, instrument.ARM_PARTS)
 
 
 def run(args: argparse.Namespace, out: TextIO) -> int:
@@ -109,29 +166,104 @@ def run(args: argparse.Namespace, out: TextIO) -> int:
     if missing:
         print(f"error: not admitted cases: {', '.join(missing)}", file=out)
         return STORE_ERROR
-    previous = read_results(args.results) if args.results and args.arm else {}
-    if previous and previous.get("n") != args.n:
-        print(f"error: {args.results} holds arms run at n={previous.get('n')}; run this arm at the same n", file=out)
-        return STORE_ERROR
     chosen = [case for case in cases if case.id in admitted and (not args.case or case.id in args.case)]
-    command = agent_command(args)
+    command, measured = measured_with(args, chosen)
+    previous = read_results(args.results) if args.results and args.arm else {}
+    differs = ", ".join(arm_differences(previous, measured))
+    if differs:
+        print(
+            f"error: {args.results} holds arms measured with a different {differs}; run this arm at the same {differs}",
+            file=out,
+        )
+        return STORE_ERROR
     transcripts = folder / "transcripts" / store.now().replace(":", "")
     trials: list[Trial] = []
-    for case in chosen:
-        for _ in range(args.n):
-            trials.append(run_trial(args.repo, case, command, args.timeout, transcripts))
-    summary = report.summarize(cases, trials)
-    print(report.render(summary), file=out)
-    arm = args.arm or ""
-    summary["plugin_dir"] = str(args.plugin_dir or "")
-    arms = {**previous.get("arms", {}), arm: summary}
-    ref = args.ref or previous.get("ref") or git_head(args.plugin_dir)
-    results = {**report.results(arms, ref, args.n), "at": store.now()}
+    try:
+        attempt(args, chosen, command, transcripts, trials)
+    except KeyboardInterrupt:
+        store.save_run(folder, record(args, cases, trials, measured, previous, incomplete="interrupted"))
+        raise
+    results = record(args, cases, trials, measured, previous)
+    print(report.render(results["arms"][args.arm or ""]), file=out)
     store.save_run(folder, results)
     if args.results:
         args.results.write_text(json.dumps(results, indent=2) + "\n")
         print(f"results: {args.results}", file=out)
     return OK
+
+
+def pin_command(args: argparse.Namespace, out: TextIO) -> int:
+    reference = release.pin(args.repo, store.store_dir(args.repo), args.ids)
+    print(f"pinned as the reference set: {', '.join(reference['cases'])}", file=out)
+    return OK
+
+
+def pinned_command(args: argparse.Namespace, out: TextIO) -> int:
+    status = release.pinned(args.repo, store.store_dir(args.repo))
+    for case_id, state in status.items():
+        print(f"{case_id}  pinned, {state}", file=out)
+    if not status:
+        print("no reference set; pin one with `evalcases.py pin <case>...`", file=out)
+    return OK
+
+
+def release_command(args: argparse.Namespace, out: TextIO) -> int:
+    """Measure one plugin checkout against the reference set and append its row. Everything that can refuse the run
+    does so before a trial starts; a release that already has a row is read back instead of run again."""
+    folder = store.store_dir(args.repo)
+    chosen = release.reference_cases(args.repo, folder)
+    plugin = instrument.version_of(args.plugin_dir)
+    if plugin["version"] is None:
+        raise release.Refused("a release run needs --plugin-dir, a plugin checkout whose plugin.json has a version")
+    if instrument.dirty(args.plugin_dir):
+        raise release.Refused(
+            f"{args.plugin_dir} has uncommitted changes, so the commit would not describe what ran; commit or stash them"
+        )
+    if args.n < 1:
+        raise release.Refused("--n must be at least 1")
+    command, measured = measured_with(args, chosen)
+    rows = store.load_history(folder)
+    held = release.recorded(rows, plugin, measured)
+    if held is not None:
+        print(f"already recorded: {release.name(plugin)} was measured {held['at']}; no trial was run", file=out)
+        return compared(rows[: rows.index(held)], held, out)
+    stopped = release.stopped_for_budget(store.runs(folder), plugin, measured)
+    if stopped is not None and args.budget <= stopped:
+        raise release.Refused(
+            f"the last run of {release.name(plugin)} stopped for budget at ${stopped:.2f}; "
+            "raise the budget or pin fewer cases"
+        )
+    if not release.affordable([], args.budget):
+        raise release.Refused(
+            f"the budget of ${args.budget:.2f} is below the estimate for one trial, "
+            f"${backfill.FIRST_ATTEMPT_ESTIMATE:.2f}; no trial was run"
+        )
+    transcripts = folder / "transcripts" / store.now().replace(":", "")
+    trials: list[Trial] = []
+    marks = {"kind": "release", "budget_usd": args.budget}
+    try:
+        finished = attempt(args, chosen, command, transcripts, trials, args.budget)
+    except KeyboardInterrupt:
+        store.save_run(folder, record(args, chosen, trials, measured, {}, incomplete="interrupted", **marks))
+        raise
+    results = record(args, chosen, trials, measured, {}, incomplete=None if finished else "budget", **marks)
+    summary = results["arms"][""]
+    print(report.render(summary), file=out)
+    store.save_run(folder, results)
+    if not finished:
+        costs = [trial.cost_usd for trial in trials]
+        print(release.budget_stop(costs, args.budget, len(chosen) * args.n), file=out)
+        return INCOMPLETE
+    new = release.row(summary, summary["instrument"], plugin, summary["runner"])
+    store.append_history(folder, new)
+    return compared(rows, new, out)
+
+
+def compared(rows: list[dict], new: dict, out: TextIO) -> int:
+    """Print the row's report against the rows before it, and exit with the regression code when it names one."""
+    text, regressed = release.report(rows, new)
+    print(text, file=out)
+    return REGRESSION if regressed else OK
 
 
 def read_results(path: Path) -> dict:
@@ -228,6 +360,21 @@ def parser() -> argparse.ArgumentParser:
         "--ref", help="the commit under test (default: the first arm's, else the plugin checkout's HEAD)"
     )
     agent_options(running)
+    pinning = commands.add_parser("pin", help="make these admitted cases the reference set a release run measures")
+    pinning.add_argument("ids", nargs="+")
+    commands.add_parser("pinned", help="the reference set, and whether each case still matches the store")
+    releasing = commands.add_parser(
+        "release", help="measure one plugin checkout against the reference set and append its row to the history"
+    )
+    releasing.add_argument("--n", type=int, default=3, help="trials per case")
+    releasing.add_argument(
+        "--budget",
+        type=float,
+        required=True,
+        help="estimated USD target: the run stops before the trial that would pass it, and writes no row",
+    )
+    releasing.set_defaults(arm=None, ref=None)
+    agent_options(releasing)
     window = commands.add_parser("candidates", help="landed changes in the backfill window, as JSON")
     window.add_argument("--max", type=int, default=50, help="the last N landed changes")
     window.add_argument(
@@ -246,6 +393,9 @@ COMMANDS = {
     "check": check,
     "review": review,
     "run": run,
+    "pin": pin_command,
+    "pinned": pinned_command,
+    "release": release_command,
     "candidates": candidates,
     "funnel": funnel,
     "summary": summary,
@@ -262,7 +412,7 @@ def main(argv: list[str] | None = None, out: TextIO = sys.stdout) -> int:
     previous = signal.signal(signal.SIGTERM, interrupt)
     try:
         return COMMANDS[args.command](args, out)
-    except (store.CaseFileError, RulingError, OSError) as error:
+    except (store.CaseFileError, RulingError, release.Refused, OSError) as error:
         print(f"error: {error}", file=out)
         return STORE_ERROR
     except subprocess.CalledProcessError as error:

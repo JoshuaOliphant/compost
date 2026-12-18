@@ -1,5 +1,5 @@
 # ABOUTME: Turns trials into a run's report: solved out of N per case, mean cost and time, contaminated and timed-out
-# ABOUTME: counts, the overall solved rate, the cases not counted; and the results JSON `prereg.py score` judges.
+# ABOUTME: counts, the solved rate, cost as reported plus unknown, the cases not counted; and the results JSON.
 from __future__ import annotations
 
 from statistics import mean
@@ -9,7 +9,9 @@ from casetools.trial import Trial
 
 
 def summarize(cases: list[Case], trials: list[Trial]) -> dict:
-    """Per admitted case with trials, and overall. Contaminated trials stay in the rate and are counted beside it."""
+    """Per admitted case with trials, and overall. Contaminated trials stay in the rate and are counted beside it.
+    Cost is the sum the trials reported plus a count of trials that reported none, never one figure: a trial stopped
+    at its time limit prints no receipt, and leaving it out of a sum would read as money saved."""
     per_case: dict[str, dict] = {}
     for case in cases:
         mine = [trial for trial in trials if trial.case_id == case.id]
@@ -21,20 +23,28 @@ def summarize(cases: list[Case], trials: list[Trial]) -> dict:
             "n": len(mine),
             "mean_cost_usd": round(mean(costs), 4) if costs else None,
             "mean_seconds": round(mean(trial.seconds for trial in mine), 1),
+            "trial_costs_usd": [trial.cost_usd for trial in mine],
+            "trial_seconds": [trial.seconds for trial in mine],
             "contaminated": sum(trial.contaminated for trial in mine),
             "timeouts": sum(trial.reason == "timeout" for trial in mine),
             "failures": [trial.reason for trial in mine if not trial.solved],
         }
     total = sum(entry["n"] for entry in per_case.values())
     solved = sum(entry["solved"] for entry in per_case.values())
-    costs = [trial.cost_usd for trial in trials if trial.cost_usd is not None]
+    costs = [cost for entry in per_case.values() for cost in entry["trial_costs_usd"]]
+    known = [cost for cost in costs if cost is not None]
+    seconds = [spent for entry in per_case.values() for spent in entry["trial_seconds"]]
     return {
         "cases": per_case,
         "solved_rate": round(solved / total, 4) if total else None,
         "trials": total,
+        "solved": solved,
         "contaminated": sum(entry["contaminated"] for entry in per_case.values()),
         "timeouts": sum(entry["timeouts"] for entry in per_case.values()),
-        "cost_usd": round(sum(costs), 4),
+        "cost_reported_usd": round(sum(known), 4),
+        "costs_unknown": len(costs) - len(known),
+        "mean_cost_usd": round(mean(known), 4) if known else None,
+        "mean_seconds": round(mean(seconds), 1) if seconds else None,
         "not_counted": [{"id": case.id, "state": case.state} for case in cases if case.state != "admitted"],
     }
 
@@ -63,6 +73,13 @@ def results(arms: dict[str, dict], ref: str | None, n: int) -> dict:
     return {"ref": ref, "n": n, "metrics": metrics(arms), "arms": arms}
 
 
+def cost_line(summary: dict) -> str:
+    """What the trials reported and how many reported nothing. With no receipt at all it names no dollar amount."""
+    known = summary["trials"] - summary["costs_unknown"]
+    reported = f"${summary['cost_reported_usd']:.2f} reported" if known else "no cost reported"
+    return f"{reported}; {summary['costs_unknown']} cost unknown"
+
+
 def render(summary: dict) -> str:
     lines = []
     for case_id, entry in summary["cases"].items():
@@ -76,7 +93,8 @@ def render(summary: dict) -> str:
     rate = summary["solved_rate"]
     lines.append(
         f"solved rate: {'n/a' if rate is None else f'{rate:.0%}'} over {summary['trials']} trials, "
-        f"{summary['contaminated']} contaminated, {summary['timeouts']} timed out, ${summary['cost_usd']:.2f}"
+        f"{summary['contaminated']} contaminated, {summary['timeouts']} timed out"
     )
+    lines.append(f"total: {summary['solved']}/{summary['trials']} solved; {cost_line(summary)}")
     lines += [f"not counted: {entry['id']} ({entry['state']})" for entry in summary["not_counted"]]
     return "\n".join(lines)
