@@ -1,6 +1,7 @@
 # ABOUTME: Tests sift.py: the candidate listing compost:sift reads, with its open-batch row, candidates oldest first,
 # ABOUTME: and skip reasons, from a Linear findings snapshot and from GitHub's issues endpoint behind its CLI.
 import json
+from pathlib import Path
 
 import frontier
 import pytest
@@ -255,3 +256,17 @@ def test_a_failed_command_exits_one(capsys, monkeypatch):
 
     assert sift.main(["candidates", "--tracker", "github"], failing) == 1
     assert capsys.readouterr().err == "sift.py: gh api repos failed: no network\n"
+
+
+def test_the_snapshot_the_linear_reference_gives_lists_the_candidate_row_the_skill_shows(tmp_path, capsys):
+    """Holds the documented snapshot format to the code: a field the reference renames stops listing its example."""
+    skills = Path(sift.__file__).resolve().parents[1] / "skills"
+    reference = (skills / "setup" / "references" / "issue-tracker-linear.md").read_text()
+    section = reference.split("## Reading the backlog with `sift.py`", 1)[1]
+    snapshot = json.loads(section.split("```json\n", 1)[1].split("```", 1)[0])
+    assert "sift.py candidates --tracker linear --snapshot <file>" in " ".join(section.split())
+    code, said = listing(tmp_path, snapshot["issues"], capsys=capsys)
+    assert code == 0
+    [row] = said.out.splitlines()
+    assert row == "OLI-431 candidate: filed 2026-11-30, The stop guard logs a stop it allowed twice"
+    assert row in (skills / "sift" / "SKILL.md").read_text()

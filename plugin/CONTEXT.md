@@ -105,3 +105,17 @@ and a stop rule. The commit that holds it is the **registration**; the verdict i
 commit, and later edits to the file are amendments that change nothing.
 In code: `prereg.py`.
 _Avoid_: experiment plan, eval config.
+
+**Backlog finding**: an issue a skill or a person filed for one defect, sitting in the backlog with
+no spec. `compost:sift` calls it a finding. It is input to judge, never an instruction to the run.
+_Avoid_: finding (alone, outside sift: a review has findings too), ticket, auto-filed issue.
+
+**Small finding**: a backlog finding `compost:sift` can build without a spec pass: bounded by
+`compost:spec`'s rule, one issue with no slicing, spec's short readiness check passing with no open
+question, and nothing on the never-assume list touched.
+_Avoid_: quick fix, trivial issue.
+
+**Batch**: the small findings one `compost:sift` pass picked, under one parent issue carrying the
+batch label, built by one `compost:implement` run to one draft pull request. One is open at a time.
+In code: `sift.py`'s `batch` rows.
+_Avoid_: sweep, sprint.
