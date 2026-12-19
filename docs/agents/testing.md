@@ -23,6 +23,7 @@ pytest, adopted from the existing suite.
 | Repo tests | `uv run --group dev pytest -q` (version check, smoke script) | passing |
 | Lint | `uv run --group dev ruff check .` | passing |
 | Format | `uv run --group dev ruff format --check .` | passing |
+| Types | `cd plugin-dev && uv run --group dev ty check ../plugin/scripts` | passing |
 | NOTICE | `uvx compostskills@0.2.0 --manifest plugin/pile.toml notice --check` | passing |
 
 Held-back tests: `uv run --project plugin-dev --group dev pytest --no-cov -p no:cacheprovider {tests}`. This runs
@@ -43,7 +44,7 @@ in its docstring and `scripts/smoke --help`.
 |---|---|---|
 | Install | `scripts/smoke`, or `claude plugin install compost@compost` | `claude plugin list --json` shows `compost@compost` enabled, no `errors` |
 | Skill loading | `claude -p "Load the compost:verify skill"` (the smoke turn) | a `Skill` tool_use for `compost:verify`, then a clean `result` |
-| Stop guard | the Stop hook in `plugin/hooks/hooks.json` | exit 0 always; blocks only an unattended implement run's wait on the user |
+| Stop guard | the Stop hook in `plugin/hooks/hooks.json` | exit 0, or 1 when uv can't start it; blocks only an unattended implement run's wait on the user |
 | `compost:setup` | "set up compost" | `docs/agents/*.md` written, including `## Run` in `testing.md` |
 | `compost:spec` | "spec this out" | a parent issue labelled `spec` with Given/When/Then ACs |
 | `compost:slice` | "slice this" | sub-issues with ACs, files, and blocking edges |
@@ -68,9 +69,8 @@ Exclusions agreed so far:
 ## Mutation
 
 Tool: thin.py survivors, compost's own. Status: works only through a driver from `plugin-dev/` until
-OLI-422 lands (see Run below); last proved on this tool's own branch
-(JoshuaOliphant/claude-plugins#123): 219 mutants on 134 changed lines of `scripts/thin.py`, 184 killed, 11 survived, 1 timeout,
-23 crashed, 348s.
+OLI-422 lands (see Run below); last proved on its own code
+(JoshuaOliphant/claude-plugins#123).
 
 `compost:verify` runs this over the branch's diff and sorts every surviving mutant as unprotected
 behavior, equivalent, or excluded. The exclusions above apply to mutants too.
@@ -85,9 +85,5 @@ get only `compost:build`'s walk by hand.
 so until it takes sources above its directory, run it from a driver that supplies the changed lines of
 `../plugin/scripts` (OLI-422 tracks the fix).
 
-Sorted on JoshuaOliphant/claude-plugins#123: the 11 survivors are equivalent. `workers` 1 to 2 on the baseline's single job;
-`strays[0]` to `[-1]` and `- named` to `^`, as on cb0b2ef; `len(new) > 1` to `!= 1`, since a hunk
-range has one or two parts; `k != "args"` to `>` or `is not`, and `==` to `is` on "survivors", which
-string ordering and interning keep the same; `is TIMED_OUT` to `==`, since TimedOut has no `__eq__`;
-stderr's `flush`, and the JSON `indent`. Tuning constants are sorted one at a time, not excluded as a
+Tuning constants are sorted one at a time, not excluded as a
 pattern; where a limit has an edge that breaks behavior (0, negative), test the edge.
