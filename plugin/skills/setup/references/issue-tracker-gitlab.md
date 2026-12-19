@@ -13,7 +13,8 @@ operation; it infers the project from `git remote -v` when run inside a clone.
 - **Comment:** `glab issue note <n> --message "..."`. GitLab calls comments notes.
 - **Labels:** `glab issue update <n> --label "..."` / `--unlabel "..."`.
 - **Close:** `glab issue close <n>`. It takes no closing comment, so post the note first.
-- **Merge requests:** GitLab's name for pull requests, used by `compost:finish`:
+- **Merge requests:** GitLab's name for pull requests, used by `compost:finish` (and **Checks** by
+  `compost:implement` after every push):
   - **Default branch:** `glab repo view -F json`, field `default_branch`.
   - **Create (draft):** `glab mr create --draft --target-branch <target> --title "..." --description "..."`.
   - **Edit body:** `glab mr update <n> --description "..."`.
@@ -48,6 +49,7 @@ request.
 | Ready for human | `ready-for-human` | A slice that needs a person (credentials, a manual step) |
 | Map | `map` | A map issue for long, foggy work |
 | Decision | `decision` | A decision sub-issue of a map |
+| Batch | `batch` | The parent of one `compost:sift` pass's small findings |
 
 Edit the middle column if the project already uses other names for these roles. `compost:setup`
 creates every label in the middle column that the project lacks with

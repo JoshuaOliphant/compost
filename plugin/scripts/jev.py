@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["typesafe-sdk>=0.7.1"]
 # ///
-# ABOUTME: Command line for compost's Jev tools: `jev.py <tool>` reads JSON input and prints a JSON judgment.
+# ABOUTME: Command line for compost's Jev tools: `jev.py <tool> [key=value ...]` takes input and prints a JSON judgment.
 # ABOUTME: Exit 0 answered, 2 bad input, 3 Jev unavailable (no key, API failure, or no uv: fall back to your own judgment).
 import argparse
 import asyncio
@@ -22,15 +22,40 @@ EXIT_BAD_INPUT = 2
 EXIT_UNAVAILABLE = needs_uv.EXIT_UNAVAILABLE
 
 
-def read_input(source: str | None) -> dict:
-    text = Path(source).read_text() if source and source != "-" else sys.stdin.read()
+def read_input(source: str | None, fields: list[str] | None = None) -> dict:
+    """The tool's input: a JSON file (`--input`), stdin, or `key=value` arguments, which win over either.
+
+    Arguments keep a call free of shell variables, redirects and braces, which permission checks refuse.
+    `key=value` sets a string, `key:=value` a JSON value such as a number, and a repeated key builds a list.
+    """
+    fields = fields or []
+    if fields and source is None:
+        text = "{}"
+    else:
+        text = Path(source).read_text() if source and source != "-" else sys.stdin.read()
     try:
         payload = json.loads(text or "{}")
     except json.JSONDecodeError as error:
         raise BadInput(f"input is not JSON: {error}") from error
     if not isinstance(payload, dict):
         raise BadInput("input must be a JSON object")
-    return payload
+    given: dict[str, list] = {}
+    for field in fields:
+        key, value = parse_field(field)
+        given.setdefault(key, []).append(value)
+    return {**payload, **{key: values[0] if len(values) == 1 else values for key, values in given.items()}}
+
+
+def parse_field(field: str) -> tuple[str, object]:
+    key, equals, value = field.partition("=")
+    if not equals or not key.rstrip(":"):
+        raise BadInput(f"argument {field!r} is not key=value")
+    if not key.endswith(":"):
+        return key, value
+    try:
+        return key[:-1], json.loads(value)
+    except json.JSONDecodeError as error:
+        raise BadInput(f"argument {field!r}: the value after := is not JSON: {error}") from error
 
 
 async def run(name: str, payload: dict, client_factory=open_client, cache: Cache | None = None) -> dict:
@@ -44,7 +69,10 @@ async def run(name: str, payload: dict, client_factory=open_client, cache: Cache
 def main(argv: list[str] | None = None, client_factory=open_client) -> int:
     parser = argparse.ArgumentParser(prog="jev.py", description="compost's Jev tools")
     parser.add_argument("tool", choices=sorted([*TOOLS, "list", "status"]))
-    parser.add_argument("--input", help="JSON file with the tool's input; default stdin")
+    parser.add_argument(
+        "fields", nargs="*", metavar="key=value", help="input fields; key:=value for JSON, a repeated key for a list"
+    )
+    parser.add_argument("--input", help="JSON file with the tool's input; default stdin, or none when fields are given")
     args = parser.parse_args(argv)
     if args.tool == "list":
         for name, entry in sorted(TOOLS.items()):
@@ -57,7 +85,7 @@ def main(argv: list[str] | None = None, client_factory=open_client) -> int:
             state = "ready" if base_url() == TYPESAFE_URL else "configured (not contacted)"
             print(f"jev {state}: {model()} at {base_url()}; {len(TOOLS)} tools available")
             return 0
-        result = asyncio.run(run(args.tool, read_input(args.input), client_factory))
+        result = asyncio.run(run(args.tool, read_input(args.input, args.fields), client_factory))
     except BadInput as error:
         print(f"bad input: {error}", file=sys.stderr)
         return EXIT_BAD_INPUT

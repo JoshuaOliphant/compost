@@ -13,6 +13,7 @@ import tempfile
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
+from typing import cast
 
 import claude_config
 
@@ -76,8 +77,9 @@ def parse_hit(line: str) -> Hit:
     hit = Hit(**json.loads(line))
     for spec in fields(Hit):
         value = getattr(hit, spec.name)
-        if isinstance(value, bool) or not isinstance(value, (int, float) if spec.type is float else spec.type):
-            raise TypeError(f"{spec.name} is {type(value).__name__}, not {spec.type.__name__}")
+        kind = cast(type, spec.type)
+        if isinstance(value, bool) or not isinstance(value, (int, float) if kind is float else kind):
+            raise TypeError(f"{spec.name} is {type(value).__name__}, not {kind.__name__}")
     return hit
 
 

@@ -40,7 +40,7 @@ class Rule:
         flagged = {label: p for label, p in probabilities.items() if label not in self.acceptable}
         if not flagged:
             return 0.0, answers.choice(self.id)
-        return sum(flagged.values()), max(flagged, key=flagged.get)
+        return sum(flagged.values()), max(flagged, key=lambda label: flagged[label])
 
     def applies(self, unit: Unit) -> bool:
         return unit.kind == self.kind and self.when(unit)

@@ -1,12 +1,12 @@
 // ABOUTME: Compost's review workflow: Standards and Spec reviewers in parallel over a branch diff, or one reviewer on both for a small one.
-// ABOUTME: Skeptics try to refute each finding worth one (Jev's triage, else every blocker and major); survivors, refutations, and unjudged findings come back side by side.
+// ABOUTME: Skeptics try to refute each blocker and major finding; survivors, refutations, and unjudged findings come back side by side.
 export const meta = {
   name: 'review-changes',
-  description: 'Review a branch along two axes, Standards and Spec (one reviewer on both for a small, non-structural diff), then have skeptics try to refute every finding worth one (by Jev triage, else every blocker and major)',
-  whenToUse: 'compost:review is the normal entry point: it runs this workflow, runs the harness code review beside it, and works through the findings; call this directly only for the two axes alone. After verify passes on an issue, or whenever a branch or work-in-progress diff needs review, whatever its size. Pass {base, head, issue, spec, since, prior, skeptics, jev, full}, all optional: base defaults to the merge-base with the default branch, head to HEAD, issue to one found in the commits or branch name, spec (the issue text, fetched by the caller; scope then fetches nothing) to none, since (the head the last review round reviewed; reviewers then judge only what changed after it) and prior (the findings and rulings of that round, which reviewers and skeptics are told) to none, skeptics (votes per finding worth a skeptic) to 1, jev (the path to compost scripts/jev.py, which ranks files by structural risk) to this plugin\'s own copy, full (force separate Standards and Spec reviewers on a small diff) to false. A diff of 50 changed lines or fewer that Jev ranks and finds not structural gets one reviewer covering both axes. A bare string is treated as base.',
+  description: 'Review a branch along two axes, Standards and Spec (one reviewer on both for a small, non-structural diff), then have skeptics try to refute every blocker and major finding',
+  whenToUse: 'compost:review is the normal entry point: it runs this workflow, runs the harness code review beside it, and works through the findings; call this directly only for the two axes alone. After verify passes on an issue, or whenever a branch or work-in-progress diff needs review, whatever its size. Pass {base, head, issue, spec, since, prior, skeptics, full, dir}, all optional: base defaults to the merge-base with the default branch, head to HEAD, issue to one found in the commits or branch name, spec (the issue text, fetched by the caller; scope then fetches nothing) to none, since (the head the last review round reviewed; reviewers then judge only what changed after it) and prior (the findings and rulings of that round, which reviewers and skeptics are told) to none, skeptics (votes per finding worth a skeptic) to 1, full (force separate Standards and Spec reviewers on a small diff) to false, dir (the checkout to review, which every agent is told to cd into) to wherever the agents start. A diff of 50 changed lines or fewer that the scope agent rates and finds not structural gets one reviewer covering both axes. A bare string is treated as base.',
   phases: [
     { title: 'Scope', detail: 'pin the base, the diff, the spec, and the standards sources; rank files by structural risk' },
-    { title: 'Standards', detail: 'reviewer against instructions files, CONTEXT.md, ADRs, and the canon (on a small diff, one light reviewer covers both axes here); skeptics refute each finding worth one' },
+    { title: 'Standards', detail: 'reviewer against instructions files, CONTEXT.md, ADRs, the canon, and the REVIEW.md checks the diff triggers (on a small diff, one light reviewer covers both axes here); skeptics refute each finding worth one' },
     { title: 'Spec', detail: 'reviewer against the issue AC-N and interfaces; skeptics refute each finding worth one' },
   ],
 }
@@ -14,16 +14,18 @@ export const meta = {
 const input = typeof args === 'object' && args !== null ? args : { base: args }
 const skepticsPerFinding = input.skeptics || 1
 const head = input.head || 'HEAD'
-const jevScript = input.jev || ''
 // A caller holding the issue text (one whose tracker the lean scope agent cannot read, such as an MCP-only one) passes it in.
 const givenSpec = typeof input.spec === 'string' && input.spec.trim() ? input.spec : ''
 // The workflow runs the two axes and their skeptics; the harness's own code review is the caller's to run.
 const NOT_RUN = ['harness code review: not part of this workflow; compost:review runs it beside this one on a diff that changes executable code']
 const forceFull = Boolean(input.full)
+// A session can start outside the repo under review (a cloud thread starts in /home/user), so the caller names the checkout.
+const dir = typeof input.dir === 'string' ? input.dir.trim() : ''
+const inDir = prompt => (dir ? `Run every command in \`${dir}\`: cd there first, since you may start in another checkout.\n\n${prompt}` : prompt)
 // A re-review round names the head the last round reviewed (since) and that round's findings with their rulings (prior).
 const since = typeof input.since === 'string' ? input.since.trim() : ''
 const prior = typeof input.prior === 'string' ? input.prior.trim() : ''
-// At or under this many changed lines, with Jev finding no structural file, one reviewer covers both axes.
+// At or under this many changed lines, with no file rated structural, one reviewer covers both axes.
 const LIGHT_MAX_CHANGED_LINES = 50
 
 // The new-side lines a diff changed, per file: what tells a finding about this diff from one about code it left alone.
@@ -62,10 +64,24 @@ const SCOPE_SCHEMA = {
         minorCap: { type: 'integer', description: 'Most minor findings the whole review keeps' },
         failure: { type: 'string', description: "REVIEW.md's Failure section, verbatim; empty for the defaults" },
         skip: { type: 'string', description: "REVIEW.md's Skip section, verbatim; empty for the defaults" },
+        checks: { type: 'string', description: "REVIEW.md's Checks section, verbatim; empty when it has none" },
         problem: { type: 'string', description: 'Why a REVIEW.md value could not be read; empty otherwise' },
       },
     },
     skipped: { type: 'array', items: { type: 'string' }, description: 'The changed files a skip rule of the guide covers' },
+    triggers: {
+      type: 'array',
+      description: "One entry per check in the guide's Checks section: whether this diff trips its Trigger",
+      items: {
+        type: 'object',
+        required: ['name', 'triggered', 'why'],
+        properties: {
+          name: { type: 'string', description: 'The check\'s bold name, as REVIEW.md writes it' },
+          triggered: { type: 'boolean' },
+          why: { type: 'string', description: 'The changed file and hunk that trips the trigger, or what the trigger needs that the diff lacks' },
+        },
+      },
+    },
     delta: {
       type: 'object',
       description: 'Only when a since commit was given: the lines changed since the last round',
@@ -92,10 +108,10 @@ const SCOPE_SCHEMA = {
     problem: { type: 'string', description: 'Why scoping failed; empty on success' },
     risk: {
       type: 'object',
-      description: 'Copied from jev.py review-risk; omit when no jev path was given',
+      description: 'Your structural risk rating of each changed file (step 4)',
       required: ['ranked', 'structural', 'files'],
       properties: {
-        ranked: { type: 'boolean', description: 'false when review-risk exited non-zero' },
+        ranked: { type: 'boolean', description: 'false when you could not rate every changed file' },
         structural: { type: 'boolean' },
         files: {
           type: 'array',
@@ -105,7 +121,7 @@ const SCOPE_SCHEMA = {
             properties: { file: { type: 'string' }, score: { type: 'number' }, structural: { type: 'boolean' } },
           },
         },
-        problem: { type: 'string', description: 'The first line of stderr when review-risk failed' },
+        problem: { type: 'string', description: 'Why a file could not be rated, when ranked is false' },
       },
     },
   },
@@ -145,7 +161,6 @@ const FINDINGS_SCHEMA = {
           },
           claim: { type: 'string' },
           evidence: { type: 'string', description: 'The rule or AC-N quoted with its file, plus the code quoted at file:line' },
-          skeptic: { type: 'boolean', description: 'worth_skeptic from jev.py triage-finding; omit when Jev was unavailable' },
         },
       },
     },
@@ -198,9 +213,21 @@ function lightFindingsSchema(axisNames) {
 
 const VERDICT_SCHEMA = {
   type: 'object',
-  required: ['refuted', 'reason'],
+  required: ['verdict', 'harm', 'introduced', 'severity', 'reason'],
   properties: {
-    refuted: { type: 'boolean' },
+    verdict: {
+      enum: ['uphold', 'refute', 'unsure'],
+      description: 'refute when the code does not behave as claimed, the harm the claim predicts does not happen, a claimed rule is not documented or not broken outright, or this prompt says it is refuted; unsure when you could not tell whether the claimed harm happens',
+    },
+    harm: {
+      enum: ['reached', 'rule', 'none'],
+      description: 'reached: the harm the claim predicts happens on a path you cite; rule: the rule the claim names exists at the base and the code breaks it outright; none: neither, even if you found a smaller defect the claim does not make. An uphold with none counts as a refute',
+    },
+    introduced: { type: 'boolean', description: 'false only when the claimed harm happens the same way at the base; true when the diff adds the path, caller, or input that reaches an older line, or adds a check that misses it' },
+    severity: { enum: ['blocker', 'major', 'minor'], description: 'The severity the rubric gives the harm that happens, by its kind, not its likelihood; never above the reviewer\'s' },
+    limit: { type: 'string', description: 'To lower a finding more than one step: the file:line of the guard, caller, or flow that caps the harm' },
+    correction: { type: 'string', description: 'When the cited rule or AC-N is missing or misquoted: what the citation should be, or that none applies' },
+    outsideSpec: { type: 'boolean', description: 'Spec findings only: true when the defect is real but the spec does not ask for it' },
     reason: { type: 'string', description: 'What you checked, with file:line, and what it showed' },
   },
 }
@@ -240,21 +267,20 @@ const specStep = givenSpec
   ? 'The spec was passed in by the caller: do not fetch any issue or spec file. Set spec to `{found: false, source: "", id: "", text: ""}`; the workflow uses the text it was given.'
   : `${issueHint} Fetch it, with its comments, using the read command docs/agents/issue-tracker.md gives for this repo's tracker, and pass the id to it exactly as written: it may be dotted (bd-a1b2.3) or name another project (group/project#12), so never turn it into a number or drop its project. Only if that file is missing, use \`gh api repos/{owner}/{repo}/issues/<n>\` and \`gh api repos/{owner}/{repo}/issues/<n>/comments --paginate\`. Wherever the read goes through \`gh\`, use \`gh api\` (REST): \`gh issue view\` goes through GraphQL, which cloud sessions block. Copy the spec into spec.text with every heading in it, verbatim: its user stories, every AC-N, and any interfaces, under the headings they sit under (a heading can say which repository a criterion belongs to). If an issue was given and fetching it fails, set spec to \`{found: false, source: "", id: "", text: "", problem: "<the error you got>"}\` and carry on with the rest. Set spec.id to the id of the issue you fetched, as the tracker writes it, or "" for a spec file.`
 
-const jevCommand = jevScript ? `\`uv run ${jevScript} review-risk --input <file>\`` : 'review-risk with the jev.py your agent definition names'
 const deltaStep = since
   ? `\n5. This is a re-review: the last round reviewed \`${since}\`. Resolve it with \`git rev-parse\` and check \`git merge-base --is-ancestor <since-sha> <head-sha>\`. If it does not resolve or is not an ancestor (the branch was rebased), set delta to \`{used: false, since: "${since}", changed: [], problem: "<why>"}\`. Otherwise set delta to \`{used: true, since: "<since-sha>", changed}\`, reading changed from \`git diff -U0 <since-sha> <head-sha> -- <the changed files>\` the same way as in step 1.`
   : ''
-const riskStep = `\n4. Rank the changed files by structural risk: write \`{"base": "<base-sha>", "head": "<head-sha>"}\` to a temp file and run ${jevCommand}. Set risk to \`{ranked: true, structural, files}\` from its output, keeping each file's file, score, and structural. If it exits non-zero, set risk to \`{ranked: false, structural: false, files: [], problem: "<first line of stderr>"}\`.`
+const riskStep = `\n4. Rate each changed file's structural risk from its part of \`git diff <base-sha>...<head-sha>\`, with every changed file in view: what could the change break beyond the lines shown? Score it 0 to 4. 0: cosmetic (formatting, comments, documentation wording, a rename), no change in behavior. 1: local logic, behavior changes inside existing functions or tests, callers and interfaces untouched. 2: new behavior inside one module (new private functions, branches, or cases other modules do not see). 3: an interface change (a public function's signature, a CLI, a schema, a config or file format, or an instruction contract other code, agents, or users rely on). 4: new structure (a new module or component boundary, shared or global state, a new external dependency, or a new data flow between components). A file is structural at 3 or more. Set risk to \`{ranked: true, structural, files}\`, files riskiest first, each with file, score, and structural, and structural true when any file is. If you cannot read a changed file's diff, set risk to \`{ranked: false, structural: false, files: [], problem: "<why>"}\`.`
 
 const scope = await agent(
-  `Scope a code review of the changes up to \`${head}\`. Do not review anything yet.
+  inDir(`Scope a code review of the changes up to \`${head}\`. Do not review anything yet.
 
 ${baseHint} The head under review is \`${head}\`.
-1. Resolve the fixed point and the head with \`git rev-parse\`. Set dirty to true when \`git status --porcelain\` lists a changed file with uncommitted edits. Record repo as the owner/name in \`git remote get-url origin\` (no host, no .git), or the name of the directory \`git rev-parse --show-toplevel\` prints when there is no origin. Record diffCommand as \`git diff <base-sha>...<head-sha>\` (three dots, against the merge-base), shortstat as the line \`git diff --shortstat <base-sha>...<head-sha>\` prints, verbatim, the commits from \`git log --oneline <base-sha>..<head-sha>\`, and the changed files from \`git diff --name-only <base-sha>...<head-sha>\`. Record changed from \`git diff -U0 <base-sha>...<head-sha>\`: for each file, every hunk header \`@@ -a,b +c,d @@\` gives the range [c, c+d-1] (d left out means 1), and a pure deletion (d is 0) gives [c, c+1], the lines around the cut.
+1. Run the scope script your agent instructions name, with the fixed point and the head, and copy base, head, repo, dirty, diffCommand, shortstat, commits, files, and changed from its JSON as they stand. Only if it fails, record them yourself: resolve the fixed point and the head with \`git rev-parse\`. Set dirty to true when \`git status --porcelain\` lists a changed file with uncommitted edits. Record repo as the owner/name in \`git remote get-url origin\` (no host, no .git), or the name of the directory \`git rev-parse --show-toplevel\` prints when there is no origin. Record diffCommand as \`git diff <base-sha>...<head-sha>\` (three dots, against the merge-base), shortstat as the line \`git diff --shortstat <base-sha>...<head-sha>\` prints, verbatim, the commits from \`git log --oneline <base-sha>..<head-sha>\`, and the changed files from \`git diff --name-only <base-sha>...<head-sha>\`. Record changed from \`git diff -U0 <base-sha>...<head-sha>\`: for each file, every hunk header \`@@ -a,b +c,d @@\` gives the range [c, c+d-1] (d left out means 1), and a pure deletion (d is 0) gives [c, c+1], the lines around the cut.
 2. ${specStep}
-3. List the standards sources as they stand at the fixed point, never from disk: list them with \`git ls-tree -r --name-only <base-sha>\` and read each with \`git show <base-sha>:<path>\`, so a branch is judged by the rules of the branch it merges into, not by its own edits to them. They are CLAUDE.md and AGENTS.md at the root and in directories the diff touches, CONTEXT.md or CONTEXT-MAP.md, docs/adr/*.md, CODING_STANDARDS.md, CONTRIBUTING.md, and linter or formatter configs (so reviewers know what tooling already enforces). When the fixed point has a REVIEW.md at its root, list it too and set guide from it: source "REVIEW.md", failure and skip from its Failure and Skip sections verbatim, and minorCap from its Minor cap section as a whole number (if it holds none, use 5 and say why in guide.problem). Without one, set guide to \`{source: "defaults", minorCap: 5, failure: "", skip: ""}\`. Then set skipped to the changed files a skip rule covers: REVIEW.md's, or by default generated files (a generated-file header, *_pb2.py, minified bundles), vendored ones (vendor/, third_party/), and lock files (uv.lock, package-lock.json, *.lock, requirements*.lock).${riskStep}${deltaStep}
+3. List the standards sources as they stand at the fixed point, never from disk: list them with \`git ls-tree -r --name-only <base-sha>\` and read each with \`git show <base-sha>:<path>\`, so a branch is judged by the rules of the branch it merges into, not by its own edits to them. They are CLAUDE.md and AGENTS.md at the root and in directories the diff touches, CONTEXT.md or CONTEXT-MAP.md, docs/adr/*.md, CODING_STANDARDS.md, CONTRIBUTING.md, and linter or formatter configs (so reviewers know what tooling already enforces). When the fixed point has a REVIEW.md at its root, list it too and set guide from it: source "REVIEW.md", failure, skip, and checks from its Failure, Skip, and Checks sections verbatim (checks "" when it has no Checks section), and minorCap from its Minor cap section as a whole number (if it holds none, use 5 and say why in guide.problem). Without one, set guide to \`{source: "defaults", minorCap: 5, failure: "", skip: ""}\`. Then set skipped to the changed files a skip rule covers: REVIEW.md's, or by default generated files (a generated-file header, *_pb2.py, minified bundles), vendored ones (vendor/, third_party/), and lock files (uv.lock, package-lock.json, *.lock, requirements*.lock). For each check in guide.checks (one bullet each, \`- **<name>**: Trigger: ... Check: ... Source: ...\`), read its Trigger against \`git diff <base-sha>...<head-sha>\` and add \`{name, triggered, why}\` to triggers, with why naming the changed file and hunk that trips it, or what the trigger needs that the diff lacks. Decide triggers only; answering a check is the reviewers' job. When unsure, it is triggered.${riskStep}${deltaStep}
 
-If the fixed point does not resolve or the diff is empty, say so in problem and return every other field empty: base, head, repo, diffCommand, and shortstat as "", commits, files, and standardsSources as [], and spec as \`{found: false, source: "", id: "", text: ""}\`.`,
+If the fixed point does not resolve or the diff is empty, say so in problem and return every other field empty: base, head, repo, diffCommand, and shortstat as "", commits, files, and standardsSources as [], and spec as \`{found: false, source: "", id: "", text: ""}\`.`),
   { label: 'scope', phase: 'Scope', schema: SCOPE_SCHEMA, effort: 'low', agentType: 'compost:scope' },
 )
 
@@ -294,12 +320,12 @@ const risk = scope.risk && scope.risk.ranked
 
 function riskProblem() {
   if (!scope.risk) return 'the scoping agent returned no risk ranking'
-  return scope.risk.problem || 'review-risk failed'
+  return scope.risk.problem || 'the scoping agent could not rate every file'
 }
 
 const fileList = risk.ranked
-  ? `Changed files, riskiest first (structural risk 0-4 from Jev; read the top ones first):
-${risk.files.map(f => `${f.file} (${f.score.toFixed(2)}${f.structural ? ', structural' : ''})`).join('\n')}`
+  ? `Changed files, riskiest first (structural risk 0-4 from scope; read the top ones first):
+${risk.files.map(f => `${f.file} (${f.score}${f.structural ? ', structural' : ''})`).join('\n')}`
   : `Changed files:
 ${scope.files.join('\n')}`
 
@@ -337,6 +363,49 @@ const guideNote = guide.source === 'REVIEW.md'
 - Skip: generated, vendored, and lock files, and anything a configured linter or formatter enforces.
 - Evidence: every behaviour claim cites a file:line, not an inference from naming.`
 
+// A check is one bullet of the guide's Checks section, `- **<name>**: Trigger: ... Check: ... Source: ...`, its
+// continuation lines folded in. The scope agent decides each trigger; a check it gave no decision on runs.
+// The indexes of the lines inside a fenced code block. As in CommonMark, a fence opens with three or more backticks
+// or tildes indented at most three spaces (a backtick run with another backtick after it is inline code), and closes
+// only with a run of the same character at least as long and nothing after it; an unclosed fence runs to the end.
+function fencedLineSet(lines) {
+  const fenced = new Set()
+  for (let i = 0, open = ''; i < lines.length; i++) {
+    const [, run = '', rest = ''] = lines[i].match(/^ {0,3}(`{3,}|~{3,})(.*)$/) || []
+    if (open) {
+      fenced.add(i)
+      if (run[0] === open[0] && run.length >= open.length && !rest.trim()) open = ''
+    } else if (run && !(run[0] === '`' && rest.includes('`'))) {
+      fenced.add(i)
+      open = run
+    }
+  }
+  return fenced
+}
+
+// One check per top-level bullet; a fenced example or an indented sub-bullet is text of the check above it.
+function parseChecks(section) {
+  const items = []
+  const lines = String(section || '').split('\n')
+  const fenced = fencedLineSet(lines)
+  lines.forEach((line, i) => {
+    const bullet = !fenced.has(i) && line.match(/^[-*+]\s+(.*)$/)
+    if (bullet) items.push(bullet[1].trim())
+    else if (items.length && line.trim()) items[items.length - 1] += ` ${line.trim()}`
+  })
+  const named = items.map(text => ({ name: ((text.match(/^\*\*(.+?)\*\*/) || text.match(/^([^:]+):/) || [])[1] || '').trim(), text }))
+  return named.filter((check, i) => check.name && named.findIndex(other => sameName(other.name, check.name)) === i)
+}
+const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+
+const guideChecks = guide.source === 'REVIEW.md' ? parseChecks(guide.checks) : []
+const checks = guideChecks.map(check => {
+  const decided = (Array.isArray(scope.triggers) ? scope.triggers : []).find(entry => entry && sameName(entry.name, check.name))
+  if (!decided) return { ...check, status: 'triggered', why: 'the scoping agent gave no decision on it, so it runs' }
+  return { ...check, status: decided.triggered === false ? 'not triggered' : 'triggered', why: String(decided.why || '') }
+})
+const triggeredChecks = checks.filter(check => check.status === 'triggered')
+
 const skipNote = skippedFiles.size
   ? `\nSkipped by the review guide; raise nothing in these: ${[...skippedFiles].join(', ')}`
   : ''
@@ -354,6 +423,14 @@ const repoUnderReview = String(scope.repo || '')
 const IN_REPO = `This diff is in ${repoUnderReview || 'a repository the scoping agent could not name'}.`
 
 const SPEC_ONLY = `Grade only against the spec text in this prompt. Do not fetch any issue or spec file yourself (no \`gh issue view\`, no \`gh api\` on issues), even when the diff, the commits, or the conversation name a different one.`
+
+function checksNote() {
+  if (!triggeredChecks.length) return ''
+  return `
+
+Checks this diff triggers, from the base's REVIEW.md. Answer each check's question against the code. Under checked, give each its own entry whose item starts with the check's name as written here and gives your yes or no, at the file:line that shows it; the workflow fails this axis when a triggered check has no such entry. A check whose answer is a problem is also a finding, citing REVIEW.md and the check.
+${triggeredChecks.map(check => `- ${check.text} (triggered: ${check.why})`).join('\n')}`
+}
 
 const AXES = [
   {
@@ -375,7 +452,7 @@ ${SMELL_BASELINE}
 
 Skip anything a linter, formatter, or type checker configured in this repo already enforces.
 
-Under checked, list each rule you read against the diff and each changed file you opened, at the file:line you read.`,
+Under checked, list each rule you read against the diff and each changed file you opened, at the file:line you read.${checksNote()}`,
   },
   {
     name: 'Spec',
@@ -418,6 +495,11 @@ ${diffContext}
 ${sections}`
 }
 
+// The reviewer's severity rubric (agents/reviewer.md, Severity), quoted to the skeptic so it grades by the same lines.
+const SEVERITY_RUBRIC = `- blocker: wrong behaviour, a missing or broken AC-N, a semantic invariant broken or failing on the wrong side, data loss, a security hole, a documented rule broken outright, or a test that passes without proving anything.
+- major: a real cost the code will pay later: a leaky interface, a domain term used wrongly, a decision that contradicts an ADR, an unhandled failure at a boundary, a doc the diff left wrong.
+- minor: a judgement call worth a sentence, such as a baseline smell.`
+
 function skepticPrompt(axis, finding, elsewhere) {
   const location = finding.line === null ? finding.file : `${finding.file}:${finding.line}`
   const placed = elsewhere.length
@@ -433,13 +515,23 @@ Finding (${finding.severity}) at ${location}:
 Claim: ${finding.claim}
 Evidence: ${finding.evidence}
 
-Read the code it cites and what that depends on, and check that the rule (as the base has it) or AC-N exists and says what is claimed and that nothing elsewhere (a test, a caller, a later hunk) already answers it; a nit a configured linter owns, or an ask for something nobody uses, is refuted. Set refuted to true unless you confirmed the finding yourself against the code. When you are uncertain, it is refuted.`
+Judge the claim as made: what it says the code does, and the harm it says follows (or the rule it says the code breaks). Read the code it cites and what that depends on, and trace the claimed harm from a caller, a documented flow, a test, or an input in the repo to where it goes wrong. Refute it when:
+- the code does not behave as claimed;
+- the claimed harm does not happen: a guard stops it, it fails loudly where the claim says quietly, or your search finds no caller, flow, or input that reaches it. Show it at the file:line where it stops, not by an argument that a model or parser will not misread untrusted text crossing a quoting or escaping boundary. Refute only when none of the paths the claim names, the headline one or not, reaches the harm, even if a different, smaller defect you found remains, which you name in the reason instead;
+- it names only a rule and that rule (as the base has it) or AC-N does not exist, or the code does not break it outright (a baseline smell or a habit of the codebase is not a documented rule);
+- something elsewhere (a test, a caller, a later hunk) already answers it;
+- it is a nit a configured linter owns, an ask for something nobody uses, or an ask for new handling of a state (a null, an error, a race) that neither the evidence nor your own search finds a caller or input to produce.
+An input that a person or another program produces (a hook or tool payload, a transcript, a file a user writes, a network response, a command someone runs) is not in the repo, so finding no example of it there shows nothing: refute on its absence only with the file:line of a check that rejects it, or the producer's documented format that rules it out. Set harm to what you found; an uphold with harm none is a refute.
+
+When the claimed harm happens, uphold it, even with a missing or misquoted rule (give the correction) or a spec that does not mention it (set outsideSpec). Then grade its severity by this rubric, as if you had found the defect yourself, never above the reviewer's:
+${SEVERITY_RUBRIC}${guide.failure ? `\nThe review guide's Failure section says what a blocker is in this repo: ${guide.failure}` : ''}
+Grade the kind of harm that happens, not its likelihood: data loss on a rare path is still data loss, and a short window or an unlikely input is no reason to grade lower. The claimed harm in a smaller form (one row lost, not all) is a lower grade, not a refute. To lower it more than one step, give in limit the file:line of the guard, caller, or flow that caps the harm; without one it drops one step. Say whether this diff introduced the defect: it did not only when the claimed harm happens the same way at the base (git show <base>:<path>); a diff that adds the path, caller, or input reaching an older line, or adds a check that misses it, introduced it, whatever line it sits on. When you can't tell whether the claimed harm happens, say unsure.`
 }
 
 async function judge(axis, finding, index, elsewhere) {
   const votes = await parallel(
     Array.from({ length: skepticsPerFinding }, (_, vote) => () =>
-      agent(skepticPrompt(axis, finding, elsewhere), {
+      agent(inDir(skepticPrompt(axis, finding, elsewhere)), {
         label: `${axis.name} skeptic ${index + 1}.${vote + 1}`,
         phase: axis.name,
         schema: VERDICT_SCHEMA,
@@ -448,15 +540,44 @@ async function judge(axis, finding, index, elsewhere) {
     ),
   )
   const cast = votes.filter(Boolean)
-  const upheld = cast.filter(v => !v.refuted).length
-  let verdict = 'refuted'
-  if (cast.length === 0) verdict = 'unjudged'
-  else if (upheld * 2 > cast.length) verdict = 'survived'
+  const failed = votes.length - cast.length
+  const reasons = cast.map(v => v.reason)
+  if (cast.length === 0) return { finding, verdict: 'unjudged', failed, reasons }
+  // An uphold that found neither the claimed harm nor a broken rule has nothing left to fix: it counts as a refute.
+  const upholders = cast.filter(v => v.verdict === 'unsure' || (v.verdict === 'uphold' && v.harm !== 'none'))
+  if (upholders.length * 2 <= cast.length) return { finding, verdict: 'refuted', failed, reasons }
+  const most = test => upholders.filter(test).length * 2 > upholders.length
+  // As with a reviewer's pre-existing grade, the claim is believed only where the diff provably left the line alone.
+  if (most(v => v.introduced === false) && placedOutsideDiff(finding)) return { finding, verdict: 'preExisting', failed, reasons }
+  return { finding: settleFinding(axis, finding, upholders, most), verdict: 'survived', failed, reasons }
+}
+
+const SEVERITIES = ['blocker', 'major', 'minor']
+const CITES_LINE = /[\w./-]+\.\w+:\d+/
+
+// A skeptic can lower a finding's severity or correct its citation, never raise it: the most severe deserved
+// severity among the upholding votes wins, capped at the reviewer's. A vote lowers it more than one step only when it
+// cites the file:line that caps the harm. When most upholders can't tell, it drops to minor.
+function settleFinding(axis, finding, upholders, most) {
+  const reviewerRank = Math.max(0, SEVERITIES.indexOf(finding.severity))
+  const deserved = vote => {
+    const rank = SEVERITIES.indexOf(vote.severity)
+    return rank > reviewerRank + 1 && !CITES_LINE.test(vote.limit || '') ? reviewerRank + 1 : rank
+  }
+  // Only a vote that upholds the defect says what it deserves; an unsure vote only counts toward the drop to minor.
+  const ranks = upholders.filter(v => v.verdict === 'uphold').map(deserved).filter(rank => rank >= 0)
+  let rank = Math.max(reviewerRank, ranks.length ? Math.min(...ranks) : reviewerRank)
+  const unsure = most(v => v.verdict === 'unsure')
+  if (unsure) rank = SEVERITIES.length - 1
+  const severity = SEVERITIES[rank]
+  const correction = upholders.map(v => v.correction).find(Boolean)
   return {
-    finding,
-    verdict,
-    failed: votes.length - cast.length,
-    reasons: cast.map(v => v.reason),
+    ...finding,
+    severity,
+    ...(severity !== finding.severity ? { reviewerSeverity: finding.severity } : {}),
+    ...(unsure ? { unsure: true } : {}),
+    ...(correction ? { correction } : {}),
+    ...(axis.name === 'Spec' && most(v => v.outsideSpec === true) ? { outsideSpec: true } : {}),
   }
 }
 
@@ -485,7 +606,7 @@ function routePreExisting(findings) {
   for (const finding of findings) {
     if (finding.severity !== 'pre-existing') routed.kept.push(finding)
     else if (placedOutsideDiff(finding)) routed.preExisting.push(finding)
-    else routed.kept.push({ ...finding, severity: 'major', skeptic: true })
+    else routed.kept.push({ ...finding, severity: 'major' })
   }
   return routed
 }
@@ -493,7 +614,7 @@ function routePreExisting(findings) {
 const listingKey = finding => `${finding.file}:${finding.line}:${finding.claim}`
 
 function worthSkeptic(finding) {
-  return typeof finding.skeptic === 'boolean' ? finding.skeptic : finding.severity !== 'minor'
+  return finding.severity !== 'minor'
 }
 
 function unjudgedAfterThrow(finding) {
@@ -522,21 +643,9 @@ const specAcs = [...new Set(String(specDoc.text || '').match(/\bAC-\d+\b/g) || [
   .map(id => ({ id, named: new RegExp(`\\b${id}\\b`) }))
 
 const specLines = String(specDoc.text || '').split('\n')
-// Lines inside a fenced code block, so a shell comment there ("# install the CLI") is never read as a heading. As in
-// CommonMark, a fence opens with three or more backticks or tildes indented at most three spaces (a backtick run with
-// another backtick after it is inline code), and closes only with a run of the same character at least as long and
-// nothing after it; an unclosed fence runs to the end. A heading, likewise, is indented at most three spaces.
-const fencedLines = new Set()
-for (let i = 0, open = ''; i < specLines.length; i++) {
-  const [, run = '', rest = ''] = specLines[i].match(/^ {0,3}(`{3,}|~{3,})(.*)$/) || []
-  if (open) {
-    fencedLines.add(i)
-    if (run[0] === open[0] && run.length >= open.length && !rest.trim()) open = ''
-  } else if (run && !(run[0] === '`' && rest.includes('`'))) {
-    fencedLines.add(i)
-    open = run
-  }
-}
+// Lines inside a fenced code block, so a shell comment there ("# install the CLI") is never read as a heading. A
+// heading, like a fence, is indented at most three spaces.
+const fencedLines = fencedLineSet(specLines)
 const headingLevel = (line, i) => (fencedLines.has(i) ? 0 : ((line.match(/^ {0,3}(#{1,6})\s/) || [])[1] || '').length)
 
 // The line that defines an AC-N: one it leads, after markup only ("#### AC-3", "- **AC-3** Given"), or one where its id
@@ -618,6 +727,13 @@ function uncheckedReason(axis, review, placed, kept) {
   }
   const cited = entries.filter(entry => entry && FILE_LINE.test(String(entry.at || '')))
   if (cited.length === 0) return 'the reviewer cited no file:line for anything it checked'
+  if (axis.name === 'Standards') {
+    // As with an AC-N on Spec, a triggered check counts as answered only by a cited entry that names it.
+    const unanswered = triggeredChecks
+      .filter(check => !cited.some(entry => String(entry.item || '').toLowerCase().includes(check.name.toLowerCase())))
+      .map(check => check.name)
+    return unanswered.length ? `the reviewer did not answer check${unanswered.length > 1 ? 's' : ''} ${unanswered.join(', ')} at a file:line` : ''
+  }
   if (axis.name !== 'Spec') return ''
   // A finding about an AC-N (one with no line to cite, or one only partly met) maps it too. Its claim must
   // name the AC-N: evidence quotes AC-Ns in passing, which says nothing about whether they were checked.
@@ -644,7 +760,6 @@ async function settleAxis(review, axis) {
   const skipOutNote = skippedOut.length ? `, ${skippedOut.length} in skipped files dropped` : ''
   const routed = routePreExisting(review.findings.filter(finding => !skippedOut.includes(finding)))
   const { preExisting } = routed
-  const preExistingNote = preExisting.length ? `, ${preExisting.length} pre-existing` : ''
   // On a re-review, a finding at a line nobody touched since the last round was that round's to raise; a Spec
   // finding that names an AC-N stays, since Spec maps every AC-N across the whole branch every round.
   const namesAc = finding => axis.name === 'Spec' && specAcs.some(ac => ac.named.test(String(finding.claim)))
@@ -664,6 +779,10 @@ async function settleAxis(review, axis) {
   const withVerdict = verdict => judged.filter(j => j.verdict === verdict)
   const unjudged = withVerdict('unjudged')
   if (unjudged.length > 0) log(`${axis.name}: ${unjudged.length} findings have no skeptic verdict`)
+  // Counted after the skeptics, so a bug one routes to preExisting shows in the status beside the reviewer's own.
+  const bySkeptic = withVerdict('preExisting')
+  const allPreExisting = preExisting.length + bySkeptic.length
+  const preExistingNote = allPreExisting ? `, ${allPreExisting} pre-existing${bySkeptic.length ? ` (${bySkeptic.length} by skeptic)` : ''}` : ''
   return {
     axis: axis.name,
     status: unchecked
@@ -678,14 +797,14 @@ async function settleAxis(review, axis) {
     ],
     refuted: withVerdict('refuted').map(j => ({ ...j.finding, refutedBecause: j.reasons, failedVotes: j.failed })),
     unjudged: unjudged.map(j => ({ ...j.finding, reasons: j.reasons, failedVotes: j.failed })),
-    preExisting,
+    preExisting: [...preExisting, ...bySkeptic.map(j => ({ ...j.finding, preExistingBecause: j.reasons }))],
     listed: kept.map(listingKey),
   }
 }
 
 function reviewOne(axis) {
   if (!axis.active) return { skipped: true, findings: [] }
-  return agent(axisPrompt(axis), {
+  return agent(inDir(axisPrompt(axis)), {
     label: `${axis.name} reviewer`,
     phase: axis.name,
     schema: axis.schema || FINDINGS_SCHEMA,
@@ -695,7 +814,7 @@ function reviewOne(axis) {
 
 async function reviewLight() {
   const active = AXES.filter(axis => axis.active)
-  const review = await agent(lightPrompt(active), {
+  const review = await agent(inDir(lightPrompt(active)), {
     label: 'Light reviewer',
     phase: 'Standards',
     schema: lightFindingsSchema(active.map(axis => axis.name)),
@@ -715,20 +834,34 @@ const results = light ? await reviewLight() : await pipeline(AXES, reviewOne, se
 
 const [standards, spec] = results.map((result, i) => result || failedAxis(AXES[i].name, 'the review stage threw'))
 
+// A real defect the spec doesn't ask for is a Standards finding, not a Spec one: it moves over and keeps its verdict.
+// One that Standards already holds at the same file:line is the same defect twice, so only the Standards copy stays.
+const outsideSpec = spec.survivors.filter(finding => finding.outsideSpec)
+if (outsideSpec.length) {
+  const atLine = finding => `${finding.file}:${finding.line}`
+  const held = new Set(standards.survivors.map(atLine))
+  const moved = outsideSpec.filter(finding => !held.has(atLine(finding)))
+  spec.survivors = spec.survivors.filter(finding => !finding.outsideSpec)
+  standards.survivors = [...standards.survivors, ...moved.map(finding => ({ ...finding, movedFrom: 'Spec' }))]
+  standards.listed = [...(standards.listed || []), ...moved.map(listingKey)]
+  const folded = outsideSpec.length - moved.length
+  spec.status += `, ${outsideSpec.length} outside the spec moved to Standards${folded ? ` (${folded} already there)` : ''}`
+}
+
 // The guide's minor cap holds for the whole review: Standards' minors first, each axis in the order its reviewer
-// listed them. Unjudged minors count too, since the caller treats them as survivors.
+// listed them. A finding a skeptic lowered to
+// minor is exempt: the reviewer graded it higher, and the cap is for the reviewer's own small findings.
 let minorBudget = minorCap
 let minorsCut = 0
 for (const axisResult of [standards, spec]) {
   const listed = axisResult.listed || []
-  const minors = [...axisResult.survivors, ...axisResult.unjudged]
-    .filter(finding => finding.severity === 'minor')
+  const minors = axisResult.survivors
+    .filter(finding => finding.severity === 'minor' && !finding.reviewerSeverity)
     .sort((a, b) => listed.indexOf(listingKey(a)) - listed.indexOf(listingKey(b)))
   const cut = minors.slice(minorBudget)
   minorBudget = Math.max(0, minorBudget - minors.length)
   minorsCut += cut.length
   axisResult.survivors = axisResult.survivors.filter(finding => !cut.includes(finding))
-  axisResult.unjudged = axisResult.unjudged.filter(finding => !cut.includes(finding))
   if (cut.length) axisResult.status += `, ${cut.length} minors cut by the cap`
   delete axisResult.listed
 }
@@ -753,11 +886,13 @@ return {
   standards,
   spec,
   guide: { source: guide.source, minorCap, ...(guideProblem ? { problem: guideProblem } : {}) },
+  ...(checks.length ? { checks: checks.map(({ name, status, why }) => ({ name, status, why })) } : {}),
   notRun: NOT_RUN,
   summary: [
     ...[standards, spec]
       .map(a => `${a.axis}: ${a.status}, ${a.survivors.length} survived, ${a.refuted.length} refuted, ${a.unjudged.length} unjudged; worst ${worst(a)}`),
     `Review guide: ${guide.source}; minor cap ${minorCap}, ${minorsCut} cut${guideProblem ? ` (${guideProblem})` : ''}`,
+    ...(checks.length ? [`Checks: ${checks.map(check => `${check.name} ${check.status}`).join('; ')}`] : []),
     `Not run here: ${NOT_RUN.join('; ')}`,
   ].join('\n'),
 }

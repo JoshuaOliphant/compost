@@ -1,4 +1,4 @@
-# ABOUTME: Jev tools for fitting tests into a suite and proving them: find-test, duplicate-test, ac-exercised,
+# ABOUTME: Jev tools for fitting tests into a suite and proving them: find-test, duplicate-test,
 # ABOUTME: test-value, and claim-backed. Code gathers the candidates; Jev picks or checks; thresholds below decide.
 import ast
 import asyncio
@@ -12,7 +12,7 @@ from typesafe_sdk import Choice, Noul, Score
 
 from jevtools import suite
 from jevtools.core import ALTERNATIVES, narrow
-from jevtools.registry import BadInput, require, tool
+from jevtools.registry import BadInput, listed, require, tool
 
 FILES_SHORTLIST = 3
 EXTEND_COVERED = 0.7
@@ -22,7 +22,6 @@ NEIGHBOURS = 5
 DUPLICATE = 0.5
 WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+")
 
-EXERCISED = 0.5
 
 CONTEXT_LINES = 4
 EXCLUDE_BELOW = 1.5
@@ -33,7 +32,7 @@ OUTPUT_TAIL = 8000
 
 
 def criteria_of(payload: dict) -> list[str]:
-    criteria = payload.get("criteria") or ([payload["criterion"]] if "criterion" in payload else [])
+    criteria = listed(payload, "criterion", "criteria")
     if not criteria:
         raise BadInput("input needs `criterion` or `criteria`")
     return criteria
@@ -211,55 +210,6 @@ async def duplicate_test(jev, gathered: dict) -> dict:
     return {"base": gathered["base"], "tests": list(tests)}
 
 
-def gather_mapped(payload: dict) -> dict:
-    criteria = payload.get("criteria")
-    if not isinstance(criteria, list) or not criteria:
-        raise BadInput("input needs `criteria`: a list of {id, text, test}")
-    for criterion in criteria:
-        require(criterion, "id", "text", "test")
-    tests = suite.collect(Path(payload.get("repo", ".")), FULL_SOURCE_CHARS)
-    return {"criteria": [mapped(criterion, tests) for criterion in criteria]}
-
-
-def mapped(criterion: dict, tests: dict[str, str]) -> dict:
-    function, _, case = criterion["test"].partition("[")
-    return {**criterion, "case": case.removesuffix("]") or None, "source": tests.get(function)}
-
-
-ASSERTS_THEN = Noul(
-    instructions=(
-        "`criterion` is an acceptance criterion in Given/When/Then form. `test.source` is the test mapped to it. "
-        "When `test.case` is set, only the parametrized case with that id is mapped: judge that one row and "
-        "ignore the others. Do the test's assertions check the outcome the criterion's Then states, in the "
-        "situation its Given and When describe? Answer no when the test runs the code without asserting that "
-        "outcome, asserts a different outcome, or sets up a different situation."
-    )
-)
-
-
-async def exercise(jev, criterion: dict) -> dict:
-    found = {"id": criterion["id"], "test": criterion["test"]}
-    if criterion["source"] is None:
-        return {**found, "exercised": False, "probability": None, "reason": "no test with this node id"}
-    state = {
-        "criterion": criterion["text"],
-        "test": {"id": criterion["test"], "case": criterion["case"], "source": criterion["source"]},
-    }
-    answers = await jev.ask("ac-exercised", state, {"asserts_then": ASSERTS_THEN})
-    probability = answers.noul("asserts_then")
-    return {**found, "exercised": probability >= EXERCISED, "probability": round(probability, 3)}
-
-
-@tool(
-    "ac-exercised",
-    "Whether the test mapped to each acceptance criterion actually asserts the criterion's Then.",
-    gather_mapped,
-)
-async def ac_exercised(jev, gathered: dict) -> dict:
-    results = await asyncio.gather(*(exercise(jev, c) for c in gathered["criteria"]))
-    return {"criteria": list(results), "to_read": [r["id"] for r in results if not r["exercised"]]}
-
-
 TEST_VALUE_LEVELS = [
     (
         'Covering it proves nothing: an `if __name__ == "__main__":` guard, a constant, a re-export or import, a '
@@ -297,7 +247,7 @@ def enclosing(tree: ast.AST | None, line: int, source: list[str]) -> str | None:
         node
         for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
-        and node.lineno <= line <= node.end_lineno
+        and node.lineno <= line <= (node.end_lineno or node.lineno)
     ]
     return source[max(holders, key=lambda node: node.lineno).lineno - 1].strip() if holders else None
 
@@ -410,9 +360,11 @@ def output_of(item: dict) -> str:
 
 
 def gather_claims(payload: dict) -> dict:
-    claims = payload.get("claims")
+    claims = payload.get("claims") or ([payload] if "claim" in payload else [])
     if not isinstance(claims, list) or not claims:
-        raise BadInput("input needs `claims`: a list of {claim, output} or {claim, output_file}")
+        raise BadInput(
+            "input needs `claims`: a list of {claim, output} or {claim, output_file}, or one `claim` with either"
+        )
     for item in claims:
         require(item, "claim")
     return {"claims": [{"claim": item["claim"], "output": clip(output_of(item))} for item in claims]}

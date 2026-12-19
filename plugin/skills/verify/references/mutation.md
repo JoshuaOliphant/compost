@@ -138,3 +138,12 @@ Every surviving mutant lands in one of three places:
 
 There is no score threshold. A percentage invites killing easy mutants and leaving the one that
 matters; the gate is that no survivor is left unsorted.
+
+## Lines the tool does not reach
+
+Lines the tool does not cover, outside its recorded paths or in another language, have only
+`compost:build`'s walk by hand: name them in the report. With no tool recorded, step 4 is skipped
+for the same reason. Where a tool is recorded, check that the walk did its job on those lines: it
+must have mutated every line the diff adds, including wiring (args passed, stdout/stderr hookups,
+which signal is sent), not only the branch logic. A mutant that fails to build is not a kill; it
+must have been rewritten so it compiles. Walk any line it skipped yourself.

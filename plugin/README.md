@@ -2,8 +2,10 @@
 
 One software-engineering workflow for Claude Code, made by breaking down several skill collections
 and rebuilding the best of each: Matt Pocock's skills, obra's superpowers, Lauren Tan's pstack,
-Imbue's blueprint and code guardian, and the autonomous-sdlc and stick-shift plugins it replaces.
-`NOTICE` lists the sources compost takes text from; `pile.toml` records which upstream files fed which skill.
+Imbue's blueprint, and the autonomous-sdlc and stick-shift plugins it replaces. Imbue's code guardian
+publishes no license, so compost takes only its ideas, written independently. `NOTICE` lists the
+sources compost takes text from, with their copyright lines and the MIT license they carry;
+`pile.toml` records which upstream files fed which skill. compost itself is MIT (`LICENSE`).
 
 ## How it works
 
@@ -23,16 +25,22 @@ with review done by subagents every time, and records its rulings on the issue.
 | `review` | After verify, always: `/compost:review-changes`, plus the harness's built-in code review when the diff changes executable code, then weigh the findings |
 | `finish` | Integrate: re-run on the merge target, PR recap, clean up |
 | `diagnose` | Any bug or failing test, before a fix |
+| `experiment` | Before an eval, A/B, ablation or replay that decides something: hypothesis, bar, counted sets, n and the commit under test, committed before the run and scored against |
 | `deeper-ask` | A request made deeper, not bigger: what an expert would do, the rawest material, the tools, the independent check (spec runs it; you can too) |
+| `reframe` | You can't name what you're building: the expert terms, checked sources, borrowed fields, and your description rewritten (you invoke it) |
 | `deepen` | Module and interface design, refactoring for testability |
 | `prune` | Docs that drifted from the code: move what's worth keeping into the code, keep only the core docs |
+| `subtract` | The five-step algorithm on a process, workflow or feature, in order: question each requirement and its owner, delete (put back at least a tenth, or delete more), simplify, speed up, automate last |
 | `thin` | Tests no mutant needs: find them with a kill matrix, confirm each by hand, fold or delete |
 | `pause` | Stop at a safe point and pick the work back up later |
 | `wait-what` | You lost the thread: Claude re-pitches it with the missing context, in glossary terms (you invoke it) |
+| `ketchup` | You were away: Claude catches you up since your last message and lists every call waiting on you, each decidable from the reply (you invoke it) |
 | `fan-out` | Competing designs or hypotheses, tried in parallel and judged |
-| `turn` | Check the upstream sources for changes worth working in |
+| `turn` | Check the upstream sources for changes worth working in, and find popular skill repos not watched yet |
 | `retro` | After a run: file the environment changes that would have made the session go better |
+| `automate-me` | Turn how you work, mined from this project's sessions and confirmed with you, into a personal `<handle>-mode` skill (you invoke it) |
 | `skill-drift` | Daily: turn repeated skill drift, judged by the `skill-drift` mod, into proposed skill fixes |
+| `sift` | On a schedule: pick the small findings out of the backlog, group up to three under a batch parent, and build the batch to a draft PR |
 
 compost targets Opus. Skill descriptions are tuned and measured on Opus 5.5, where `spec` picks up
 a bare feature request ("let users upload a photo with a caption") on its own. Sonnet 5.5 fires a
@@ -52,18 +60,19 @@ code, and `compost:prune` keeps it that way.
 ## Jev tools
 
 Many steps in the workflow are narrow judgments over lists that code can already produce: which
-existing test an acceptance criterion belongs in, whether a review finding is worth a skeptic
-subagent, whether an upstream change needs reading. compost hands those to
+existing test an acceptance criterion belongs in, which line a review finding is about, whether
+an open question is worth asking. compost hands those to
 [TypeSafe Jev](https://docs.typesafe.ai), which answers typed questions (Choice, Noul, Score) in a
 second or two for a fraction of a cent, so the frontier model spends its tokens on the rest.
 
 Skills call `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> --input <file.json>`; `jev.py list`
 names them all. Code gathers the candidates, Jev picks or checks, and thresholds in code decide.
-Results are cached by content hash in `~/.cache/compost/`. The key comes from `TYPESAFE_API_KEY`
-or the macOS Keychain item `typesafe`. Without one, a tool exits 3 and the skill makes the call
-itself, so Jev speeds compost up and never blocks it. `jev.py status` names the model and server it
-will use and checks for a key without calling the API; `compost:setup` runs it and tells you how to
-store one.
+Results are cached by content hash in `~/.cache/compost/`. The key is the plugin's
+`typesafe_api_key` option: Claude Code asks for it when you enable compost, keeps it in its
+credential store, and you can change it with `/plugin configure compost`. compost reads no other
+place for it. Without one, a tool exits 3 and the skill makes the call itself, so Jev speeds
+compost up and never blocks it. `jev.py status` names the model and server it will use and checks
+for a key without calling the API; `compost:setup` runs it and tells you how to set one.
 
 ### Running on Ollaya instead
 
@@ -81,10 +90,10 @@ export TYPESAFE_DEFAULT_MODEL=winnow:e4b      # unset, compost asks for jev-late
 export NO_PROXY=localhost,127.0.0.1           # keep local requests off a system proxy
 ```
 
-With `TYPESAFE_BASE_URL` pointing anywhere but `https://api.typesafe.ai`, the Keychain's TypeSafe
-key stays home. An exported `TYPESAFE_API_KEY` does go to the server you name (that is how you
-send one when the server sets `OLLAYA_API_KEY`, and if it holds your TypeSafe key, the other
-server sees it), but only over HTTPS or to this machine (`localhost`, `127.0.0.0/8`, `::1`); a
+With `TYPESAFE_BASE_URL` pointing anywhere but `https://api.typesafe.ai`, the `typesafe_api_key`
+option goes to the server you name (that is how you send one when the server sets
+`OLLAYA_API_KEY`, and if the option holds your TypeSafe key, the other server sees it), but only
+over HTTPS or to this machine (`localhost`, `127.0.0.0/8`, `::1`); a
 plain-HTTP server elsewhere gets the placeholder `local` instead, so a keyed Ollaya on another
 machine answers 401 and every step falls back until you put it behind HTTPS or tunnel it to
 localhost. Answers are cached per model and server, so switching back and forth never mixes them;
@@ -97,21 +106,15 @@ as it does on any outage.
 | --- | --- | --- | --- |
 | `find-test` | Choice + Noul | build, diagnose | right test 33/34, extend-or-add 33/34 (34) |
 | `duplicate-test` | Noul | build | 23/23 (23 pairs) |
-| `ac-exercised` | Noul | verify | 20/22 (22) |
 | `test-value` | Score | verify | 24/24 (24 uncovered blocks) |
 | `claim-backed` | Noul | verify | 22/22 (22 claims) |
-| `triage-finding` | Choice | reviewer, review-changes | serious findings sent to a skeptic 15/15, minor spared 8/11 (26) |
-| `review-risk` | Score | review-changes, review | 24–25/28 structural calls (28 files) |
 | `canon-pick` | Choice | reviewer | precision and recall ~0.6 (22) |
 | `locate` | Choice + Noul | reviewer | anchored 17/18, absent 8/8 (26) |
-| `spec-class` | Choice | spec | 21/22, never lighter than labeled (22) |
 | `question-value` | Score | spec | 24–25/25 (25 questions) |
-| `ac-quality` | Score ×3 | spec | 24/24 (24) |
 | `adr-worthy` | Noul ×3 | spec, deepen, implement | 24/24 (24 rulings) |
-| `classify-change` | Choice | turn | every adopt/adapt read 4/4, no ignore recorded wrongly, 15/26 ignores skipped (30) |
-| `route` | Choice | turn, description changes | 27/30 (30 real prompts) |
+| `route` | Choice | turn, description changes | 27-28/30 (30 real prompts, over the skills Claude may load on its own) |
 | `rulings-lint` | Noul ×8 | turn, compost's own text | 10/13 violations, 2–4 false flags (36 passages) |
-| `stop-guard` | Noul ×2 | Stop hook in implement runs | 23/23 (23 final messages) |
+| `stop-guard` | Noul ×2 | Stop hook in implement runs | 32/32 on 3 runs (32 held-out stops, 16 allowed) |
 | `skill-drift` mod | Noul, one per skill step +2 | every skill-using turn | compost:build, 23 labeled turns, over six runs: deviated (by step) 0-1 false hits on 8 clean turns, 11-12/15 drifting flagged; missing guidance 4-5/5 flagged, 0-1 false hits on 18; corrected unmeasured |
 
 compost also ships the `skill-drift` mod (`hooks/skill-drift.ts`), the collector behind
@@ -137,10 +140,14 @@ quoting the card as data to verify; the toast names the session for `claude atta
 set. It does not call any outside service. Without hooks modules, deepen gives the candidates in
 the conversation only.
 
+`compost:verify` stamps the commit it says done on: a git note under `refs/notes/compost-verify`
+holding its summary (`scripts/stamp.py`; `show <rev>` prints it or `none`, `log <range>` lists a
+range). `compost:finish` reads the stamp on HEAD and pushes the notes after the branch.
+
 Thresholds were chosen from the same labeled cases they are measured on, so treat the numbers as
 upper bounds until the tools have run on real work. The labeled cases are drawn from private
 projects and sessions, so they live in a separate private repo, `compost-evals`. With a checkout,
-`COMPOST_EVALS=<checkout>/evals uv run --group dev pytest -m jev` re-runs every eval against the
+`COMPOST_EVALS=<checkout>/evals uv run --group dev pytest -m jev`, from `plugin-dev`, re-runs every eval against the
 live API for a few cents; without one, those tests skip.
 
 ## Diff review and lint
@@ -156,6 +163,64 @@ Two tools that used to be their own plugins ship inside compost now:
   logs, test smells, weakened tests, and symptom workarounds in a diff. `compost:verify` runs it on
   the branch; it finds the key the same way `jev.py` does and exits 3 without one. See
   [jev-lint](skills/verify/references/jev-lint.md) for the rules and their measured precision.
+
+## What compost runs and sends
+
+compost sends nothing to an outside service until you give it a TypeSafe key. This is everything
+it reaches and keeps.
+
+- **TypeSafe Jev** (`api.typesafe.ai`, or the server `TYPESAFE_BASE_URL` names), only with a key in
+  the `typesafe_api_key` option:
+  - `jev.py` calls from the skills send what that step gathered: test names and bodies, review
+    findings, draft spec questions, diff hunks.
+  - The Stop hook, during a `compost:implement` run only, sends Claude's final message and the run
+    contract's stops.
+  - The skill-drift mod, after each turn that loaded a skill, sends the skill's text and that turn's
+    trace (your prompt, Claude's messages, each tool call's input cut to 300 characters and result to
+    400), about 5,000 tokens a turn, and your next message for the correction check.
+  - TypeSafe's own retention of what it receives is set by TypeSafe.
+- **Python packages** (`pypi.org`, `files.pythonhosted.org`): the Stop hook runs
+  `scripts/stop_guard.py` with `uv run --frozen` against this folder's `uv.lock`, so its first run
+  downloads the locked packages (typesafe-sdk and its dependencies) into uv's cache. It reads no
+  uv config file, so index and certificate
+  settings have to come from uv's environment variables. If uv can't start or install them, the hook
+  exits 1: Claude Code shows a Stop hook error and the stop goes ahead. Skills run `jev.py` and the
+  lint scripts with `uv run`, which installs typesafe-sdk 0.7.1 or later from each script's own
+  header, not from the lock. `compost:turn` runs compostskills with `uvx compostskills@0.2.0`,
+  which downloads that release into uv's cache on first use.
+- **Python 3.11 or later must already be installed.** uv finds it; compost does not install
+  Python, and without it the Stop hook exits 1 as above and the Jev tools exit 3.
+- **GitHub** (`github.com`, `api.github.com`, `raw.githubusercontent.com`): with a GitHub tracker,
+  skills run `git` and `gh` against your repo; verify links the screenshots it pushes to a branch of
+  your repo; `compost:turn` copies the upstream repos listed in `pile.toml` through compostskills,
+  and clones the marketplaces and candidate repos discovery reads.
+- **CDNs** (`cdn.tailwindcss.com`, `cdn.jsdelivr.net`): the HTML report `compost:deepen` writes loads
+  Tailwind and Mermaid from them when you open it in a browser.
+- **Your machine only**: the diff review page serves on `localhost`, and the architecture-review
+  pane starts a background `claude` session when you pick a candidate.
+
+What it writes on your machine and in your repo:
+
+- `~/.cache/compost/`: Jev answers cached by content hash; `stop-guard.log`, one line each time
+  the Stop hook allows a stop after an error of its own; and the marketplace and candidate clones
+  `compost:turn`'s discovery reads.
+- `~/.compostskills/` (or `$COMPOSTSKILLS_HOME`): compostskills' copies of the upstream repos
+  `compost:turn` checks for upstream drift.
+- `~/.claude/skill-drift/`: skill-drift hits, one JSONL file per day and session, with the evidence.
+- Claude's shell environment for the session: when the `typesafe_api_key` option is set, a
+  SessionStart hook appends one `export` line holding it to the file Claude Code names in
+  `CLAUDE_ENV_FILE`, so the `jev.py` and lint runs the skills start can read it. Claude Code gives
+  the option to hooks but not to the commands Claude runs. Without the option, the hook appends an
+  `unset` line instead, so a key you removed does not linger in a reused session.
+- `~/.claude/compost-cases/` (or `COMPOST_CASES_HOME`): eval cases, only once you capture them in
+  `compost:setup`'s eval-cases step; they stay out of your repo.
+- `compost-session` in your repo's git directory: the id `compost:implement` gives the clone, made
+  once.
+- The OS temp directory: the diff review page's comments under `diff-review/`, `compost:deepen`'s
+  HTML report, and the scratch files of `compost:thin` and mutation runs.
+- `refs/notes/compost-verify`: verify's stamps as git notes; `compost:finish` pushes them with the
+  branch.
+- Issues, comments and draft PRs in your tracker, which the skills post as the work goes.
 
 ## Install
 
@@ -180,9 +245,19 @@ the marketplace no longer offers them. To check a machine directly:
 
 ## Development
 
-From `plugin` (the 100% coverage gate applies when pytest runs from there):
+The tests and dev tools live in `plugin-dev/` beside this folder, so installing the plugin installs
+only what runs. From `plugin-dev` (the 100% coverage gate applies when pytest runs from there):
 
 ```sh
 uv run --group dev pytest        # tooling tests (100% coverage) and checks on the shipped files
-uv run scripts/pile.py status    # upstream changes since each source's pin (Python 3.11+ via uv)
+```
+
+The mods' own tests stay in `tests/` here, since `claude plugin test` runs them from inside the
+plugin. [compostskills](https://pypi.org/project/compostskills/) tracks the upstream sources in
+`pile.toml` and writes NOTICE, through uv with nothing to install. From the repo root:
+
+```sh
+uvx compostskills@0.2.0 --manifest plugin/pile.toml status --paths --references  # upstream changes since each pin
+uvx compostskills@0.2.0 --manifest plugin/pile.toml notice --check               # NOTICE matches pile.toml
+uv run plugin/scripts/pile.py discover  # popular skill repos pile.toml does not track (needs gh)
 ```

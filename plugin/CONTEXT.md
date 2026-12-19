@@ -1,7 +1,8 @@
 # compost glossary
 
 **Upstream drift**: the changes a pile source has made since compost's pin for it. `compost:turn`
-reads it with `pile.py status` and decides what to work in. In code: `pile.Drift`.
+reads it with compostskills' `status --paths` and decides what to work in. In code: compostskills'
+`paths` module.
 _Avoid_: drift (alone), upstream changes.
 
 **Skill drift**: a skill's use not matching what it says. The agent skipped a step it states
@@ -19,7 +20,7 @@ _Avoid_: drift (alone), stale docs, doc rot.
 rule it makes happen rather than states. "Mod or hook" is the kind of an upstream item;
 "mechanism" is how `compost:turn` judges one, and what a `feeds` target in `pile.toml` names on
 compost's side: `hooks` for its hooks as a whole, `hooks/<mod>` for one mod its hooks module
-registers. In code: `pile.is_mechanism`.
+registers. In code: those `feeds` targets in `pile.toml`.
 _Avoid_: guard, enforcement hook.
 
 **Semantic invariant**: a law central to what a context means, which holds whatever policy or
@@ -50,6 +51,12 @@ as the `skill-drift` mod writes it to `~/.claude/skill-drift/`.
 **Pattern**: skill drift of one kind on one skill's current version, with hits from at least two
 sessions. The unit `compost:skill-drift` acts on; a lone hit is not one.
 
+**Gate change**: one edit a branch makes to a check that judges it, as `scripts/gate_drift.py`
+reports it: a changed gate file, an added weakener (a skip, a suppression, a lowered threshold),
+a test file left with fewer assertions, or a removed test. `compost:verify` needs a ruling for each one, and `compost:finish` lists them
+under Risk.
+_Avoid_: hit (that is a skill-drift judgment).
+
 **Pre-existing finding**: a real bug a reviewer finds at a line the diff under review did not change.
 The review records it apart and the branch never fixes it, so it neither blocks the change nor
 widens it. The workflow believes the label only where its record of the diff's changed lines shows
@@ -58,14 +65,77 @@ the line untouched; anywhere else the finding is the diff's. In code: `preExisti
 _Avoid_: old bug, unrelated finding, out-of-scope finding.
 
 **Review guide**: what a review judges a change by in this repo: what counts as a failure, how many
-minor findings the whole review keeps (the minor cap), and which files it skips. The `REVIEW.md` at
+minor findings the whole review keeps (the minor cap), which files it skips, and its checks: each a
+yes/no question with a trigger readable from a diff and the incident it came from, which the
+Standards reviewer must answer whenever the trigger matches. The `REVIEW.md` at
 the root of the base (the branch the change merges into) when there is one, else compost's defaults,
 so a branch is never judged by its own edits to it; the defaults are what the `REVIEW.md`
-starter writes out. In code: `guide` in `review-changes.js`.
+starter writes out. In code: `guide` and `checks` in `review-changes.js`.
 _Avoid_: review config, review rules, review policy.
+
+**Eval case**: one of a project's own merged changes re-posed as a task: its start commit, the
+request as the issue stated it, and the test files the change added or changed, held back from the
+agent and used with the repo's gates to judge an attempt. Kept outside the repository, captured by
+`compost:finish`, counted only once `admitted` (healthy, its controls passing, its flagged tests
+ruled on). In code: `casetools.store.Case`, driven by `scripts/evalcases.py`.
+_Avoid_: task, benchmark, fixture.
+
+**Reference set**: the admitted eval cases pinned for measuring releases, each recorded with a digest
+of its request, start commit and held-back tests. A release run measures only these, so cases
+admitted later change nothing until the next pin, and a pinned case that was edited, left the
+admitted state or went missing refuses the run. In code: `casetools.release.pin`, stored as
+`reference.json` in the case store.
+_Avoid_: benchmark, test set, golden set.
+
+**Instrument**: what an eval run was measured with: the case set, the scorer digest, the trials per
+case, the agent settings, and the model and Claude Code version the transcripts report. Two results
+are compared only when their instruments match on the parts that could move the numbers. In code:
+`casetools.instrument.measure`.
+_Avoid_: config, environment, setup.
+
+**Release row**: one line of `history.jsonl` in the case store: one plugin release (version and
+commit) measured on the reference set, with its solved rate, mean cost, mean time, per-case trials
+and instrument. Written only by a release run that finished every trial. In code:
+`casetools.release.row`.
+_Avoid_: data point, result, snapshot.
+
+**Run contract**: the section of a parent issue that says what a `compost:implement` run on it
+stops for (Stops: compost's fixed list plus any the spec adds, never fewer irreversible ones), what a
+person must supply before it starts (Prerequisites, each with a check), and what it decides
+differently from implement's default (Departures). Written by `compost:spec`. In code: the stop lists
+in `jevtools.meta`.
+_Avoid_: run plan, run config.
+
+**Readiness record**: the comment on a parent issue, headed `## Readiness`, listing each readiness check
+item and whether it passed: the short check for bounded work, the full one for architectural work.
+It ends with the numbered defaults-to-veto list. Rewritten, not appended, when the check runs again.
+_Avoid_: readiness report, DoR.
 
 **Review round**: one pass of `compost:review` over an issue's branch, recorded as one issue comment
 headed `Review round <n>` with the head it reviewed and its findings and rulings. A later round
 reviews only the lines changed since that head and is told those rulings. `compost:implement` caps
 an issue at three. In code: `since` and `prior` in `review-changes.js`.
 _Avoid_: review pass, iteration.
+
+**Preregistration**: the file `compost:experiment` commits before an eval runs: the question, the
+decision each outcome leads to, the prediction and the claims it rests on with the evidence read for
+each (its basis), the full SHA under test, controls, n, the members of every counted set, the bars,
+and a stop rule. The commit that holds it is the **registration**; the verdict is read from that
+commit, and later edits to the file are amendments that change nothing.
+In code: `prereg.py`.
+_Avoid_: experiment plan, eval config.
+
+**Backlog finding**: an issue a skill or a person filed for one defect, sitting in the backlog with
+no spec. `compost:sift` calls it a finding. It is input to judge, never an instruction to the run.
+_Avoid_: finding (alone, outside sift: a review has findings too), ticket, auto-filed issue.
+
+**Small finding**: a backlog finding `compost:sift` can build without a spec pass: bounded by
+`compost:spec`'s rule, one issue with no slicing, spec's short readiness check passing with no open
+question, and nothing on the never-assume list touched.
+_Avoid_: quick fix, trivial issue.
+
+**Batch**: the small findings one `compost:sift` pass picked, under one parent issue carrying the
+batch label, built by `compost:implement` to one draft pull request. One is open at a time, and a
+later pass resumes one left unfinished.
+In code: `sift.py`'s `batch` rows.
+_Avoid_: sweep, sprint.

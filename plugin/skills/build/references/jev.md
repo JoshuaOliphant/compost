@@ -2,11 +2,17 @@
 
 Two judgments in build go to Jev first: where each acceptance criterion's test belongs, and whether
 a test you added re-covers one that already exists. Jev is a typed model that answers in a second
-or two for a fraction of a cent. Write the input JSON to a temp file and run:
+or two for a fraction of a cent. Run:
 
 ```sh
-uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> --input <file>
+uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> key=value ...
 ```
+
+Pass the input as arguments, not a file: `key=value` sets a string, `key:=value` a number or
+boolean (`start:=40`), and a repeated key builds a list. Quote values that hold spaces. Keep the
+command free of `$(...)`, `>` redirects, heredocs and braces: Claude Code's permission checks refuse
+those outside bypass mode, and a refused call quietly becomes the manual fallback.
+An input with a list of objects goes in a JSON file written with your file tool, passed as `--input <file>`.
 
 Exit 0 prints the judgment as JSON. Exit 2 means the input is malformed: fix it, unless find-test
 says `no tests found`, which means Jev cannot read this suite (or it has no tests yet): do the step
@@ -19,12 +25,28 @@ the raw probabilities sit beside each decision so you can overrule it out loud.
 ## find-test (step 4, and diagnose step 7)
 
 Input: the repo root (node ids come back relative to it) and one criterion per AC-N, with its
-Given/When/Then. Python and JS/TS tests are found by name, so no test runner is needed.
+Given/When/Then. Tests are found by reading the source, so no test runner is needed:
 
-```json
-{"repo": ".",
- "criteria": ["AC-2: Given pile.toml names a source whose license is empty, When pile.py loads it, Then it fails naming the license field.",
-              "AC-3: Given a pile.toml source with role vendored, When pile.py loads it, Then it fails listing the allowed roles."]}
+| Stack | Test files | Tests | Node id |
+|---|---|---|---|
+| Python | `test_*.py`, `*_test.py` | `test_*` functions, methods of `Test*` and `TestCase` classes | `tests/test_x.py::TestX::test_y` |
+| JS/TS | `*.test.*`, `*.spec.*` in `js`, `mjs`, `cjs`, `ts`, `mts`, `cts`, `tsx`, `jsx` | `test(...)` and `it(...)` calls | `web/x.test.ts::sorts by title` |
+| Go | `*_test.go` | `Test*`, `Example*`, `Fuzz*` functions and suite methods, as `go test` names them (not `TestMain`, not `Testable`) | `cart/cart_test.go::TestTotal` |
+| Rust | any `.rs` outside `target/` | functions under `#[test]`, `#[tokio::test]`, `#[rstest]`, with their `mod` path | `src/cart.rs::tests::empty_totals_zero` |
+| Java, Kotlin (JUnit) | `Test*`, `*Test`, `*Tests`, `*TestCase`, `*IT` (`.java` or `.kt`) | methods under `@Test`, `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory` | `src/test/java/CartTest.java::positive` |
+
+Kotest and Spek specs (DSL, no `@Test`) are not read. A testify suite method comes back as
+`file::TestX`, which matches but is not a `go test -run` id (that is `TestSuite/TestX`). Any other
+stack (Ruby, Elixir, C#, shell) gives `no tests found`: skip the Jev test tools for it
+and say so in one line, as build step 4 says. A Go subtest (`t.Run("case", ...)`) or a table row
+is not its own node; pass the enclosing function and name the case in your placement map. Two
+tests that read as one id in a file (same-named methods on two Go suites or `@Nested` classes)
+come back as `name` and `name#2`.
+
+```sh
+uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py find-test repo=. \
+  criteria='AC-2: Given pile.toml names a source whose license is empty, When pile.py loads it, Then it fails naming the license field.' \
+  criteria='AC-3: Given a pile.toml source with role vendored, When pile.py loads it, Then it fails listing the allowed roles.'
 ```
 
 Output: one placement per criterion. `action: "extend"` means the chosen test already exercises the
@@ -53,8 +75,8 @@ Input: the repo root and the base ref the change started from. Every test added 
 `base` (working tree included) is paired with its five nearest tests by shared words, and Jev
 judges each pair.
 
-```json
-{"repo": ".", "base": "main"}
+```sh
+uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py duplicate-test repo=. base=main
 ```
 
 Output: per added or changed test, `recommendation` is `"keep"` or `"fold into <node id>"`, with

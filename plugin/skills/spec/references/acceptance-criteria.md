@@ -24,6 +24,9 @@ complaints without asking them to log in
 - **Every Then is observable.** "Handles the error gracefully" can't be tested; "shows 'Unable to
   cancel: this order has shipped' and changes nothing" can.
 - **Every criterion has its Given.** The state before the action is half the scenario.
+- **A user-visible Then names its e2e test.** When the parent has a Frontend section, a Then the
+  user sees on the page (a button, a message, a download) is proved by an e2e test that drives
+  that flow in the running app, and the criterion names it as its proof.
 
 ## Order of work
 
@@ -73,3 +76,10 @@ complaints without asking them to log in
 - Scope: is anything here that can wait? Move it to Out of scope marked `Later:`.
 - Completeness: is there an actor or a state with no scenario?
 - Verifiability: can a test observe every Then without reaching into internals?
+
+## Several repositories
+
+When the work spans several repositories, name the repo each AC-N lives in, in a heading over its
+group of criteria (`## In agent-plugins`) or on its line before its id. Each repo's review judges
+only its own criteria and lists the rest as not verifiable there, and only a criterion the spec
+places in another repo counts.

@@ -1,6 +1,6 @@
 # jev-lint
 
-Semantic lint for Python, used in verify's comment check (step 8) and whenever someone asks to
+Semantic lint for Python, used in verify's comment check (step 9) and whenever someone asks to
 find narrating comments, silent failures, or weakened tests. `ast` and `tokenize` find the units
 (comments, except handlers, functions, log calls, diff hunks); Jev answers one plain-language
 question per rule about each unit; findings at or above each rule's threshold are reported.
@@ -13,7 +13,7 @@ uv run ${CLAUDE_PLUGIN_ROOT}/scripts/lint/jev_lint.py src --json            # ev
 ```
 
 It finds the TypeSafe key, or a local Ollaya server, the same way `jev.py` does
-(`TYPESAFE_API_KEY`, then the Keychain item `typesafe`; `TYPESAFE_BASE_URL` and
+(the plugin's `typesafe_api_key` option; `TYPESAFE_BASE_URL` and
 `TYPESAFE_DEFAULT_MODEL` for Ollaya). Exit codes: 0 clean, 1 findings, 2 Jev failed for at least
 one unit, 3 no key found (or, run with plain `python3`, no uv that can install typesafe-sdk), 4
 bad input (missing path, git diff failure, unreadable files, or nothing to lint). Codes 2 and 4

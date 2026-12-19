@@ -19,7 +19,10 @@ yours to do without asking.
    A skipped review is a gap to close here, never a line under Risk, and so is one recorded as
    incomplete on an axis. Every `compost:review`
    finding is fixed or answered on the issue with a `file:line` reason. `compost:verify` ran on
-   the current HEAD. If commits landed after its last run, run it again first.
+   the current HEAD: read its stamp rather than your memory of the run, with
+   `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/stamp.py show HEAD`. It prints the summary verify's step 10
+   wrote on this SHA, or `none`. `none` means verify never said done on this commit, or commits
+   landed after it did: run `compost:verify` again first.
 
 2. **Record where you are.** Capture these now, because cleanup runs from another directory:
 
@@ -62,12 +65,24 @@ yours to do without asking.
    `git worktree remove` it. A worktree-isolated session may refuse to work outside its own
    worktree; then take the merge-into-the-branch path above.
 
-5. **Open or update the pull request.** Push the branch and open a draft PR against the target,
-   or update the open one. The body has five sections: Goal, Decisions, Changes, Validation,
+5. **Open or update the pull request.** Push the branch, then its verify stamps:
+   `git push origin "$branch"`, then `git push origin refs/notes/compost-verify`. Git never
+   fetches notes, so a stamp pushed from another clone rejects the notes push. Then merge the
+   remote's notes into yours and push again:
+
+   ```bash
+   git fetch origin refs/notes/compost-verify:refs/notes/compost-verify-origin
+   git notes --ref=compost-verify merge -s cat_sort_uniq refs/notes/compost-verify-origin
+   git push origin refs/notes/compost-verify
+   ```
+
+   Open a draft PR against the target, or update the open one. The body has five sections: Goal, Decisions, Changes, Validation,
    Risk. Decisions summarizes the rulings posted as issue comments. Validation carries
-   `compost:verify`'s evidence and the merge-result run. Risk calls the change a one-way or
-   two-way door with its blast radius, and names whatever is unproven, deferred, or excluded
-   from coverage. End the body with a `Closes` line for the issue, or for
+   `compost:verify`'s evidence, verify's Screenshots list as images, and the merge-result run.
+   Risk calls the change a one-way or two-way door with its blast radius, names whatever is
+   unproven, deferred, or excluded from coverage, carries verify's Flaky list, and lists every
+   gate change `compost:verify` found (an edit the branch makes to its own checks) with its
+   ruling. End the body with a `Closes` line for the issue, or for
    the parent and every sub-issue (`Closes #12, closes #13, closes #14`), keeping any the PR
    already has; leave out `ready-for-human` sub-issues and any another session holds
    (`compost:implement` step 2's taken), and the parent while any of those is open. Use the
@@ -96,16 +111,24 @@ yours to do without asking.
      its absence there means the diff broke code it didn't touch, which makes it the diff's
      failure. Only a
      failure the diff causes gets a commit, through `compost:diagnose` when the cause isn't
-     plain, and `compost:verify` first.
+     plain, and `compost:verify` first. Review passed that code, so it is also a review miss:
+     name it under Risk, where `compost:retro` finds it.
 
    A commit here starts this reading again on the new head.
 
 6. **Stop for the merge decision when the target is the default branch.** Report the PR link,
    the merge-result run, the forge's checks on the PR's head, and three options: merge, keep the branch open for more feedback, or
    discard. Wait for the answer. A merge into an integration branch that is not the default
-   branch does not need to wait; go on to step 7.
+   branch does not need to wait; go on to step 7. When the user picks a merge method other than
+   a merge commit (squash, rebase), set it on the PR at once (on GitLab,
+   `glab mr update <n> --squash-before-merge`), so a merge the user clicks by hand uses it too.
 
-7. **Merge with a merge commit, then clean up.** When told to merge:
+7. **Merge with a merge commit, then clean up.** When told to merge, first read what arrived
+   since you reported in step 6: the PR's **Review threads** and the issue's comments, newest
+   first, down to that report. The answer was given on that report, so a comment it never showed
+   can void it. A new commit on the head, or a new review thread, goes back through step 5. A
+   person's new comment that changes intent stops the merge and goes to the user with the
+   comment quoted. Nothing new, or only bot notes already triaged: merge.
    - With an open PR, mark it ready (the forge refuses to merge a draft), then merge through the
      forge with a merge commit, using the tracker doc's **Ready for review** and **Merge** commands (in a cloud session, the
      cloud variant of ready).
@@ -133,19 +156,30 @@ yours to do without asking.
      "$main_root"`, `git switch <target>`, `git merge --no-ff "$branch"`, then run the suite
      there.
 
+   Then capture the merge as an eval case for this project, by
+   [eval case capture](references/eval-case.md). It writes outside the repo, runs no tests, and
+   never holds up or undoes the merge: report what it said, a skip or a failure included.
+
    Then clean up. Fetch, and check `git merge-base --is-ancestor "$branch" origin/<target>` (or
    `<target>` with no remote): any exit but 0 means the branch isn't merged, so stop and say so.
    On 0, remove the worktree first, since git won't delete a branch a worktree has checked out.
-   Use the harness's exit tool (such as `ExitWorktree` with remove) if it created the worktree;
-   otherwise `cd "$main_root"` and `git worktree remove "$worktree_path"`. If removal is refused
-   because of uncommitted files, list them (`git status --porcelain -uall` inside the worktree)
-   and ask the user whether to commit, move, or delete them. Never add `--force` on your own.
+   Before removing it, run `git -C "$worktree_path" status --porcelain -uall`: anything it lists
+   was never committed and exists nowhere else, not even in git history. Only the user's answer
+   about those files lets them go, and "clean up" or "merge it" is not that answer; `rm`,
+   `git clean`, `git stash`, `git checkout`/`git restore`, and `--force` all delete them. List
+   them and ask: commit to the branch, move to the main checkout, delete, or leave the worktree.
+   No answer (skipped, or nobody watching) means leave it: keep the worktree and its branch,
+   finish the rest, and end the report with the list and the question.
+   With nothing listed, use the harness's exit tool (such as `ExitWorktree` with remove) if it
+   created the worktree; otherwise `cd "$main_root"` and `git worktree remove "$worktree_path"`.
+   A refusal means the same files: ask, never `--force`.
    Then delete the branch with `git branch -D "$branch"` (the ancestry check already proved it
    merged, which `-d` can't see when the local target is stale) and delete the remote branch (`git push origin --delete "$branch"`).
 
 8. **Discard only on request, and only after the user types "discard".** When the user asks to
    throw the work away, show what will be lost: the branch, the commits
-   (`git log --oneline <target>..$branch`), the worktree path, and any open PR. Ask them to type
+   (`git log --oneline <target>..$branch`), the worktree path, its never-committed files by name
+   (step 7's list), and any open PR; `discard` typed after that list covers those files. Ask them to type
    `discard`. A paraphrase such as "yeah, get rid of it" is not the confirmation. Once the word
    arrives, close the PR (the tracker doc's **Close without merging**), remove the worktree as in step 7, delete the branch with
    `git branch -D "$branch"`, and delete the remote branch (`git push origin --delete "$branch"`).

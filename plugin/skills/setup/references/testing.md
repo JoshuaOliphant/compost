@@ -44,6 +44,54 @@ Treat what CI runs as the definition of green, then add what the repo exposes lo
 Run each once before recording it. A gate that fails or can't start is recorded as broken, with
 its first error, so the next skill knows the repo isn't green before it starts.
 
+## Finding the smoke command
+
+The smoke command is how `compost:verify` and `compost:build` reach the "reproduced live" rung
+without working out the boot again each run. It boots the app, drives one real flow a user
+would, and exits non-zero on any failure, in a few minutes at most. Run top to bottom and stop at
+the first rung that matches.
+
+1. **Adopt one in use:** a `scripts/smoke*` or `scripts/e2e*`, a `smoke` or `e2e` target in the
+   `Makefile`, `justfile`, or package scripts, an end-to-end suite (Playwright, Cypress), or a
+   repo-local skill under `.claude/skills/` that boots and drives the app.
+2. **Write one** for what the repo ships, as `scripts/smoke`, and commit it with the rest of
+   setup:
+   - a CLI: run its main command on a small fixture and check the output;
+   - a server: start it, wait for its health check, call one real endpoint, check the response,
+     stop it;
+   - a web UI: start it and drive one flow with Playwright;
+   - a library: import it in a fresh environment and call the entry point the README shows;
+   - a Claude Code plugin: install it from the working tree into a throwaway
+     `CLAUDE_CONFIG_DIR`, check `claude plugin list --json` shows it enabled without errors,
+     then run one cheap `claude -p` turn and check its stream-json (compost's own
+     `scripts/smoke` does this).
+
+   Ask first only when the flow needs a credential or a service the repo doesn't already use.
+3. **Nothing to run** (docs, data, or configuration only): record `none` with the reason.
+
+Then write the feature map from the README, the CLI's help, the routes, or the skills: one row
+per user-facing feature, with how a user reaches it (a command, URL, or UI path) and what they see
+when it works. Keep it to the features a change is likely to touch, ten rows at most.
+
+Run the smoke command once. Record it as passing, or as broken with its first error.
+
+## Finding the e2e tool
+
+The e2e tool drives the running app the way a user does. Take the first rung that matches:
+
+1. **Adopt the tool in use:** `@playwright/test` in `package.json` or a `playwright.config.*`,
+   `pytest-playwright` in the Python dependencies, Cypress with a `cypress.config.*`. Record where
+   its tests live and the directory its screenshot comparisons keep baselines in, if any.
+2. **None installed, and the repo renders pages or components** (a web framework, server templates,
+   a frontend package): record Playwright in the stack's flavour, `pytest-playwright` for a Python
+   repo and `@playwright/test` for a JavaScript or TypeScript one, with the test location its
+   convention uses (`tests/e2e/`, `e2e/`) and `Baselines: none`. Don't install it: the first
+   frontend issue `compost:slice` cuts adds it.
+3. **Nothing rendered:** `Tool: none`.
+
+For the start command, take the one the repo already uses to serve the app: a package script
+(`npm run dev`), a Procfile or task-runner target, or the README's.
+
 ## Template for docs/agents/testing.md
 
 ````markdown
@@ -70,6 +118,25 @@ its first error, so the next skill knows the repo isn't green before it starts.
 | Format | `uv run ruff format --check .` | passing |
 | Types | `uv run ty check` | broken: <first error> |
 
+Setup: <`uv sync --group dev` | `npm ci` | none>, what a fresh clone runs before its gates.
+Held-back tests: <`uv run pytest --no-cov {tests}` | none>, the suite run over just the files in `{tests}`, with no coverage threshold.
+
+## Run
+
+Smoke command: `<scripts/smoke | make smoke | none>`, <passing | broken: <first error> | none: <why>>.
+It boots <the app>, drives <the flow>, and exits non-zero on any failure. `compost:verify` and
+`compost:build` run it for the "reproduced live" rung, and fall back to `/run` only when this
+says `none`.
+
+Doctor: `<command | none: <why>>`, read-only, run before the smoke command: the port it will use is
+free (no stale or other session's server holds it) and the build it will start is this checkout's.
+Evidence: `<a path outside the worktree, such as /tmp/<repo>-evidence>`, where screenshots,
+transcripts and responses go. Teardown removes instances and scratch state, never this.
+
+| Feature | How to reach it | Expected result |
+|---|---|---|
+| <feature> | <command, URL, or UI path> | <what the user sees when it works> |
+
 ## Coverage
 
 Threshold: <n>% line coverage. It is a gate, not a target to pad: when reaching it would take tests
@@ -93,8 +160,28 @@ unprotected behavior, equivalent, or excluded. The exclusions above apply to mut
 Run: the <tool> steps in compost's mutation reference, from `<directory>`, through
 `<uv run | npx | cargo>`, with config `<path>`. Covers `<paths>`; other code gets
 only `compost:build`'s walk by hand.
+
+## E2E
+
+- Tool: <@playwright/test | pytest-playwright | cypress | ... | none>
+- Tests: <path or glob>
+- Start app: <command>
+- Baselines: <path | none>
 ````
 
-Delete rows for gates the repo doesn't have. Keep the Exclusions list, empty at first, so later
+The Setup line names, in backticks, what a fresh clone runs before its gates can pass (installing
+dependencies, a build step); eval cases run it in every throwaway clone. Write `none` when the gate
+commands install what they need themselves, as `uv run` does.
+
+The Held-back tests line matters for eval cases in a repo whose gates need a change's own tests (a
+coverage threshold). An attempt there is scored twice: as it stands, with its own tests, against
+every gate; then without its tests, against the held-back tests alone, run by this command with
+their paths, relative to the repo root, in place of `{tests}`. Write `none` when the gates don't
+depend on a change's own tests; the attempt is then scored once, with the held-back tests in place
+of its own.
+
+Delete rows for gates the repo doesn't have. With nothing to run, keep `## Run` with its `none`
+line and no feature map, so the next run of setup knows it was decided. Keep the Exclusions list, empty at first, so later
 agreements have a place to go. With no mutation tool, keep the section with `Tool: none` so
-`compost:verify` and `compost:build` know to walk the mutations by hand.
+`compost:verify` and `compost:build` know to walk the mutations by hand. With no e2e tool, keep the
+E2E entry with `Tool: none`.

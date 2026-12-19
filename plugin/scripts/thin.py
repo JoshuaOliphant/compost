@@ -5,7 +5,6 @@ import argparse
 import ast
 import contextlib
 import ctypes
-import functools
 import hashlib
 import importlib.abc
 import importlib.machinery
@@ -19,6 +18,8 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 from collections import defaultdict
+from collections.abc import Sequence
+from typing import Any, cast
 from decimal import Decimal
 from pathlib import Path
 
@@ -38,7 +39,7 @@ def covered_lines(contexts: dict) -> dict[str, set[tuple[str, int]]]:
     return dict(lines)
 
 
-def greedy_cover(sets: dict[str, set], covered: frozenset = frozenset()) -> list[str]:
+def greedy_cover(sets: dict[str, set], covered: frozenset | set = frozenset()) -> list[str]:
     """The tests a greedy set cover keeps beyond `covered`: each pick adds the most not yet covered, ties by name."""
     universe = set().union(covered, *sets.values())
     covered, keep, pool = set(covered), [], dict(sets)
@@ -138,7 +139,7 @@ def return_constants(function: ast.FunctionDef | ast.AsyncFunctionDef, value: as
 def nudged(literal: str) -> list[str]:
     """A float threshold one step either side, the step one digit finer than the literal: 0.7 gives 0.69 and 0.71."""
     value = Decimal(literal.replace("_", ""))
-    step = Decimal(1).scaleb(value.as_tuple().exponent - 1)
+    step = Decimal(1).scaleb(cast(int, value.as_tuple().exponent) - 1)
     return [str(value - step), str(value + step)]
 
 
@@ -154,7 +155,10 @@ def breaks(tree: ast.Module, source: str, parents: dict[ast.AST, ast.AST]):
         if isinstance(getattr(node, field, None), ast.expr)
         for part in ast.walk(getattr(node, field))
     }  # fmt: skip
-    segment = functools.partial(ast.get_source_segment, source)
+
+    def segment(node: ast.AST) -> str:
+        return ast.get_source_segment(source, node) or ""
+
     for node in ast.walk(tree):
         parent = parents.get(node)
         if (
@@ -164,7 +168,7 @@ def breaks(tree: ast.Module, source: str, parents: dict[ast.AST, ast.AST]):
         ):
             yield "thin/DeleteStatement", node, "pass", False
         elif isinstance(node, ast.Return) and node.value is not None:
-            function = parent
+            function = cast(ast.AST, parent)
             while not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Module)):
                 function = parents[function]
             if not isinstance(function, ast.Module):
@@ -192,7 +196,7 @@ def breaks(tree: ast.Module, source: str, parents: dict[ast.AST, ast.AST]):
             if isinstance(parent, ast.UnaryOp) and isinstance(parent.op, ast.USub):  # -0.5 is a unary minus on 0.5
                 node, parent = parent, parents[parent]
             ordered = isinstance(parent, ast.Compare) and all(isinstance(op, ORDERINGS) for op in parent.ops)
-            scope = parent
+            scope = cast(ast.AST, parent)
             while not isinstance(scope, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
                 scope = parents[scope]
             if ordered or isinstance(scope, ast.Module):  # compared here, or a module or class constant read later
@@ -333,7 +337,7 @@ def run_child(pytest_args: list[str], tests: list[str], report: Path, module: st
     # Run as a script, this directory is sys.path[0], and its modules would shadow the project's of the same name.
     sys.path[:] = [entry for entry in sys.path if Path(entry or ".").resolve() != SCRIPTS]
     if module is not None:
-        sys.meta_path.insert(0, MutatedSource(module, source))
+        sys.meta_path.insert(0, MutatedSource(module, cast(str, source)))
     # os._exit skips pytest's cleanup, so each child's tmp_path lives under a directory the parent removes.
     basetemp = report.with_suffix(".tmp")
     code = 1
@@ -478,7 +482,7 @@ def test_files(tests: list[str]) -> dict[str, str]:
 
 def kill_matrix(contexts: dict, only: list[str] | None, pytest_args: list[str], timeout: float | None,
                 workers: int, log=print, own: bool = True, journal: Path | None = None,
-                resume: list[dict] = ()) -> dict:  # fmt: skip
+                resume: Sequence[dict] = ()) -> dict:  # fmt: skip
     """Run each mutant on a line the selected tests cover against every test covering that line; record each killer.
 
     Only the selected tests are mutated over every line they run, so only they can be judged from the result. The
@@ -633,10 +637,11 @@ def survivors(contexts: dict, changed: dict[str, set[int]], pytest_args: list[st
                         | {"mutated": first_difference(source, mutated)})  # fmt: skip
     counts = {"changed_lines": sum(map(len, changed.values())), "mutants": len(jobs)}
     outcomes = defaultdict(list)
+    limit = 0.0
     if jobs:  # with no node ids, the baseline would run the whole suite
-        timeout = check_baseline(sorted({test for _, _, tests in jobs for test in tests}), pytest_args, timeout)
-    for row, report in zip(made, fork_runs(jobs, [*pytest_args, "-x"], timeout, workers)):
-        if report is TIMED_OUT:
+        limit = check_baseline(sorted({test for _, _, tests in jobs for test in tests}), pytest_args, timeout)
+    for row, report in zip(made, fork_runs(jobs, [*pytest_args, "-x"], limit, workers)):
+        if isinstance(report, TimedOut):
             outcome = "timeouts"
         elif report is None or report.strays:
             outcome = "crashed"
@@ -727,7 +732,7 @@ def main(argv: list[str] | None = None) -> int:
     diff.add_argument("--paths", nargs="+", required=True, help="the source directories or files to mutate")
     for flag in ("--pytest-args", "--timeout", "--workers"):
         action = next(a for a in run._actions if flag in a.option_strings)
-        diff.add_argument(flag, type=action.type, default=action.default, help=action.help)
+        diff.add_argument(flag, type=cast(Any, action.type), default=action.default, help=action.help)
     diff.add_argument(
         "--operators", choices=["all", "stock"], default="all", help=run._option_string_actions["--operators"].help
     )

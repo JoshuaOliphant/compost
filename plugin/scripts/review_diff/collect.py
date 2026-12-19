@@ -18,7 +18,7 @@ class GitCommandError(Exception):
     """
 
     def __init__(self, args, stderr):
-        self.args = list(args)
+        self.args = tuple(args)
         self.stderr = stderr.strip()
         super().__init__(f"git {' '.join(self.args)} failed: {self.stderr}")
 

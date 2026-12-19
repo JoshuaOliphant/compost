@@ -1,13 +1,18 @@
 # Jev calls in verify
 
-Three checks in verify go to Jev first: whether a coverage gap is worth a test, whether each
-acceptance criterion's test asserts its Then, and whether the report's claims are backed by the
-output you captured. Jev is a typed model that answers in a second or two for a fraction of a cent.
-Write the input JSON to a temp file and run:
+Two checks in verify go to Jev first: whether a coverage gap is worth a test, and whether the
+report's claims are backed by the output you captured. Jev is a typed model that answers in a second or two for a fraction of a cent.
+Run:
 
 ```sh
-uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> --input <file>
+uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> key=value ...
 ```
+
+Pass the input as arguments, not a file: `key=value` sets a string, `key:=value` a number or
+boolean (`start:=40`), and a repeated key builds a list. Quote values that hold spaces. Keep the
+command free of `$(...)`, `>` redirects, heredocs and braces: Claude Code's permission checks refuse
+those outside bypass mode, and a refused call quietly becomes the manual fallback.
+An input with a list of objects goes in a JSON file written with your file tool, passed as `--input <file>`.
 
 Exit 0 prints the judgment as JSON. Exit 2 means the input is malformed: fix it. Exit 3 means Jev
 is unavailable (no key, or the API failed): do the check by hand as the step describes. Jev grades
@@ -18,10 +23,19 @@ decision so you can overrule it out loud.
 
 Input: the repo root and either the coverage report (`coverage json -o coverage.json --fail-under 0`, or
 `pytest --cov-report=json`) or explicit lines. Consecutive missing lines become one block, shown to
-Jev with four lines of context and the definition that holds them.
+Jev with four lines of context; for Python, also the definition that holds them. Other stacks pass
+`uncovered`, read from their own report: a Go profile line
+`example.com/shop/cart/cart.go:12.2,14.3 2 0` (count 0) is lines 12 to 14 of `cart/cart.go`, once
+the module path from `go.mod` (`example.com/shop/`) is stripped; `cargo llvm-cov --json`, `c8`/`vitest --coverage` (`coverage-final.json`),
+and JaCoCo XML list missed lines per file the same way. Give `file` relative to `repo`.
+
+```sh
+uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py test-value repo=. coverage=coverage.json
+```
+
+`uncovered` is a list of objects, so it goes in a file passed with `--input`:
 
 ```json
-{"repo": ".", "coverage": "coverage.json"}
 {"repo": ".", "uncovered": [{"file": "scripts/pile.py", "lines": [208, 209]}]}
 ```
 
@@ -42,42 +56,19 @@ exclusion to bring to the user. Every `test` block goes back to `compost:build`.
 Measured on 24 real blocks from compost and skill-atlas: every block sorted right at 1.5, with no
 block between 1.24 and 2.02.
 
-## ac-exercised (step 5)
-
-Input: the repo root and the AC table, each AC-N with its Given/When/Then and the node id of its
-test, parametrized case included when a row stands for it.
-
-```json
-{"repo": ".", "criteria": [
-  {"id": "AC-2", "text": "Given a token whose expires_at is exactly now, When it is authorized, Then the decision is Denied(\"expired\").",
-   "test": "tests/test_auth.py::test_authorize_denies[expired-at-exact-instant]"}]}
-```
-
-Output: `exercised` per criterion, with Jev's `probability` that the test's assertions check the
-Then (true at 0.5 or more). `to_read` lists the criteria to read yourself: every one Jev doubts, and
-every one whose node id matched no test (`probability: null`). A criterion you confirm unmet goes
-back to `compost:build`.
-
-```json
-{"criteria": [{"id": "AC-2", "test": "tests/test_auth.py::test_authorize_denies[expired-at-exact-instant]",
-               "exercised": true, "probability": 0.85}],
- "to_read": []}
-```
-
-Measured on 22 labeled pairs: 20 right. The misses were a test whose constant hid the environment
-variable the criterion named, and a mock-based test of a nearby expiry instead of the exact one.
-
-## claim-backed (step 9)
+## claim-backed (step 10)
 
 Input: each claim the report will make, with the output of the command that backs it, inline or
 as a file you saved with `| tee`. Long output is clipped to its first 2,000 and last 8,000
 characters, where the summary lines sit.
 
-```json
-{"claims": [
-  {"claim": "154 passed, coverage 100%", "output_file": "/tmp/verify-pytest.txt"},
-  {"claim": "ruff clean", "output": "All checks passed!\n"}]}
+One claim a call:
+
+```sh
+uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py claim-backed claim='154 passed, coverage 100%' output_file=verify-pytest.txt
 ```
+
+or every claim at once as `claims`, a list of `{claim, output}` or `{claim, output_file}`, in a file passed with `--input`.
 
 Output: `backed` per claim with Jev's `probability` (true at 0.5 or more); `unbacked` lists the
 claims to fix or drop before you say done.

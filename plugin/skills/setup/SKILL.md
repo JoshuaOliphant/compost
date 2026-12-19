@@ -1,13 +1,13 @@
 ---
 name: setup
-description: Configures a repo once for the compost skills, recording its issue tracker, domain doc layout, core docs, test convention, verify gates, and observability stack under docs/agents/, and offers to move CLAUDE.md into AGENTS.md. Use when the user says "set up compost", "configure this repo", "set up the issue tracker", "migrate CLAUDE.md to AGENTS.md", "record our test gates", "set up observability", or a compost skill finds docs/agents/issue-tracker.md missing.
+description: Configures a repo once for the compost skills, recording its issue tracker, domain doc layout, core docs, test convention, verify gates, smoke command and feature map, and observability stack under docs/agents/, and offers to move CLAUDE.md into AGENTS.md. Use when the user says "set up compost", "configure this repo", "set up the issue tracker", "migrate CLAUDE.md to AGENTS.md", "record our test gates", "set up observability", or a compost skill finds docs/agents/issue-tracker.md missing.
 ---
 
 # Setup
 
 The other compost skills assume a few facts about the repo: where issues live, where the glossary
 and ADRs live, which docs are core, how tests are written, which gates must pass before
-anything counts as done, and how to read what the running code emits.
+anything counts as done, how to run the app, and how to read what the running code emits.
 Setup finds those facts, confirms the ones that branch, and writes them to `docs/agents/`, where
 every skill reads them. It also points the repo's instructions file at those docs and offers to
 consolidate the instructions into `AGENTS.md`.
@@ -86,7 +86,7 @@ edits the user made by hand.
    a `REVIEW.md` from [review-md](references/review-md.md), so the repo can tune them. Write it only
    on a yes; unattended, don't write it and say so in the report.
 
-6. **Test convention and gates.** Work out the convention with the detection ladder in
+6. **Test convention, gates, and the run.** Work out the convention with the detection ladder in
    [testing](references/testing.md): adopt the pattern already in use, default by stack when there
    are no tests, and ask only for a greenfield repo with no clear stack. Then list the gates
    `compost:verify` will run: the suite command, the coverage command and threshold (100% line
@@ -95,7 +95,15 @@ edits the user made by hand.
    or doesn't run as broken, with its output's first error, rather than dropping it. Record the
    mutation tool the same way: adopt one already configured, or offer the stack's default from
    [mutation testing](../verify/references/mutation.md), and run it once over the last commit
-   that changed source. Write `docs/agents/testing.md` from the template in the same reference.
+   that changed source. Then record how to run the app, under `## Run`: a smoke command that
+   boots it, drives one real flow, and exits non-zero on failure, and a feature map of its
+   user-facing features, how to reach each, and the expected result. Find or write the smoke
+   command with the ladder in the same reference, run it once, and record it as passing or
+   broken with its first error, beside a read-only doctor run before it and where its evidence goes. A
+   repo with nothing to run records `none` and why. Record the
+   E2E entry by "Finding the e2e tool" in the same reference, and write `docs/agents/testing.md`
+   from its template. Then record where this project's eval cases live, outside the repo, and
+   offer their one-time backfill from past merges, by [eval cases](references/eval-cases.md).
 
 7. **Observability.** Find the telemetry the repo's running code emits with the detection ladder
    in [observability](references/observability.md): the observability harness, another stack
@@ -122,7 +130,7 @@ edits the user made by hand.
    instructions. Replace an existing block in place; leave the surrounding sections alone.
 
 9. **Check the Jev key.** Run `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py status`. It looks for
-   a TypeSafe key (`TYPESAFE_API_KEY`, then the macOS Keychain item `typesafe`) and builds the
+   the TypeSafe key in the plugin's `typesafe_api_key` option and builds the
    client, but sends no request; its line names the model and server. When the user would rather
    keep diffs on their machine or has no key, offer Ollaya, a local server with TypeSafe's wire
    format: compost's README, "Running on Ollaya instead", has the variables to export (including
@@ -131,11 +139,11 @@ edits the user made by hand.
    `TYPESAFE_BASE_URL` set, status says "configured (not contacted)": it cannot tell whether that
    server is running, so say so. Exit 0 with "ready" means the Jev tools will answer. Exit 3
    means every Jev step will fall back to your own judgment: tell the user what they lose
-   (cheaper test placement, review triage, the Stop guard in unattended runs) and pass on the fix
-   its one line names. With no key, that is a command for them to run themselves, for example as
-   `! security add-generic-password -s typesafe -a "$USER" -w`; when the client could not start,
+   (cheaper test placement, review anchoring, the Stop guard in unattended runs) and pass on the fix
+   its one line names. With no key, that is `/plugin configure compost` for them to run themselves,
+   then a new session so the key reaches the scripts; when the client could not start,
    it is the key's format or the proxy setting it quotes. Never ask for the key in chat or write
-   it anywhere. The key belongs to the machine, not the repo, so record nothing.
+   it anywhere yourself. The key belongs to the machine, not the repo, so record nothing.
 
 10. **Switch off what compost replaces.** Run
     `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/pile.py replaced`. It reads the `[replaces]` table in

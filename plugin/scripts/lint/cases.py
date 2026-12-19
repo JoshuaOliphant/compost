@@ -1,8 +1,11 @@
 # ABOUTME: Hand-labeled cases for every jev-lint rule: each is a source or diff snippet and whether the rule should flag it.
 # ABOUTME: run_eval.py also scores an optional JSONL of comments that real cleanup commits deleted.
 
+from collections.abc import Sequence
+from typing import Any
 
-def diff(path: str, removed: list[str], added: list[str], context: list[str] = ()) -> str:
+
+def diff(path: str, removed: list[str], added: list[str], context: Sequence[str] = ()) -> str:
     body = [f" {line}" for line in context]
     body += [f"-{line}" for line in removed] + [f"+{line}" for line in added]
     return "\n".join(
@@ -16,7 +19,7 @@ def diff(path: str, removed: list[str], added: list[str], context: list[str] = (
     )
 
 
-CASES = [
+CASES: list[dict[str, Any]] = [
     {
         "rule": "silent-failure",
         "flag": True,

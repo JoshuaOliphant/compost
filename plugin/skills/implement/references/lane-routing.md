@@ -10,8 +10,7 @@ lane instead. It is opt-in for one run, in one of two modes:
   baseline", "A/B control"). Spawns leave both unset, as by default, and keep the record below.
 
 The table becomes the default only once an A/B on a real implement run shows tiering cuts tokens
-without drawing more review findings
-([#138](https://github.com/JoshuaOliphant/claude-plugins/issues/138)).
+without drawing more review findings.
 
 ## Starting and ending the run
 

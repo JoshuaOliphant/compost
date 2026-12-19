@@ -16,8 +16,19 @@ jobs:
       - name: Install Claude Code, which runs compost's hooks-module tests
         run: npm install -g @anthropic-ai/claude-code
       - name: Run compost suite with its 100% coverage gate
-        working-directory: plugin
+        working-directory: plugin-dev
         run: uv run --group dev pytest
+
+  types:
+    name: ty type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+      - name: Type-check plugin/scripts with ty
+        working-directory: plugin-dev
+        run: uv run --group dev ty check ../plugin/scripts
 
   repo:
     name: Repo checks
@@ -32,6 +43,8 @@ jobs:
         run: uv run --group dev ruff check .
       - name: Format
         run: uv run --group dev ruff format --check .
+      - name: NOTICE matches pile.toml
+        run: uvx compostskills@0.2.0 --manifest plugin/pile.toml notice --check
 
   version-bump:
     name: Changed plugin has a version above main

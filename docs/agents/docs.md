@@ -27,11 +27,9 @@ core, since a core doc is never excluded. One pattern per line:
 
 ```
 plugin/**
-experiments/**
 ```
 
-`plugin/**` is shipped skill, agent, canon, and reference text; `experiments/**` holds eval
-harnesses and their outputs.
+`plugin/**` is shipped skill, agent, canon, and reference text.
 
 ## Before writing something down
 

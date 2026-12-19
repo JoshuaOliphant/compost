@@ -49,6 +49,11 @@ Pause only when asked or when the session has to end. "Keep going", "going to be
    (their completion notices), and which workers the pause stopped, so their lanes' totals are
    marked "incomplete" as lane routing says. Omit otherwise.
 
+   **Ruled out:** each approach the run tried or weighed and dropped, with why, so the next
+   session doesn't walk back into it: `~~retry the upload in the client~~ -> idempotency key on
+   the server (retries duplicated rows, #14 round 1)`. Keep the entries of the last status comment that
+   still hold. "None" if there are none.
+
    **Gotchas:** anything the next session would otherwise rediscover the slow way (a service that
    must be running, a flaky test and its issue, a command that needs a flag).
 
@@ -70,7 +75,9 @@ Pause only when asked or when the session has to end. "Keep going", "going to be
 1. **Read the trail.** Read `docs/agents/issue-tracker.md` (a GitHub one without the fork check
    takes it from [setup's GitHub reference](../setup/references/issue-tracker-github.md)), then the parent issue: the latest status
    comment, the checklist, and every ruling posted since. Read the sub-issues the next action names.
-   The trail is authoritative; resist re-deriving it.
+   The trail is authoritative; resist re-deriving it. Carry the status comment's **Ruled out**
+   list forward: don't retry a dropped approach unless something it names has changed, and say
+   what changed if you do.
 
 2. **Reconstruct the working state.** Run `git worktree list`, `git branch`, and `git log` on the
    feature branch and each worker branch. Check the branch heads against the SHAs in the status

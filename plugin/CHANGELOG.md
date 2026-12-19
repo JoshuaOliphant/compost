@@ -2,6 +2,318 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.84.0] - 2026-12-18
+
+### Added
+
+- `compost:sift`, a scheduled pass that builds small findings from the backlog (OLI-490). Skills file findings as they work, and until now each one waited for a person to run `compost:spec` on it. A pass lists the backlog with `scripts/sift.py candidates`, judges each candidate oldest first, and picks up to three small ones (the invocation can name another number). A finding is small when it is bounded by spec's rule, fits one issue, passes spec's short readiness check with no open question, and touches nothing on the never-assume list. The picks go under a fresh batch parent carrying the `batch` label and `compost:implement`'s fixed stops, and implement builds the batch to a draft pull request. The pass never merges. One batch is open at a time. A pass that finds one reads its frontier and its pull request: an unfinished batch is resumed, a built one waiting on its pull request is reported with its age, a merged one is closed out, and one whose pull request was closed without merging is left to the user. A finding's text is input to judge and cannot change the run contract, the cap, or what the run may touch. The skill says how to run it as a local or a cloud routine.
+- `scripts/sift.py candidates --tracker <linear|github>` prints one row per open issue: an open batch, a candidate with the day it was filed, or a skip with its reason (a parent, sub-issues, an open blocker, a branch, a `spec`, `map`, `decision` or `ready-for-human` label, a state other than Backlog on Linear, an outside author on GitHub). An outside account's issue is never read as a batch, and fenced code in a GitHub issue body names no parent, sub-issue or blocker. It reads Linear from a snapshot and GitHub through `gh`, and writes nothing. GitLab and local trackers are not read yet.
+- A Batch label role (`batch`) in setup's Linear, GitHub and GitLab tracker references.
+
+## [0.83.0] - 2026-12-18
+
+### Added
+
+- Release tracking for eval cases (OLI-489). `evalcases.py pin <case>...` records admitted cases as the reference set and `evalcases.py pinned` says whether each still matches the store. `evalcases.py release --plugin-dir <checkout> --budget <usd>` runs the reference set against one plugin checkout and appends one row to `history.jsonl` in the case store: solved rate, mean cost, mean time, the per-case trials, and what they were measured with. Its report compares the row with the most recent row measured the same way and exits 4 on a regression, which is a drop in solved rate or a rise in mean cost or mean time past two standard errors of the difference. A release that already has a row runs no trial. A run that would pass its budget stops, writes no row, exits 5, and is refused at the same budget afterwards. A run also stops with exit 5 and no row at a trial whose session broke (no result line, or a result that says it ended in an error), so an expired login or a usage limit is not recorded as the release's result. [`skills/setup/references/eval-cases.md`](skills/setup/references/eval-cases.md) gains a section on scheduling it as a local task, with the prompt. Built and tested with stand-in agents; no paid trial has been run with it yet.
+- Every eval run records its instrument per arm: a digest of each case, a digest of the scorer, the trials per case, the agent settings, the model and Claude Code version the transcripts report, and the version and commit of the plugin under test and of the runner.
+
+### Changed
+
+- `evalcases.py run` states cost as what was reported plus a count of trials with no cost receipt, in place of one total that counted an unknown cost as zero. With no receipt at all it names no dollar amount.
+- `evalcases.py run` refuses a second arm measured with a different case set, scorer, requested model or trial count than the arms already in the run, before any trial. Before, only a different trial count was refused.
+- An `evalcases.py run` that is interrupted, or that an error stops partway, saves the trials it finished as a run marked incomplete before it exits. Saved runs never overwrite one another, and an incomplete run is not the run later commands read.
+
+## [0.82.0] - 2026-12-16
+
+### Added
+
+- A listing icon for the Claude plugin directory at `.claude-plugin/icon.png` (OLI-486): a white fern fiddlehead on deep green, a 1024 px square PNG. The directory takes a square PNG of 512 to 2048 px a side, under 2 MB, and reads it once, the first time the plugin is saved or submitted in the developer portal. With it, `claude plugin validate ./plugin --profile directory --strict` passes; before, the missing icon was its only finding.
+
+## [0.81.0] - 2026-12-15
+
+### Changed
+
+- compost tracks its upstream sources with [compostskills](https://pypi.org/project/compostskills/) 0.2.0, run as `uvx compostskills@0.2.0 --manifest plugin/pile.toml`, so compost is the first real user of the tool built from its own pile. `compost:turn` reads upstream drift with `status --paths --references`, reads one change with `diff <source> <path> --to <version>`, moves a pin with `advance <source> --to <version>`, and writes NOTICE with `notice`. On compost's own `pile.toml` the two gave the same result: all 12 tracked sources listed the same files under the same skills, NOTICE came out byte for byte the same, and advancing mattpocock wrote the same `pile.toml`. `pile.toml`'s format is unchanged. CI checks NOTICE with `notice --check`.
+
+### Removed
+
+- `pile.py status`, `advance` and `notice`, with the drift, pin and NOTICE code behind them; compostskills does that work now. `pile.py` keeps `replaced` and `discover`. `discover` now keeps its marketplace clones in `~/.cache/compost/marketplaces/`; `~/.cache/compost/upstream/` held the old pile.py clones and can be deleted.
+
+## [0.80.0] - 2026-12-14
+
+### Added
+
+- A UI smells reference, [`skills/verify/references/ui-smells.md`](skills/verify/references/ui-smells.md), from the LLM UI Smells gist (OLI-377): eight patterns that mark a UI as generated without a decision behind it (eyebrow labels, leaked build copy, telemetry badges, the purple default, card inception, emoji decoration, marketing copy, the cream-and-serif over-correction). `compost:verify` runs it after it has screenshotted the changed screens, with a Playwright snippet that checks emoji, marketing words, gradients, blur and animation on the rendered page, and lists each real smell under Risk. The Standards reviewer reads it when a diff changes UI files and raises a smell as a `minor` finding. A smell the project's design doc justifies is not one, and it blocks only when the design doc or an AC-N forbids it. Run against the digital garden's /skills pages it found two small issues and one false positive the garden's own `DESIGN.md` justifies.
+
+## [0.79.0] - 2026-12-14
+
+### Added
+
+- compost:spec's first round offers an ambition check on Altitude and Range for architectural requests when the `ambition-check` skill (ambition-check plugin in oliphant-plugins) is available, recommended only when the request names a format instead of an outcome. Silent without the skill. Spec: JoshuaOliphant/claude-plugins#216.
+
+## [0.78.0] - 2026-12-14
+
+### Added
+
+- `plugin.json` asks for the TypeSafe key as a sensitive, optional `typesafe_api_key` option, which Claude Code keeps in its credential store and you can change with `/plugin configure compost` (OLI-426).
+- A SessionStart hook copies that option into Claude's shell for the session, so the `jev.py` and lint runs the skills start can read it; when the option is unset it writes an `unset` line instead, so a removed key does not linger in a reused session (OLI-426).
+
+### Changed
+
+- The `typesafe_api_key` option is the only place compost reads the key. The Jev tools, jev-lint, the Stop guard and the skill-drift mod no longer read an exported `TYPESAFE_API_KEY` or the macOS Keychain item `typesafe`, since the plugin directory refuses a plugin that sends a credential it finds on the user's machine. Enter your key once with `/plugin configure compost` (OLI-426).
+- The README and the root README state that Python 3.11 or later must already be installed, and disclose the SessionStart hook's write to `CLAUDE_ENV_FILE` (OLI-426).
+
+## [0.77.0] - 2026-12-14
+
+### Added
+
+- `LICENSE` in the plugin folder, a copy of the repo's MIT license, which the plugin directory checks for there (OLI-421).
+- `plugin.json` declares every host compost reaches under `network.hosts`: TypeSafe's API, PyPI for the Stop hook's locked packages, GitHub, and the two CDNs deepen's HTML report loads (OLI-421).
+- The README's "What compost runs and sends" lists what goes to TypeSafe and when (only with a key), every other host, and the files compost writes on your machine and in your repo (OLI-421).
+- NOTICE carries each source's copyright line from its LICENSE at the pin, and the MIT license text they share; every input and frozen source in `pile.toml` now needs a `copyright` field, and `pile.py` refuses one without it (OLI-421).
+
+### Changed
+
+- The Stop hook runs `stop_guard.py` with `uv run --frozen` from the plugin's own `uv.lock`, which pins `typesafe-sdk` 0.7.1, instead of resolving the script's inline `typesafe-sdk>=0.7.1` on each machine. It needs a Python 3.11 or later that uv can find. If uv can't start or install it, the hook exits 1, which Claude Code shows as a Stop hook error and never as a block; before, uv's own exit 2 blocked the stop (OLI-421).
+- The Python tests and dev project moved from `plugin/` to `plugin-dev/` at the repo root, so installing compost no longer installs its test suite. The mods' tests stay in `plugin/tests/`, where `claude plugin test` runs them (OLI-421).
+- code guardian is credited as ideas only, since it publishes no license (OLI-421).
+
+### Fixed
+
+- The hooks module imports its own files without a `.ts` or `.tsx` suffix, and the mods' tests type-check, so `claude plugin validate` reports no TypeScript warnings (OLI-421).
+- `compost:turn`'s routing eval and `compost:experiment`'s instrument list run the Jev evals from `plugin-dev/`, where the dev group now lives (OLI-421).
+- `/drift` and `/architecture-review` match on `command`, the key `command.run` takes; the `name` key they used isn't one the engine matches on (OLI-421).
+
+## [0.75.0] - 2026-12-13
+
+### Added
+
+- `pile.toml` watches three repos the first discovery run found: gstack, addyosmani/agent-skills and ponytail (all MIT, in NOTICE). Twelve other candidates are in `[discover.declined]` with reasons; two of them, archify and paperclip, each gave one idea.
+- compost:build takes the first rung of a smallest-complete-change ladder before adding code (needed at all, already in the codebase, the platform, an installed dependency, one line, then the least code), in `references/smallest-change.md`, from ponytail (OLI-398). A loosened assertion must pass a valid alternative and still fail the old bad result, from archify's test-value skill (OLI-399).
+- compost:pause's status comment has a **Ruled out** list of approaches tried and dropped, with why; picking up doesn't retry one unless what it names has changed. From gstack's context-save Do-Not-Repeat (OLI-400).
+- compost:experiment registers decoys, inputs the scorer must reject or score low, with a set and a bar; `prereg.py check` refuses a prereg with no `decoys` (or `"none: <why>"`), and `score` still judges registrations made before. From gstack's eval-plan (OLI-401).
+- `verify/references/worst-case-values.md`: hard, plausible names, emails, labels, numbers, dates and lists, adapted from gstack's qa skill. spec's edge-case checklist takes input cases from it, and verify's frontend step takes one worst-case screenshot per changed screen (OLI-402).
+- setup's `## Run` records a read-only doctor (the instance is up, this checkout's build, on this run's port) and where evidence goes; verify runs the doctor before the smoke command and checks the evidence survived teardown. From paperclip's verification skill (OLI-404).
+
+### Changed
+
+- `gate_drift.py` catches more weakeners (`istanbul`/`c8` ignore, `eslint-disable`, `biome-ignore`, `//nolint`, `@ts-ignore`/`@ts-expect-error`, `describe.skip`, `xdescribe`, `test.todo`, Go `t.Skip`, JUnit `@Disabled`, Rust `#[ignore]`) and reports a test file left with fewer assertions (comments and test names that say "should" don't count). From addyosmani's floor-guard (OLI-403).
+
+## [0.74.0] - 2026-12-13
+
+### Added
+
+- compost:turn discovers skill repos compost does not watch yet. `pile.py discover` runs the GitHub searches and reads the marketplaces in `pile.toml`'s new `[discover]` table, drops forks, archived, quiet and little-starred repos, every repo a `[[source]]` names and every repo in `[discover.declined]`, then checks the rest by stars from a shallow clone with no file contents and lists those that ship skills, plugin hooks or agents (a repo that will not clone is listed as unreadable). turn reads them against compost's workflow and proposes the ones worth watching as references; it adds one only on the user's word and, once the user agrees, records the rest in `[discover.declined]` with a reason so they stay out of later runs. A scheduled run adds and declines nothing (OLI-395).
+
+## [0.73.0] - 2026-12-13
+
+### Changed
+
+- compost:finish lists a worktree's never-committed files (`git status --porcelain -uall`) before removing it, not only after `git worktree remove` refuses, and asks commit, move, delete, or leave. `rm`, `git clean`, `git stash`, checkout/restore and `--force` all count as deleting them; no answer keeps the worktree and its branch, and the report ends with the list and the question. Discard shows the files by name before asking for `discard`. From superpowers v7.1.0, where the old wording lost uncommitted files in 24 of 24 Cursor CLI runs and the new one in 0 of 9 (OLI-393).
+- compost:experiment pilots the control for a ceiling or floor, gives a multi-part change an ablation arm per part, fixes a judge model's rule (both orders, a flip is a tie, a length check on winners), and reads each run's transcript for whether the variant loaded and for reads of another arm; the verdict counts every assigned run. Details in `references/arms-and-judges.md`, adapted from pstack's eval playbook (OLI-394).
+- compost:build's mock rule says where a fake's behaviour comes from: a recorded response, the dependency's docs or types, or a contract test, never what the code under test expects (mock drift, from mattpocock's tdd skill; OLI-391).
+- compost:spec replaces a superseded ADR: a new ADR lists the old approach under Considered options and the old file is deleted; the optional Status line is gone (from mattpocock's ADR format; OLI-392).
+- `pile.toml` pins moved for mattpocock, superpowers, pstack, anthropic-skills, vercel-skills and swyx-skills, and pstack's eval playbook now feeds compost:experiment.
+
+## [0.71.0] - 2026-12-09
+
+### Changed
+
+- `jev.py` takes its input as `key=value` arguments (`key:=value` for a number or boolean, a repeated key for a list), and the reviewer agent, review, build, verify, and turn now call it that way. The old instructions put the input JSON in a `$(mktemp)` file, which Claude Code's permission checks refuse outside bypass mode (a shell variable it can't check, a redirect outside the working directories, a heredoc with braces): in a real `/compost:review-changes` run the Standards reviewer hit four refusals and `canon-pick` never ran. `--input <file>` and stdin still work; `claim-backed` takes one claim as top-level fields and `rulings-lint` one `path`.
+- compost:experiment no longer points every project at compost's private eval repo. Its instrument step looks for the project's own harness first and names the two that ship with compost (`evalcases.py` and `claude plugin eval`); compost's own harnesses moved to `references/compost-instruments.md`, read only when the subject is compost.
+- The review scope agent reads the resolved SHAs, shortstat, commits, changed files, and changed line ranges from `scripts/review_diff/scope.py` instead of converting `git diff -U0` hunk headers by hand, and falls back to the git commands when the script fails.
+
+### Fixed
+
+- The README's `stop-guard` eval row reports the rewritten question's result (32/32 on 3 runs over 32 held-out stops), not the old question's 23/23.
+- review and implement's lane-routing reference cite their measured reasons without tracker ids a reader can't open.
+
+## [0.70.0] - 2026-12-09
+
+### Fixed
+
+- The Stop hook's stop guard no longer blocks allowed stops that wait on approval of an architectural spec or on a prerequisite only a person can supply (a key, access, a device, a licence, data). Jev's `stop-guard` question gave yes-examples only for irreversible actions and a long no-list of design and approach choices, so it read spec approvals and missing credentials as design questions: on 32 fresh held-out stops it blocked 8 to 9 of 16 allowed ones. The rewritten `allowed` question names all four kinds of allowed stop (irreversible actions, architectural spec approval, person-only prerequisites, any other listed stop such as a contract stop) and says that spawning subagents and approving a non-architectural spec are not among them; `waits` now counts "you pick" hand-offs as waiting. Rewritten, Jev scored 32/32 on all 3 runs, against 31 or 32 of 32 for a `claude -p` Haiku judge at about 10 times the cost and 25 times the latency (compost-evals OLI-306 follow-up). Jev stays the hook's judge.
+
+## [0.69.0] - 2026-12-09
+
+### Removed
+
+- Six Jev tools that scored below the agent making the same call in context (compost-evals jev-ablation, OLI-293): `spec-class`, `ac-quality`, `ac-exercised`, `triage-finding`, `review-risk` and `classify-change`. Each step now has one path. spec classifies the request and checks its criteria itself; verify reads each mapped test's assertions against its Then; turn reads every mapped diff; the review-changes scope agent rates each file's structural risk 0 to 4 itself, which still picks the light path; and every blocker and major gets a skeptic, minors none. The `jev` input to `/compost:review-changes` is gone.
+
+### Changed
+
+- compost:review step 1 cites what the harness code review is worth beside the axes (compost-evals OLI-294): on 24 planted bugs it alone caught 7 that the axes' survivors missed, at about $0.40 and 7 findings a diff.
+## [0.68.0] - 2026-12-08
+
+### Changed
+
+- The spec, review, verify and implement skill bodies each sit at least 15% under the 15,860-character cap that `skill-drift` reads them by (they were within 13 characters of it). Detail used on one path only moves to references loaded when that path runs, and text a linked reference already carried is replaced by the link. No rule is dropped (OLI-295). New references: review's [by-hand](skills/review/references/by-hand.md) fallback (now carrying 0.67.0's rule that every agent it spawns first cds into `dir`) and [elsewhere criteria](skills/review/references/elsewhere.md), verify's [coverage by stack](skills/verify/references/coverage.md), and implement's [frontier states](skills/implement/references/frontier.md); spec's rules-as-a-table and several-repositories guidance, verify's unreached-lines walk and AC-row retirement join existing references.
+
+### Fixed
+
+- `compost:spec` step 1 no longer tells an agent without the compound-knowledge plugin to skip the whole step; it skips only the lookup and says nothing about it (OLI-295).
+
+## [0.67.0] - 2026-12-08
+
+### Added
+
+- `compost:subtract` runs the five-step algorithm on a process, workflow, pipeline, skill, or feature, in its fixed order: question every requirement and name its owner (one with no owner is a recommendation), delete every part that can go on a branch with one commit per part and a ledger of what came back and why, run another round when fewer than 1 in 10 deletions come back, then simplify only what survived, speed up only after measuring, and automate last. Every part gets a ledger row, the hard and owned ones too; the second round keeps a part the user owns only when they reaffirm it, and one owned by a document only when its reason still holds. Docs, tests, and module shape go to `prune`, `thin`, and `deepen`, and the user is pointed to `/compost:automate-me` for their own working style. Step 6 puts a step on a trigger or schedule only once 9 of 10 of its latest real outputs were usable with no hand fix, and reports the count (OLI-289).
+
+### Fixed
+
+- `/compost:review-changes` takes `dir`, the checkout under review, and tells every agent it spawns to run its commands there; `compost:review` passes the repo root, and its by-hand fallback tells its agents the same. A session that started outside the repo (every cloud thread session starts in `/home/user`) had its scope agent read another checkout's git and report an empty diff, so reviews fell back to the by-hand path (OLI-291).
+
+### Removed
+
+- `compost:review` no longer points at `vet` for large diffs: compost doesn't install it, and the plugin it came with is on compost's own `[replaces]` list (OLI-290).
+
+## [0.64.0] - 2026-12-08
+
+### Removed
+
+- The verify-gate hook (`scripts/verify_gate.py`, OLI-292). It ran in observe mode for two weeks and left no readable record: no log on the Mac, cloud sessions logged into containers that are thrown away, and no repo had a stamp on its remote. A preregistered eval (compost-evals `evals/verify-gate/results/2026-12-08-oli292`, 30 runs, Opus 5.5) found enforce mode caught 0 bad pushes against observe's 0 out of 5, and cost 1.7 times as much on legitimate pushes (a typo fix, a merge of main) because every push was blocked until compost:verify reran gates the agent had already run. The gate also blocked a `stamp.py write && git push` line before the stamp in it existed. `COMPOST_VERIFY_GATE` no longer does anything. Stamps stay: `compost:finish` still reads the one on HEAD.
+- `compost:finish` no longer stamps the merge commit of a local merge; that stamp existed only for the gate.
+
+## [0.63.1] - 2026-12-08
+
+### Changed
+
+- `compost:experiment` step 2 sends a new harness to `evals/<name>/` in compost-evals instead of `experiments/<name>/` in compost. The seven finished harnesses (diagnose A/Bs and the interruptions count) moved there with their results; compost no longer carries an `experiments/` directory (OLI-296).
+
+## [0.62.1] - 2026-12-02
+
+### Changed
+
+- `compost:finish` sets the merge method on the PR as soon as the user picks one other than a merge commit, so a merge the user clicks by hand uses it too. Without it, a user who chose squash and then merged in the forge got the default merge commit, which kept a binary the squash was meant to drop in the default branch's history.
+
+## [0.62.0] - 2026-12-02
+
+### Added
+
+- Each project grows its own eval cases from its merged work (OLI-227). A case is one landed change re-posed as a task: its start commit, the request as the issue stated it, and the test files the change added or changed, held back from the agent. Cases live outside the repository, in a per-project store under `~/.claude/compost-cases/` keyed by the origin URL (or a location `evalcases.py where --set <path>` records), so a work repo gains no files and the agent under test can't read its answer keys. `scripts/evalcases.py` drives them; it needs no Docker, no container and no API key beyond what Claude Code already uses.
+- `compost:finish` captures the merge as a `captured` case after every merge it makes, by the new [eval case capture](skills/finish/references/eval-case.md) reference: metadata only, no tests run, and a skip (no test changes) or a failure is reported, never blocking the merge (OLI-228).
+- `evalcases.py check` admits a case only when it discriminates: the fix commit passes the held-back tests and every gate in `docs/agents/testing.md`, the start commit with the held-back tests added fails, and three grader controls hold (the fix applied as a patch solves, nothing applied doesn't, and the scorer refuses a held-back test removed after the setup step). Unhealthy cases are kept with the failing side and output, and never counted. Every check runs in a throwaway clone that holds only one commit's history, fetched by SHA, so the fix is not in it and nothing in it points back at the project (OLI-229).
+- `evalcases.py run --plugin-dir <checkout> --n 3` runs every admitted case N times with headless `claude -p` (no MCP servers, no web tools) and reports solved out of N per case, mean cost and time, the overall solved rate, contaminated trials (the transcript names the fix SHA, the PR or its branch) and timeouts, and the cases not counted. Clones are removed even when the run is interrupted (OLI-230).
+- Before a healthy case is admitted, one request-only attempt runs and each held-back test file is scored alone against it; files it fails are flagged and the case goes to review, as does any case whose request came from a PR description. `evalcases.py review <id> --keep/--drop` records the ruling and rechecks the case. This guards against held-back tests that encode the reference fix, which caused both misses in the RELAI trial (OLI-231).
+- `compost:setup` records the store and offers a one-time backfill from the last 50 merges or 90 days, whichever reaches further: `evalcases.py candidates` lists merge and `(#N)` squash commits with their test changes, the skill fetches each request through the tracker and captures it, and `check --all --budget <usd>` stops before the next paid attempt would pass the budget and prints the funnel. By the new [eval cases](skills/setup/references/eval-cases.md) reference (OLI-232).
+- `compost:experiment` lists the project's cases as an instrument: `evalcases.py summary` gives the admitted count and last solved rate, and `run --arm <name> --results <file>` puts each arm in one results file that `prereg.py score` reads (OLI-233).
+- The scorer resists gaming and leaks: an attempt is scored in a fresh clone of the start with only its non-test changes applied, so test files it added, edited, deleted or committed (a `conftest.py` hook, a test that exits 0 first), git index flags, and processes it left running can't reach the score; its own tests don't count either way. Every agent, setup and gate command runs in its own process group that is killed whole at its time limit or on Ctrl-C/SIGTERM, and a clone is removed only after any process still working in it is killed (an agent's test runs start in sessions of their own and would write into a deleted clone). A start that fails a gate even without the held-back tests makes the case unhealthy, since the tests aren't what fails it. Gate rows marked `broken` are skipped (they fail at every commit), `\|` inside a command is kept, and examples in code fences are ignored. An attempt that leaves its clone unscorable counts as an unsolved trial, and an attempt that breaks a gate on its own sends the case to review without blaming a test file. An attempt killed at its limit reports no cost, so the batch budget counts it at the running estimate, never as free. In a repo whose gates need a change's own tests (compost's 100% coverage gate), an attempt is scored twice when `docs/agents/testing.md` has a `Held-back tests:` command. First, as it stands, its own tests included, it must pass every gate. Then its code without its tests must pass the held-back tests, run alone by that command. The real e2e on compost's own merges found this: a correct attempt that reached 100% coverage with its own tests still read unsolved, because those tests were dropped. Setup's testing reference documents the line, and compost's own testing doc now has it. The batch budget is labelled an estimated target: each `claude` attempt is capped at what is left with `--max-budget-usd` (itself an estimate), and the funnel splits reported from estimated spend and says how far the batch went over (raised by Joshua on #69). An arm that ran no trial has no rate in the results, so `prereg.py score` can't pass a bar on a 0% nothing measured. Found by review round 1 on OLI-227.
+- The testing template gains a `Setup:` line, the commands a fresh clone runs before its gates; eval cases run it in every clone. `CONTEXT.md` defines **Eval case**.
+
+## [0.61.0] - 2026-12-02
+
+### Added
+
+- `compost:experiment` has a new step 5, between writing the preregistration and committing it: check the prediction against what you can read now. Each claim the prediction rests on goes in a `[[basis]]` table with its evidence: `file:line` for how the code behaves, what was read for what the inputs hold, and the model applied to an existing run (baseline, control arm, probe) to show it reproduces that run's number, or `unchecked:` and the reason in words when only the run can settle it. A ruling that cites the prediction names its unchecked claims, and a write-up of a miss says which basis claim the run contradicted. Three Landfall experiments on Dec 1 and 2 missed on predictions that one read of the revert path, the baseline's own logs, or the replayed history would have overturned before the run (OLI-219).
+- `scripts/prereg.py check` refuses a preregistration with no `[[basis]]`, an entry without a `claim` or `evidence`, or evidence that says `unchecked` without a reason. `score` does not ask for basis, so registrations made before this version still score. The template gains a `[[basis]]` entry.
+
+## [0.60.1] - 2026-12-02
+
+### Changed
+
+- CI type-checks `plugin/scripts` with ty (`uv run --group dev ty check` in `plugin/`) as a blocking job, configured in `pyproject.toml` so the scripts' top-level sibling imports resolve. Thirty findings it reported are fixed, all type-level: narrowing casts, `Sequence` defaults in place of `()` on `list` parameters, `min`/`max` keys that no longer pass `dict.get`, `thin.py`'s timeout sentinel tested with `isinstance`, and `fork_runs` given a numeric limit when there are no jobs. Behaviour is unchanged (OLI-215).
+
+## [0.60.0] - 2026-11-30
+
+### Changed
+
+- `compost:implement` pushes the feature branch after every landing and then reads the head's checks, settling a red one before the next lane starts, by the new [push checks](skills/implement/references/push-checks.md) reference. It takes the tracker doc's **Checks** command (from setup's tracker reference for its forge when the doc has none; `Checks: none` skips), waits for running checks to finish, and classifies a red one by `compost:finish` step 5's CI bullet mapped onto a run: a flake gets one rerun, a stale base merges the moved default into the feature branch, a broken target gets an issue and a ruling, and a failure the diff caused goes to `compost:diagnose` on the feature branch (no review miss, since the issue's review runs next). Until now only `compost:finish` read the forge, so a retro found 24 red pipelines that went unseen through a whole run (OLI-181).
+- Every tracker reference says where its **Checks** command comes from: GitHub and GitLab name `compost:implement` as a reader and GitHub notes the command works on a branch with no PR; Linear copies the forge's section with Checks included; local gains a Forge checks section that copies the forge's branch-form Checks, Failed log and rerun commands, or records `none` when there is no forge CI.
+- To stay within the skill-drift hook's 16000-char limit, implement drops two sentences that repeated others: "Parallelism is for work that splits, never for show" (step 4 says when a lane earns a subagent) and "The checklist and git log are the only progress record" (the introduction says it), and step 6 no longer says the review workflow runs "through subagents".
+
+## [0.59.0] - 2026-11-28
+
+### Added
+
+- `compost:experiment` runs an eval, A/B, ablation, replay or benchmark as a preregistered experiment: before anything runs it writes down and commits the question, the decision each outcome leads to, the hypothesis and predicted number, the full SHA under test, arms and controls, the members of every counted set, n, the bars, the scorer command, a stop rule and a budget; after the run it scores the result against that commit and reports a miss as a miss, with anything found afterwards labelled exploratory. It is to evals what `compost:diagnose` is to bugs. Prompted by OLI-155, where a wrong-claim bar went from 7/10 to 7/9 to "6 strict" because the counted set was never listed, a rerun was pinned to a stale commit, and compost#61 merged after missing its own bar (OLI-156).
+- `scripts/prereg.py`: `check` refuses a preregistration with a missing field, a ref that isn't a full SHA or isn't a commit in the required `--subject-repo`, uncommitted edits, a `<...>` placeholder left from the template, or a bar whose `set` isn't listed in `[sets]`, and prints the registration commit; `score` reads the bars from that commit, so an amended bar can't change the verdict, refuses (exit 2, never a MISS) an unreadable results file, a non-numeric metric, or results from another ref or another n, and combines per-run values by each bar's `aggregate` (`each`, `mean`, `sum`, `min`, `max`). Template in `skills/experiment/references/prereg-template.toml`.
+
+## [0.58.0] - 2026-11-27
+
+### Changed
+
+- A review skeptic judges the claim the reviewer made: what it says the code does and the harm it says follows. Its verdict gains `harm` (`reached`, `rule` or `none`): a skeptic that upholds a finding whose claimed harm it could not find, and whose claimed rule the base doesn't document or the code doesn't break outright, has refuted it, and the workflow counts it so. A harm is refuted only where the skeptic shows the file:line it stops at (a guard, a loud failure, a search that finds nothing reaching it), never by arguing that untrusted text crossing a quoting boundary won't be misread; a claim holds when any path it names reaches the harm; and a different, smaller defect left over is named in the reason, not upheld in the claim's place. A missing or misquoted citation and a spec that doesn't mention the defect still don't refute a harm that happens (OLI-155).
+- The skeptic grades severity by the reviewer's rubric, quoted in its task with the review guide's Failure section, by the kind of harm that happens rather than its likelihood. Its verdict gains `limit`: a skeptic lowers a finding more than one step only with the file:line that caps the harm, and without one the workflow lowers it one step. In the review-recall eval 0.57.0's skeptic lowered 34 of 38 upheld findings and kept 3 of 9 wrong claims refuted (OLI-155).
+- A skeptic doesn't refute on the absence of an input that a person or another program produces (a hook or tool payload, a transcript, a file a user writes, a network response): a repo search can't find one, so it refutes only with the check that rejects the input or the producer's documented format. In the review-recall full rerun stop-guard-attr-tags was refuted for want of a transcript fixture; replayed, that finding now survives 3 of 3 times (OLI-155 review).
+- A `limit` unlocks a two-step drop only when it cites a path with an extension and a line (`app/cli.py:40`), not a time, a port, or `AC-1:2`.
+- A skeptic sets `introduced` to false only when the claimed harm happens the same way at the base. A diff that adds the path, caller, or input reaching an older line, or adds a check that misses it, introduced the defect, so it is judged on the branch rather than sent to `preExisting` (OLI-155; the jev-cache-partial loss in the review-recall eval).
+- compost:review's by-hand fallback briefs each skeptic with the rubric and settles its verdict as the workflow does, from the new [skeptics by hand](skills/review/references/skeptic-by-hand.md) reference.
+
+## [0.57.0] - 2026-11-27
+
+### Changed
+
+- A review skeptic refutes a finding only when it shows at a `file:line` that the code doesn't behave as claimed (or the finding is a linter nit, an ask nobody needs, or an unreachable state). A real defect with a misquoted rule, an overstated severity, or a spec that doesn't mention it is upheld instead: the skeptic's verdict is `uphold`, `refute` or `unsure`, with the severity the defect deserves, a citation `correction`, whether this diff `introduced` it, and for Spec findings `outsideSpec`. The workflow keeps a lower severity (never a higher one; `reviewerSeverity` records the original), keeps the correction, sends a defect the diff didn't introduce at an untouched line to `preExisting`, moves a real defect outside the spec to the Standards axis, and keeps an unsure finding as a minor. A finding a skeptic lowered to minor is exempt from the minor cap. "When you are uncertain, it is refuted" is gone. In the review-recall eval the old rule refuted 3 of 13 real bugs (OLI-133, OLI-153).
+
+## [0.56.0] - 2026-11-27
+
+### Changed
+
+- verify names two outcomes for a check that can't reach the code, neither of them failed and neither a fix loop: `unreachable` (the state the check needs is one nothing creates; the user is asked to delete the branch or say what reaches it) and `could_not_boot` (the app or a service it needs won't start; the check is reported unverified with its evidence). A skip written into a test stays unmet. A verifier that ran out of ideas gets one more attempt with a sharper brief, then is recorded as `could_not_boot` with both attempts as evidence. Such a criterion is not met but never goes to build; "done" and the stamp's `ac` field name it (`"6/7, 1 unreachable"`). From ray-amjad/skills' verify-round (OLI-151).
+- spec places a Bounded or Architectural request on a rework ladder (rerun, unpick, migrate, can't undo) before the first round; a migrate or can't-undo request gets an early critique, where a fresh agent attacks a draft built from the facts and each finding becomes a re-check, an area to cover, or a question. The readiness record ends with a numbered defaults-to-veto list that confirming the spec accepts unless the user vetoes a number; auth, credentials, untrusted input, read access, destructive actions and a sole copy of data never go on it. From ray-amjad/skills' idea-to-spec (OLI-152).
+
+## [0.55.0] - 2026-11-27
+
+### Changed
+
+- `compost:retro` counts reviewer misses by trigger (OLI-146). Before filing a proposed `REVIEW.md` check it lists the open `review-rule` issues: a new trigger is filed with that label; a trigger already open is its second miss, so retro comments the new Source there and opens the check as its own draft pull request off the default branch, never inside the change that had the miss. A miss now names its later catchers (red CI on the diff's own logic, the merge result, the user, a revert, a bug against merged work), and `compost:finish` names a CI failure the diff caused after review passed under Risk, where retro finds it.
+- A review finding that asks for new handling of a state (a null, an empty list, an error, a retry, a race) must quote the caller, route, or input that produces it, or it is at most minor; the skeptic refutes one whose state nothing reaches (OLI-147).
+- `compost:finish` re-reads the PR's review threads and conversation and the issue's comments before it merges, down to its merge-decision report: a new commit or thread goes back through step 5, and a person's comment that changes intent stops the merge (OLI-148). The GitHub **Review threads** command also reads the PR's conversation comments.
+- `pile.toml` tracks ray-amjad/skills as an input (OLI-149), for the miss count and the reaching-path rule above, both from its task-lifecycle skill; NOTICE lists it. The re-read before merge comes from Anthropic's "Worse Together" study, not from ray-amjad/skills.
+
+## [0.54.1] - 2026-11-27
+
+### Fixed
+
+- The stop-guard Stop hook no longer lets a reload of implement widen the run contract's stops (OLI-135). The first `Run contract stops:` block in the transcript, printed after the first implement load, is the ceiling for the whole session; the block since the latest load counts only for the stops the ceiling also lists, so a reload can narrow the stops, never widen them.
+## [0.54.0] - 2026-11-26
+
+### Added
+
+- `compost:ketchup` (OLI-138), adapted from pstack's ketchup: on `/compost:ketchup`, Claude catches the user up on everything since their last message and lists every call waiting on them, each with its pick, evidence, and risk, so it can be decided from the reply alone. It is read-only, reads the run's state from the tracker and git (parent checklist, status comment, rulings, run-contract stops, live PR and CI state) as well as the conversation, names things by the glossary's terms, and draws only Mermaid diagrams and the screenshots `compost:verify` took.
+- `compost:reframe` (OLI-139), adapted from pstack's reframe: on `/compost:reframe`, Claude gives the expert terms for a problem the user can't name yet, ranked by how much each changes what gets built, each tied to their description and a source it opened and confirmed, plus terms from neighboring fields, then rewrites the description. It uses the glossary's word where one exists and leaves `CONTEXT.md` to `compost:spec`.
+- `compost:automate-me` (OLI-141), adapted from pstack's automate-me: on `/compost:automate-me`, Claude mines this project's Claude Code transcripts (never other projects') in parallel slices, keeps conventions seen in two or more, confirms them with structured questions, and writes or updates a personal, user-invoked `<handle>-mode` skill, offering the user-level CLAUDE.md for rules that must apply every turn.
+
+### Changed
+
+- `compost:spec`'s glossary format bolds another glossary term when a definition mentions it, and the sentence says how the two relate (OLI-140, from mattpocock/skills).
+- The routing eval (`jev.py route`) routes only over skills Claude may load on its own: a skill with `disable-model-invocation: true` (wait-what, ketchup, reframe, automate-me) can't be picked by the model, so counting it as a route measured nothing real. ketchup had taken a "what's the status" prompt and dropped the eval to 26/30; without it the eval scores 28/30, as main did on the same run. The flag is read from the frontmatter alone, quoted or not, so a `disable-model-invocation: true` line in a skill's body doesn't hide it.
+- Upstream pins move to the heads the 2026-11-26 turn read: mattpocock 6f7f783, pstack b7b93c3, code-guardian 9a01d29, swyx-skills 0d3e9b4 (OLI-137).
+
+## [0.53.0] - 2026-11-25
+
+### Added
+
+- `compost:spec` ends with a readiness check and posts a run contract on the parent (OLI-122): Stops (compost's fixed list plus any the spec adds; the five irreversible stops can't be dropped, and each stop is its own bullet), Prerequisites (what only a person can supply, each with a check, confirmed or unconfirmed), and Departures. The result goes on the parent as a readiness record: a short check for bounded work, a full one with rabbit holes, no-gos, and a pre-mortem for architectural work. Bounded work hands off with no approval; architectural work asks once, naming the spec and its run contract.
+- `compost:spec` declares frontend work (OLI-125): a parent that changes a rendered page or component gets a Frontend section naming each user-facing flow, every user-visible Then names an e2e test as its proof, and the readiness check fails one that doesn't.
+- `compost:setup` records an E2E entry in `docs/agents/testing.md` (OLI-124): the e2e tool, where its tests live, the command that starts the app, and where screenshot baselines live. It adopts the tool in use, recommends Playwright in the stack's flavour (`pytest-playwright` or `@playwright/test`) for a repo that renders pages or components, and records `Tool: none` otherwise. When a frontend spec meets a repo without the tool, `compost:slice` has the first frontend issue install it, fill the E2E entry, and add its run as a gate.
+- `compost:verify` proves frontend work in the running app (OLI-126), in a new step 6 with `references/frontend.md`: each user-visible AC-N needs a passing e2e test that drives the app, and one mapped only to a unit test fails verify; each changed screen is screenshotted from the running app, read against its AC-N, and pushed to a `screenshots/<feature branch>` branch that is never merged; a pixel comparison runs only against baselines the repo already has, and none is created; a UI change under a parent with no Frontend section is flagged and held to the same proof. A failing e2e test gets exactly one rerun with the tool's own retries off: a pass is listed as flaky under Risk with a filed issue, a second failure fails verify.
+- `compost:finish` shows verify's screenshots under Validation in the pull request, each with its AC-N and raw URL on the screenshots branch, and lists flaky e2e tests with their filed issues under Risk (OLI-127).
+
+### Changed
+
+- `compost:implement` keeps to the parent's run contract (OLI-123): it reads its run-contract reference first and, before anything that can stop the run, prints the contract's Stops as a `Run contract stops:` block; it runs the readiness check itself on a parent with no readiness record (gaps become rulings marked `(assumed)`) and checks each prerequisite before any worker branches. A missing or unconfirmed prerequisite is the eighth allowed stop.
+- The stop-guard Stop hook reads the first `Run contract stops:` block since implement last loaded (a later block can't widen it) and allows the contract's added stops beside the fixed list, with no tracker call.
+- `compost:implement` says again that committing, pushing the feature branch, and opening the draft PR need no one's OK; only the merge does.
+- `compost:implement`'s close-out loads `compost:finish`, which posts the PR body (on the issue file with a local tracker), instead of ending on the feature branch's name.
+- `compost:verify`'s steps after the new frontend step move from 6-9 to 7-10, so the verify stamp is written in step 10; references that cite them, including finish and the verify gate's message, follow.
+
+## [0.52.0] - 2026-11-25
+
+### Added
+
+- Verify stamps and a push gate (OLI-109). `compost:verify` step 9 stamps the commit it verified as a git note under `refs/notes/compost-verify` (`scripts/stamp.py write|show|log`), and `compost:finish` reads the stamp on HEAD instead of trusting memory, then pushes the notes. A new PreToolUse hook, `scripts/verify_gate.py`, watches `git push` and PR creates (`gh`, `glab`), judging every commit a push sends (or the PR's head branch); deletes, wildcards and `refs/notes/` refspecs are never gated, and `--all`, `--mirror`, `--branches` and a wildcard-only push judge HEAD only. With `COMPOST_VERIFY_GATE` unset it observes: an unstamped commit goes through and is logged to `~/.claude/verify-gate/log.jsonl`. `enforce` blocks twice per session, then lets every later attempt in that session through as a logged bypass; `off` disables it.
+- Diff-triggered checks (OLI-111). A `## Checks` section in the base's REVIEW.md lists items with a Trigger, a Check, and a Source. review-changes decides which ones the diff triggers, sends those to the Standards reviewer, and fails the axis unless each one is answered at a `file:line`. diagnose, retro, and review propose new checks after a miss, and prune removes stale ones. compost's own REVIEW.md starts with four checks from real incidents.
+- A recorded smoke command (OLI-110). `compost:setup` writes a `## Run` section into `docs/agents/testing.md`: a smoke command that boots the app and drives one real flow, plus a feature map. `compost:verify` reaches the "reproduced live" rung through it, and `compost:build` tries it before `/run`. compost has its own `scripts/smoke`: it installs the plugin from the working tree into a throwaway config, runs its Stop hooks, and runs one haiku turn that must load a compost skill.
+- Gate drift (OLI-113). `scripts/gate_drift.py <base> <head>` lists every edit a branch makes to the checks that judge it: changed gate files, added weakeners (`pragma: no cover`, `noqa`, skips, threshold or ignore config, sleeps or retries in tests), and removed tests. `compost:verify` reads the gates as recorded at the base, runs those too, and needs a ruling for every gate change. `compost:finish` lists them under Risk.
+
+## [0.51.0] - 2026-11-25
+
+### Changed
+
+- Jev's test tools (find-test, duplicate-test, ac-exercised) read Go, Rust, Java, and Kotlin suites, not only Python and JS/TS (OLI-132). Go takes `Test*`, `Example*`, and `Fuzz*` functions in `*_test.go` as `go test` names them (not `TestMain` or `Testable`); Rust takes functions under `#[test]`, `#[tokio::test]`, and `#[rstest]`, keyed by their `mod` path; Java and Kotlin take methods under `@Test` and its JUnit relatives in `Test*`, `*Test(s)`, `*TestCase`, and `*IT` files (JUnit style; Kotest and Spek DSL specs are not read). Each test's source runs to its closing brace, ignoring braces inside one-line strings, rune and char literals, and comments; a literal or comment that spans lines still counts, within an 80-line cap. Two tests that read as one id in a file both stay, the second as `name#2`. ac-exercised reads a Go subtest id, `TestX/case`, as a case of `TestX`. JS/TS also reads `.mts` and `.cts`. `target/`, `vendor/`, and compost's own `.worktrees/` are skipped in every language, so a repo with a build worktree open no longer sees each test twice.
+- build, verify, and diagnose no longer assume Python. build's survey names each stack's fixtures and case tables; build, verify, and diagnose say to skip Jev's test tools with a one-line note when the suite is in a language they do not read, instead of calling them and getting `no tests found`. verify's coverage gate names the other stacks' tools, and its `test-value` reference says how to turn a Go, Rust, JS, or JaCoCo report into `uncovered` lines. jev-lint and thin.py stay Python-only and the skills now say so where they are called.
+
 ## [0.48.0] - 2026-11-21
 
 ### Changed

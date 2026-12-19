@@ -1,47 +1,21 @@
 # Jev tools for turn
 
-Three typed judgments that `turn` calls through
-`uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> --input <file>`. Write the input JSON to a file
-from `mktemp`; the output is JSON on stdout. Code gathers the diffs, descriptions, and passages and
+Two typed judgments that `turn` calls through
+`uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> key=value ...`; the output is JSON on stdout.
+Pass the input as arguments, not a file: `key=value` sets a string, `key:=value` a number or
+boolean (`start:=40`), and a repeated key builds a list. Quote values that hold spaces. Keep the
+command free of `$(...)`, `>` redirects, heredocs and braces: Claude Code's permission checks refuse
+those outside bypass mode, and a refused call quietly becomes the manual fallback. Code gathers the descriptions and passages and
 applies the thresholds; Jev only picks or checks. Every answer carries its raw probabilities, so you
 can overrule a decision you disagree with.
 
 Exit codes: 0 answered, 2 bad input (the message says what is missing), 3 Jev unavailable (no
-`TYPESAFE_API_KEY` and no Keychain item `typesafe`, or the API failed; `TYPESAFE_BASE_URL` and
+`typesafe_api_key` option set, or the API failed; `TYPESAFE_BASE_URL` and
 `TYPESAFE_DEFAULT_MODEL` point the tools at a local Ollaya server instead, as compost's README
 says; there, a model whose option budget is smaller than a tool's list refuses that ask with exit
 3, and a server left behind a system proxy needs `NO_PROXY=localhost,127.0.0.1`). On 2 or 3, make
 the call yourself as the calling step describes. Answers are cached by content, so a re-run over
 unchanged input costs nothing.
-
-## classify-change
-
-Adopt, adapt, or ignore for each changed upstream file, judged against the text of the compost
-skills it fed and compost's rulings. `needs_reading` is false only for an ignore Jev gives at least
-0.6; everything else is in `to_read`. Measured on 30 hand-labeled changes from the real drift
-(superpowers 448 commits and pstack 141 commits past their earlier pins): all 4 adopt and adapt
-changes were sent to be read, and 15 of the 26 ignores were recorded without reading, none of them
-wrongly. Jev over-calls adopt and adapt on long diffs that rework ideas compost already has, so
-treat its adopt/adapt split as a hint and read those yourself.
-
-Input: `source` (a name in `pile.toml`), `paths` (upstream paths from `pile.py status`), and
-optionally `pile` (the `pile.toml` to read, by default the installed plugin's). Each
-change in the output lists the `feeds` targets its path maps to; a mechanism target (`hooks`,
-`hooks/<mod>`) is not sent to Jev as skill text, so read those changes yourself.
-`pin` and `head` default to the source's pin and upstream's `origin/HEAD`.
-
-```json
-{"source": "superpowers", "paths": ["skills/writing-plans/SKILL.md", "skills/brainstorming/scripts/server.cjs"]}
-```
-
-```json
-{"tool": "classify-change", "source": "superpowers", "to_read": ["skills/writing-plans/SKILL.md"],
- "changes": [
-  {"path": "skills/writing-plans/SKILL.md", "targets": ["slice"], "verdict": "adapt", "confidence": 0.74,
-   "probabilities": {"adapt": 0.74, "ignore": 0.21, "adopt": 0.05}, "needs_reading": true},
-  {"path": "skills/brainstorming/scripts/server.cjs", "targets": ["spec"], "verdict": "ignore",
-   "confidence": 0.99, "probabilities": {"ignore": 0.99, "adopt": 0.01, "adapt": 0.0}, "needs_reading": false}]}
-```
 
 ## route
 

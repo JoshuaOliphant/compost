@@ -42,7 +42,8 @@ GitHub numbers issues and pull requests in one sequence, so a bare `#42` may be 
 
 ## Pull requests
 
-Used by `compost:finish`. `{owner}/{repo}` fills in as above; `<n>` is the pull request number.
+Used by `compost:finish`, and **Checks** by `compost:implement` after every push. `{owner}/{repo}`
+fills in as above; `<n>` is the pull request number.
 
 - **Default branch:** `gh api repos/{owner}/{repo} --jq .default_branch`.
 - **Create (draft):** `gh api repos/{owner}/{repo}/pulls -f title="..." -f head=<branch> -f base=<target> -F draft=true -F body=@- --jq '.number, .html_url'`
@@ -59,13 +60,14 @@ Used by `compost:finish`. `{owner}/{repo}` fills in as above; `<n>` is the pull 
   `mergeable` is `null` while GitHub is still computing it; read it again.
 - **Checks:** `gh api --paginate repos/{owner}/{repo}/commits/<sha>/check-runs --jq '.check_runs[] | {id, name, status, conclusion}'`,
   plus `gh api repos/{owner}/{repo}/commits/<sha>/status --jq '.statuses[] | {context, state}'` for CI
-  that reports commit statuses.
+  that reports commit statuses. `<sha>` is the pushed head; this works on a branch with no PR.
 - **Failed log:** `gh api repos/{owner}/{repo}/actions/jobs/<check run id>/logs` (an Actions check
   run's id is its job id).
 - **Rerun failed jobs:** `gh api -X POST repos/{owner}/{repo}/actions/runs/<run id>/rerun-failed-jobs`,
   the run id from `gh api repos/{owner}/{repo}/actions/jobs/<check run id> --jq .run_id`.
 - **Review threads:** `gh api --paginate repos/{owner}/{repo}/pulls/<n>/comments --jq '.[] | {id, in_reply_to_id, user: .user.login, path, line, body}'`
-  and `gh api --paginate repos/{owner}/{repo}/pulls/<n>/reviews --jq '.[] | {user: .user.login, state, body}'`.
+  and `gh api --paginate repos/{owner}/{repo}/pulls/<n>/reviews --jq '.[] | {user: .user.login, state, body}'`,
+  plus the PR's conversation, `gh api --paginate repos/{owner}/{repo}/issues/<n>/comments --jq '.[] | {user: .user.login, created_at, body}'`.
   REST can't see whether a thread is resolved, so a thread is open until it has a reply that
   settles it.
 - **Reply to a thread:** `gh api repos/{owner}/{repo}/pulls/<n>/comments/<id>/replies -f body=...`.
@@ -79,6 +81,7 @@ Used by `compost:finish`. `{owner}/{repo}` fills in as above; `<n>` is the pull 
 | Ready for human | `ready-for-human` | A slice that needs a person (credentials, a manual step) |
 | Map | `map` | A map issue for long, foggy work |
 | Decision | `decision` | A decision sub-issue of a map |
+| Batch | `batch` | The parent of one `compost:sift` pass's small findings |
 
 Edit the middle column if the repo already uses other names for these roles. `compost:setup`
 creates every label in the middle column that the repo lacks with
