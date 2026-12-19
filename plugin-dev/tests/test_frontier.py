@@ -488,10 +488,11 @@ def test_version_defaults_to_the_plugin_the_script_ships_in(capsys):
     [
         (None, "cannot read"),
         ("{not json", "cannot read"),
+        ('["0.1.0"]', "cannot read"),
         ('{"name": "compost"}', "has no version"),
         ('{"version": ""}', "has no version"),
     ],
-    ids=["missing", "not-json", "no-version-key", "empty-version"],
+    ids=["missing", "not-json", "not-an-object", "no-version-key", "empty-version"],
 )
 def test_version_exits_one_with_a_reason_when_the_manifest_cannot_say(tmp_path, capsys, manifest, message):
     root = plugin_root(tmp_path, manifest)

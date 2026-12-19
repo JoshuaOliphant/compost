@@ -414,7 +414,7 @@ def plugin_version(root: Path) -> str:
     manifest = root / ".claude-plugin" / "plugin.json"
     try:
         version = json.loads(manifest.read_text()).get("version")
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, AttributeError) as error:
         raise FrontierError(f"cannot read {manifest}: {error}") from error
     if not version:
         raise FrontierError(f"{manifest} has no version")
