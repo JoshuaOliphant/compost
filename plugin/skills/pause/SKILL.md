@@ -59,6 +59,7 @@ Pause only when asked or when the session has to end. "Keep going", "going to be
 
    **Skills to load:** `compost:implement`, plus any the next action needs.
 
+   compost-version: <from `frontier.py version`>
    compost-session: <this run's id, from `frontier.py session`>
    ```
 

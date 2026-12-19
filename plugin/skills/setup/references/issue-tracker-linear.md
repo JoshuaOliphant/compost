@@ -66,7 +66,7 @@ and every sub-issue (`list_issues` with `parentId`, `get_issue` with `includeRel
    "children": ["OLI-11", "OLI-12"], "blockedBy": [], "comments": []},
   {"identifier": "OLI-12", "state": "Todo", "labels": ["ready-for-agent"], "description": "...",
    "children": [], "blockedBy": ["OLI-11"],
-   "comments": [{"body": "Started oli-12-slug\n\ncompost-session: s-1a2b", "createdAt": "2026-11-21T06:00:00Z"}]}
+   "comments": [{"body": "Started oli-12-slug\n\ncompost-version: 0.85.0\ncompost-session: s-1a2b", "createdAt": "2026-11-21T06:00:00Z"}]}
 ]}
 ```
 

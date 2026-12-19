@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ABOUTME: Computes compost:implement's issue states (done, blocked, taken, frontier) and map-decision claims from the
-# ABOUTME: tracker and git alone. CLI: `session`, `issues PARENT`, `claim DECISION`, for GitHub, GitLab, Linear (from a snapshot), or local trackers.
+# ABOUTME: tracker and git alone. CLI: `session`, `version`, `issues PARENT`, `claim DECISION`, for GitHub, GitLab, Linear (from a snapshot), or local trackers.
 import argparse
 import json
 import os
@@ -24,6 +24,7 @@ SECTION = re.compile(r"^##\s+(.*)$", re.MULTILINE)
 STATUS = re.compile(r"^Status:\s*(\S+)", re.MULTILINE)
 REPO_PATH = re.compile(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$")
 PLACEHOLDER = "{owner}/{repo}"
+PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 
 Run = Callable[[list[str]], str]
 
@@ -408,10 +409,25 @@ def session_id(run: Run) -> str:
     return path.read_text().strip()
 
 
-def main(argv: list[str] | None = None, run: Run = run_command, now: datetime | None = None) -> int:
+def plugin_version(root: Path) -> str:
+    """The version in the plugin's own manifest, which comments carry as `compost-version: <version>`."""
+    manifest = root / ".claude-plugin" / "plugin.json"
+    try:
+        version = json.loads(manifest.read_text()).get("version")
+    except (OSError, ValueError) as error:
+        raise FrontierError(f"cannot read {manifest}: {error}") from error
+    if not version:
+        raise FrontierError(f"{manifest} has no version")
+    return version
+
+
+def main(
+    argv: list[str] | None = None, run: Run = run_command, now: datetime | None = None, root: Path = PLUGIN_ROOT
+) -> int:
     parser = argparse.ArgumentParser(prog="frontier.py", description="compost issue states and map claims")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("session", help="print this worktree's compost session id, making it on first use")
+    commands.add_parser("version", help="print this plugin's version, for the compost-version line on comments")
     issues = commands.add_parser("issues", help="every sub-issue of PARENT with its state: done, blocked, taken, ...")
     claim = commands.add_parser("claim", help="the session holding map decision DECISION's earliest live claim")
     for command in (issues, claim):
@@ -425,10 +441,12 @@ def main(argv: list[str] | None = None, run: Run = run_command, now: datetime | 
     now = now or datetime.now(UTC)
     team = None
     try:
-        if args.command != "session" and (args.tracker == "linear") != bool(args.snapshot):
+        if args.command not in ("session", "version") and (args.tracker == "linear") != bool(args.snapshot):
             raise FrontierError("--snapshot goes with --tracker linear, and --tracker linear needs it")
         if args.command == "session":
             print(session_id(run))
+        elif args.command == "version":
+            print(plugin_version(root))
         elif args.command == "issues":
             if args.tracker == "linear":
                 parent, subs, team = read_snapshot(args.snapshot, args.target)

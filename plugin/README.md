@@ -220,7 +220,9 @@ What it writes on your machine and in your repo:
   HTML report, and the scratch files of `compost:thin` and mutation runs.
 - `refs/notes/compost-verify`: verify's stamps as git notes; `compost:finish` pushes them with the
   branch.
-- Issues, comments and draft PRs in your tracker, which the skills post as the work goes.
+- Issues, comments and draft PRs in your tracker, which the skills post as the work goes. Each
+  comment a run posts ends with two lines: `compost-version: <version>`, the installed compost
+  release, and `compost-session: <id>`.
 
 ## Install
 
