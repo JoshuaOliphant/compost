@@ -257,13 +257,13 @@ def test_ac4_github_issues_are_listed_by_the_same_rules(capsys, monkeypatch):
     assert ["gh", "api", "--paginate", "repos/me/proj/issues?state=open&per_page=100"] in forge.calls
 
 
-def test_a_native_sub_issue_in_another_repo_is_left_out_with_a_note(capsys, monkeypatch):
+def test_a_native_sub_issue_in_another_repo_is_noted_and_its_parent_still_has_sub_issues(capsys, monkeypatch):
     monkeypatch.delenv("GH_REPO", raising=False)
     summary = {"total": 1, "completed": 0, "percent_completed": 0}
     forge = Forge([github(5, sub_issues_summary=summary)], sub_issues={5: [github(7, repo="me/other")]})
     assert sift.main(["candidates", "--tracker", "github"], forge) == 0
     said = capsys.readouterr()
-    assert said.out.splitlines() == ["#5 candidate: filed 2026-12-01, Finding 5"]
+    assert said.out.splitlines() == ["#5 skip: has sub-issues"]
     assert said.err == "sift.py: #5's sub-issue me/other#7 is in another repo; it is left out\n"
 
 

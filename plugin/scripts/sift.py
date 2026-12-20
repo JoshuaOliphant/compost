@@ -40,7 +40,7 @@ def skip_reason(issue: Issue, backlog: Backlog, branches: list[str], hold: set[s
         return f"filed by an outside account ({issue.outsider})"
     if issue.parent:
         return f"under its parent {issue.parent}"
-    if issue.sub_issues:
+    if issue.sub_issues or issue.sub_issues_elsewhere:
         return "has sub-issues"
     if held:
         return f"carries the {held[0]} label"
@@ -94,11 +94,11 @@ def main(argv: list[str] | None = None, run: Run = run_command) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        reading = open_tracker(args.tracker, run, args.snapshot)
+        tracker = open_tracker(args.tracker, run, args.snapshot)
         try:
-            backlog = reading.backlog()
+            backlog = tracker.backlog()
         finally:
-            for note in reading.notes:
+            for note in tracker.notes:
                 print(f"sift.py: {note}", file=sys.stderr)
         hold = {label.strip().lower() for label in args.hold_labels.split(",") if label.strip()}
         for row in rows(backlog, branches(run), args.batch_label.lower(), hold):

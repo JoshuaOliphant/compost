@@ -12,6 +12,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Literal, Protocol
 
+from casetools.capture import unfenced
+
 Run = Callable[[list[str]], str]
 
 _TRAILER = re.compile(r"^compost-session:\s*(\S+)(?:\s+(\S+))?\s*$", re.MULTILINE)
@@ -21,7 +23,6 @@ _SECTION = re.compile(r"^##\s+(.*)$", re.MULTILINE)
 _STATUS = re.compile(r"^Status:\s*(\S+)", re.MULTILINE)
 _REPO_PATH = re.compile(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$")
 _PART_OF = re.compile(r"^\s*Part of #(\d+)", re.MULTILINE)
-_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _PLACEHOLDER = "{owner}/{repo}"
 _CLOSED_STATES = {"done", "canceled", "cancelled", "duplicate"}
 _CLOSED_TYPES = {"completed", "canceled"}
@@ -74,6 +75,7 @@ class Issue:
     parent: Key | None
     sub_issues: tuple[SubIssue, ...]
     blocked_by: frozenset[Key]
+    sub_issues_elsewhere: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -182,20 +184,6 @@ def _comment(body: str, at: datetime | None) -> Comment:
     return Comment(body, at, found.group(1) if found else None)
 
 
-def _unfenced(body: str) -> str:
-    """The body without its fenced code blocks, as CommonMark reads it: a sample in a fence is not structure."""
-    kept, fence = [], ""
-    for line in body.splitlines():
-        marker = _FENCE.match(line)
-        if not fence and marker:
-            fence = marker.group(1)
-        elif not fence:
-            kept.append(line)
-        elif marker and marker.group(1).startswith(fence) and line.strip() == marker.group(1):
-            fence = ""
-    return "\n".join(kept)
-
-
 def _ticks(body: str) -> dict[int, bool]:
     """A checklist: each listed issue and whether its box is ticked."""
     return {int(number): box != " " for box, number in _TICK.findall(body)}
@@ -239,7 +227,7 @@ class _Text:
 
     @classmethod
     def read(cls, body: str, native: tuple[int, ...] = ()) -> "_Text":
-        text = _unfenced(body)
+        text = unfenced(body)
         listed = _ticks(text)
         sub_issues = [SubIssue(Key(n), ticked) for n, ticked in listed.items()]
         sub_issues += [SubIssue(Key(n), False) for n in native if n not in listed]
@@ -323,7 +311,7 @@ class _GitHub:
         raws = [raw for raw in listed if "pull_request" not in raw]
         listed_under: dict[int, int] = {}
         for raw in raws:
-            for child in _ticks(_unfenced(raw.get("body") or "")):
+            for child in _ticks(unfenced(raw.get("body") or "")):
                 listed_under.setdefault(child, raw["number"])
         issues = [self._issue(raw, listed_under.get(raw["number"])) for raw in raws]
         return _backlog(issues, frozenset(Key(raw["number"]) for raw in listed), frozenset(), complete=True)
@@ -338,16 +326,16 @@ class _GitHub:
     def _issue(self, raw: dict, listed_under: int | None = None) -> Issue:
         number = raw["number"]
         native: list[int] = []
+        elsewhere: list[str] = []
         if (raw.get("sub_issues_summary") or {}).get("total"):
             path = f"repos/{self.repo}/issues/{number}/sub_issues"
             for sub in _pages(self.run(["gh", "api", "--paginate", path])):
                 if sub.get("repository_url") == raw.get("repository_url"):
                     native.append(sub["number"])
                 else:
-                    elsewhere = (sub.get("repository_url") or "").removeprefix("https://api.github.com/repos/")
-                    self.notes += (
-                        f"#{number}'s sub-issue {elsewhere}#{sub['number']} is in another repo; it is left out",
-                    )
+                    repo = (sub.get("repository_url") or "").removeprefix("https://api.github.com/repos/")
+                    elsewhere.append(f"{repo}#{sub['number']}")
+                    self.notes += (f"#{number}'s sub-issue {repo}#{sub['number']} is in another repo; it is left out",)
         text = _Text.read(raw.get("body") or "", tuple(native))
         linked = re.search(r"/issues/(\d+)$", raw.get("parent_issue_url") or "")
         parent = int(linked.group(1)) if linked else listed_under
@@ -362,6 +350,7 @@ class _GitHub:
             Key(parent) if parent else text.parent,
             text.sub_issues,
             text.blocked_by,
+            tuple(elsewhere),
         )
 
 
@@ -425,7 +414,7 @@ def _linear_ticked(description: str, team: str) -> set[int]:
     stores a written `OLI-17` as."""
     item = rf"#(\d+)|{re.escape(team)}-(\d+)\b|<issue\b[^>]*\blabel=\"{re.escape(team)}-(\d+)\""
     ticked = re.compile(rf"^\s*[-*]\s+\[[xX]\]\s+(?:{item})", re.MULTILINE)
-    return {int(next(n for n in groups if n)) for groups in ticked.findall(_unfenced(description))}
+    return {int(next(n for n in groups if n)) for groups in ticked.findall(unfenced(description))}
 
 
 class _Linear:
@@ -483,7 +472,7 @@ class _Linear:
             _linear_key(raw["parent"]) if raw.get("parent") else None,
             tuple(SubIssue(child, child.number in ticked) for child in children),
             frozenset(_linear_key(blocker) for blocker in raw.get("blockedBy") or [])
-            | {Key(n, key.team) for n in _blockers(_unfenced(raw.get("description") or ""))},
+            | {Key(n, key.team) for n in _blockers(unfenced(raw.get("description") or ""))},
         )
         comments = tuple(_comment(c["body"], parse_time(c.get("createdAt") or "")) for c in raw.get("comments") or [])
         return Thread(issue, comments)

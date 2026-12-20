@@ -105,8 +105,9 @@ branch.
 
 `compost:sift` lists what a pass could take with `sift.py`. List the project's open issues
 (`list_issues` with `team` and `project`, following `cursor`), read each Backlog one's relations
-(`get_issue` with `includeRelations: true`), and fill `identifier`, `title`, `state`, `stateType`,
-`labels`, `createdAt`, `parent`, `children` and `blockedBy`:
+(`get_issue` with `includeRelations: true`), and fill `identifier`, `title`, `description`, `state`,
+`stateType`, `labels`, `createdAt`, `parent`, `children` and `blockedBy`. A `Blocked by OLI-n` line in a
+`description` counts as a blocker:
 
 ```json
 {"issues": [
