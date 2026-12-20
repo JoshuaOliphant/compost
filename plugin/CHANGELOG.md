@@ -2,6 +2,20 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.85.0] - 2026-12-19
+
+### Changed
+
+- `frontier.py` reads every tracker through a new `scripts/tracker.py`, which reads GitHub, GitLab, Linear snapshots and local files into one issue model and decides once per tracker what closed, sub-issue, blocker and parent mean (OLI-557). What `frontier.py issues` and `claim` print is unchanged for issues they already read correctly.
+- A wrong `--snapshot` pairing (a snapshot with a tracker other than Linear, or Linear without one) makes `frontier.py` exit 2, as `sift.py` already did, instead of 1.
+
+### Fixed
+
+- `frontier.py` no longer reads a `Blocked by #n` line inside fenced code as a blocker.
+- `frontier.py` lists a GitHub parent's native sub-issues, after the ones on its checklist; before, a parent without a checklist showed none.
+- `frontier.py` counts a Linear issue whose state type is `completed` or `canceled` as closed, whatever its state is named.
+- `frontier.py` counts a Linear sub-issue ticked on the parent's checklist as done before its pull request merges, in the `#n`, `OLI-n` and Linear's own `<issue label="OLI-n">` forms (OLI-129). Before, a landed and reviewed sub-issue kept everything it blocked blocked until the merge.
+
 ## [0.84.0] - 2026-12-18
 
 ### Added
