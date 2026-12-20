@@ -101,7 +101,7 @@ def test_ac4b_each_attempt_is_capped_at_what_is_left_and_an_overshoot_is_reporte
     agent.write_text(
         "#!/bin/sh\ncat >/dev/null\n"
         f'echo "$@" >> {tmp_path}/argv\n'
-        f"n=$(wc -l < {tmp_path}/argv)\n"
+        f"n=$(wc -l < {tmp_path}/argv | tr -d ' ')\n"
         'if [ "$n" = 1 ]; then cost=3; else cost=9; fi\n'
         'echo "{\\"type\\": \\"result\\", \\"total_cost_usd\\": $cost}"\n'
     )
