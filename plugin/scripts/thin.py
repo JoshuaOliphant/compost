@@ -711,7 +711,7 @@ def survivors(planned: list[Mutant], pytest_args: list[str], timeout: float | No
         limit = check_baseline(sorted({test for mutant in planned for test in mutant.covering}), pytest_args, timeout)
     outcomes = defaultdict(list)
     for mutant, result in zip(planned, run_mutants(planned, pytest_args, limit, workers, every_killer=False)):
-        row = {key: value for key, value in mutant.row().items() if key != "covering"}
+        row = mutant.row()
         kind = {"timed_out": "timeouts"}.get(result.kind, result.kind)
         if kind == "survived" and is_string(row):
             kind = "survived_strings"

@@ -826,7 +826,9 @@ def test_main_survivors_lists_an_untested_change_and_exits_1(toy_repo, tmp_path,
     assert result["changed_lines"] == 2 and result["mutants"] == result["survived"] > 0
     assert {row["line"] for row in result["survivors"]} == {4}
     assert result["score"] == 0.0
-    assert all(row.keys() == {"module", "line", "operator", "occurrence", "mutated"} for row in result["survivors"])
+    assert all(row.keys() == {"module", "line", "operator", "occurrence", "mutated", "covering"}
+               for row in result["survivors"])  # fmt: skip
+    assert {tuple(row["covering"]) for row in result["survivors"]} == {tuple(TOY_TESTS)}  # line 4: the whole suite
     assert any(row["operator"].startswith(thin.OWN) for row in result["survivors"])  # thin's own unless stock
     texts = {row["mutated"] for row in result["survivors"]}
     assert {"return age > 13", "return age < 14", "return age < 12"} <= texts and "return age < 13" not in texts
