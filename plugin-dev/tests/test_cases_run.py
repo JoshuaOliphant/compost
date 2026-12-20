@@ -3,7 +3,6 @@
 import copy
 import io
 import json
-import tempfile
 
 import evalcases
 import pytest
@@ -14,15 +13,6 @@ from casetools.sandbox import fix_patch
 from casetools.store import last_run, load_cases, runs, save_case, store_dir
 from conftest import BASE_TEST, HALF_CALC, PLUGIN_ROOT, dated_commit, run_git
 from test_cases_health import alive
-
-
-@pytest.fixture
-def clones(tmp_path, monkeypatch):
-    """Point clones at a directory the test can inspect, so leftovers are visible."""
-    folder = tmp_path / "clones"
-    folder.mkdir()
-    monkeypatch.setattr(tempfile, "tempdir", str(folder))
-    return folder
 
 
 @pytest.fixture

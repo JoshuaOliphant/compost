@@ -65,6 +65,9 @@ user decides at `compost:finish`.
 Exclusions agreed so far:
 
 - `if __name__ == "__main__":` guards (`exclude_also` in compost's coverage config).
+- Lines marked `# pragma: linux-only` (thin.py's orphan reaper, which needs `prctl` and `/proc`), excluded only
+  when coverage runs off Linux, by the `linux-only` rule in `plugin-dev/pyproject.toml`. CI runs on Linux and
+  covers them (OLI-515).
 
 ## Mutation
 

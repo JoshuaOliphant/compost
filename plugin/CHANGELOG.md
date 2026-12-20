@@ -2,11 +2,17 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.85.1] - 2026-12-19
+## [0.85.2] - 2026-12-19
 
 ### Changed
 
 - Eval cases read their judging rules once, from one module (OLI-547). `casetools.rules.Rules` holds a case's gates, setup step, held-back test command and test directories, read from `docs/agents/testing.md` at the fix commit. Capture, trial, health, overspec and the scorer digest all read them from there. Verdicts and recorded strings are unchanged. The scorer digest changes once, so release rows recorded before this version can't be compared with later ones.
+
+## [0.85.1] - 2026-12-19
+
+### Changed
+
+- `scripts/thin.py` marks its Linux-only orphan reaper `# pragma: linux-only`, so compost's own 100% coverage gate can pass on macOS (OLI-515). The code itself runs as before.
 
 ## [0.85.0] - 2026-12-19
 
