@@ -24,6 +24,8 @@ def github(body: str) -> tracker.Tracker:
         ("## Blocked by\n\nNone (can start immediately)\n", set()),
         ("Blocked by: none", set()),
         ("Blocked by #3\n\n```md\nBlocked by #5\n```\n", {3}),
+        ("Blocked by #3\n  ```md\nBlocked by #5\n```js\nBlocked by #6\n  ```\nBlocked by #7\n", {3, 7}),
+        ("## Background\n\n- #9: the old greeter\n\n## Blocked by\n\n- #4: Store\n", {4}),
     ],
     ids=[
         "inline forge",
@@ -33,6 +35,8 @@ def github(body: str) -> tracker.Tracker:
         "section saying none",
         "none",
         "a sample in a fence",
+        "an indented fence closes only on its bare marker",
+        "a section sorting before the blockers",
     ],
 )
 def test_blockers_read_every_form_slice_writes(body, expected):

@@ -230,6 +230,7 @@ FORK = "origin\tgit@github.com:me/proj.git (fetch)\norigin\tgit@github.com:me/pr
     [
         (FORK + "upstream\thttps://github.com/them/proj (fetch)\n", None, "me/proj", "`upstream` remote (them/proj)"),
         (FORK + "github\thttps://github.com/them/proj.git (fetch)\n", None, "me/proj", "`github` remote (them/proj)"),
+        (FORK + "upstream\thttps://github.com/acme/proj (fetch)\n", None, "me/proj", "`upstream` remote (acme/proj)"),
         (FORK + "upstream\thttps://github.com/Me/Proj.git (fetch)\n", None, "me/proj", None),
         (
             FORK + "upstream\thttps://github.com/me/proj (fetch)\ngithub\thttps://github.com/them/proj (fetch)\n",
@@ -244,6 +245,7 @@ FORK = "origin\tgit@github.com:me/proj.git (fetch)\norigin\tgit@github.com:me/pr
     ids=[
         "upstream fork",
         "github fork",
+        "upstream sorting before origin",
         "same repo, other case",
         "upstream is origin, github elsewhere",
         "origin only",
@@ -288,7 +290,8 @@ def local(tmp_path):
     (spec.parent / "issues" / "05-wave.md").write_text("# 05 Wave\nStatus: ready-for-agent\nBlocked by: 04, 07\n")
     (spec.parent / "issues" / "02-greet-all.md").write_text(
         "# 02 Greet all\nStatus: ready-for-agent\nBlocked by: 01\n\n## Comments\n\nStarted 02-greet-all\n"
-        "compost-session: s-other 2026-11-13T11:30:00Z\n\nA note with no trailer yet\n"
+        "compost-session: s-other 2026-11-13T11:30:00Z\n\nA note tagged with no time\ncompost-session: s-quiet\n\n"
+        "A note with no trailer yet\n"
     )
     (spec.parent / "issues" / "03-farewell.md").write_text("# 03 Farewell\nStatus: ready-for-human\n")
     return spec
@@ -370,7 +373,7 @@ def snapshot(tmp_path):
             issue_json("OLI-10", children=children, description=LINEAR_CHECKLIST),
             issue_json("OLI-11", state="Done"),
             issue_json("OLI-12", comments=[started]),
-            issue_json("OLI-13", blocked_by=["OLI-15"]),
+            issue_json("OLI-13", blocked_by=["OLI-15", "OLI-12"]),
             issue_json("OLI-14", labels=["ready-for-human"], blocked_by=["OLI-11"]),
             issue_json("OLI-15", state="Canceled"),
             issue_json("OLI-16", comments=[{"body": "Claimed by s-l", "createdAt": "2026-11-13T11:00:00Z"}]),
@@ -393,7 +396,7 @@ def test_cli_issues_on_linear_reads_the_snapshot_and_matches_linear_branch_names
     assert capsys.readouterr().out.splitlines() == [
         "#11 done: closed",
         "#12 taken [josh/oli-12-farewell]: s-other is live (last comment 2026-11-13 11:30Z)",
-        "#13 frontier: no branch yet: push one at the feature SHA and post Started",
+        "#13 blocked: waits on #12",
         "#14 ready-for-human: needs a person; list it under Risk",
         "#17 done: ticked on the parent",
         "#18 done: closed",
