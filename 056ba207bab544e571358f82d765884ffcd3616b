@@ -1,0 +1,1 @@
+{"gates": "6/6 (coverage gate green on CI ubuntu-latest; local macOS coverage red only from OLI-515/OLI-524/OLI-571, red on origin/main too)", "ac": "n/a (prune pass, no issue)", "mutants": null, "rung": "cited", "time": "2026-12-20T02:12:03+00:00"}
