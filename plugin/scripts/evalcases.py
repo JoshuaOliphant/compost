@@ -119,16 +119,9 @@ def attempt(
             if not release.affordable([trial.cost_usd for trial in trials], budget):
                 return "budget"
             trials.append(run_trial(args.repo, case, command, args.timeout, transcripts))
-            if strict and session_broke(trials[-1]):
+            if strict and trials[-1].broke:
                 return "agent"
     return None
-
-
-def session_broke(trial: Trial) -> str | None:
-    """Why this trial measured an outage and not the plugin; None for a trial that ran to its own end or timed out."""
-    if trial.reason == "timeout" or trial.transcript is None:
-        return None
-    return instrument.broke(trial.transcript.read_text(errors="replace"))
 
 
 def cut_short(error: BaseException) -> str:
@@ -151,7 +144,7 @@ def record(
     summary["plugin_dir"] = str(args.plugin_dir or "")
     summary["instrument"] = {
         **measured,
-        **instrument.reported([trial.transcript for trial in trials if trial.transcript]),
+        **instrument.reported([trial.session for trial in trials]),
     }
     summary["plugin"] = instrument.version_of(args.plugin_dir)
     summary["runner"] = instrument.version_of(instrument.RUNNER)
@@ -271,8 +264,7 @@ def release_command(args: argparse.Namespace, out: TextIO) -> int:
         return INCOMPLETE
     if stop == "agent":
         last = trials[-1]
-        why = session_broke(last) or ""
-        print(release.agent_stop(last.case_id, why, last.transcript, len(trials), planned), file=out)
+        print(release.agent_stop(last.case_id, last.broke or "", last.transcript, len(trials), planned), file=out)
         return INCOMPLETE
     new = release.row(summary, summary["instrument"], plugin, summary["runner"])
     store.append_history(folder, new)

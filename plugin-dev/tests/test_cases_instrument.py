@@ -5,6 +5,7 @@ import json
 import pytest
 from casetools import instrument
 from casetools.capture import capture
+from casetools.trial import Session, read_session
 from conftest import commit, run_git
 
 
@@ -46,17 +47,16 @@ def test_agent_settings_leave_out_the_plugin_path_so_two_checkouts_read_the_same
     assert one == two == {"model": "m", "timeout": 60.0, "command": ["claude", "-p", "--plugin-dir", "--model", "m"]}
 
 
-def test_the_reported_model_is_the_sessions_own_and_a_run_on_two_models_names_both(tmp_path):
-    def transcript(name: str, *lines: str) -> object:
-        (tmp_path / name).write_text("\n".join(lines) + "\n")
-        return tmp_path / name
+def test_the_reported_model_is_the_sessions_own_and_a_run_on_two_models_names_both():
+    def session(*lines: str) -> Session:
+        return read_session("\n".join(lines) + "\n")
 
     init = {"type": "system", "subtype": "init", "model": "main-model", "claude_code_version": "2.0.1"}
     helper = {"type": "system", "subtype": "init", "model": "helper-model"}
-    first = transcript("a", "not json", '["a list"]', '{"type": "system"}', json.dumps(init), json.dumps(helper))
+    first = session("not json", '["a list"]', '{"type": "system"}', json.dumps(init), json.dumps(helper))
     assert instrument.reported([first]) == {"model": "main-model", "claude_code": "2.0.1"}
-    second = transcript("b", json.dumps({**init, "model": "second-model", "claude_code_version": None}))
-    silent = transcript("c", '{"type": "result"}')
+    second = session(json.dumps({**init, "model": "second-model", "claude_code_version": None}))
+    silent = session('{"type": "result"}')
     assert instrument.reported([first, second, silent]) == {"model": "main-model, second-model", "claude_code": "2.0.1"}
     assert instrument.reported([silent]) == instrument.reported([]) == {"model": None, "claude_code": None}
 
@@ -85,14 +85,3 @@ def test_differences_name_each_part_that_differs_in_the_order_asked():
     assert instrument.differences(old, new, instrument.ARM_PARTS) == ["requested model", "n"]
     assert instrument.differences(old, new, instrument.ROW_PARTS) == ["n", "agent settings", "reported model"]
     assert instrument.differences({"n": 3}, new, ("n", "requested model")) == ["n", "requested model"]
-
-
-def test_an_unreadable_transcript_line_is_skipped_and_a_broken_session_is_named():
-    init = {"type": "system", "subtype": "init", "model": "claude-test-1"}
-    noise = ["not json", "9" * 5000, "[" * 100000, "[1, 2]"]
-    assert instrument.init_of("\n".join([*noise, json.dumps(init)])) == init
-    ended = json.dumps({"type": "result", "is_error": False, "total_cost_usd": 0.5})
-    failed = json.dumps({"type": "result", "is_error": True, "total_cost_usd": 0})
-    assert instrument.broke("\n".join(noise)) == "the agent printed no result line"
-    assert instrument.broke(f"{ended}\n{failed}") == "the agent's session ended in an error"
-    assert instrument.broke(f"{failed}\n{ended}") is None
