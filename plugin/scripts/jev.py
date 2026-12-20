@@ -16,10 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import needs_uv  # noqa: F401  (first: re-execs under uv when typesafe-sdk is missing)
 from jevtools import meta, review, spec, testing  # noqa: F401  (importing registers the tools)
 from jevtools.core import TYPESAFE_URL, Cache, base_url, model, open_client, session
-from jevtools.registry import TOOLS, BadInput
+from jevtools.registry import EXIT_BAD_INPUT, TOOLS, BadInput
 from jevtools.unavailable import Unavailable, report
-
-EXIT_BAD_INPUT = 2
 
 
 def read_input(source: str | None, fields: list[str] | None = None) -> dict:

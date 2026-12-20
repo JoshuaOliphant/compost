@@ -2,6 +2,16 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.86.3] - 2026-12-19
+
+### Fixed
+
+- `frontier.py` and `sift.py` read a Linear description's `Blocked by OLI-n` line, Linear's own `<issue label="OLI-n">` mention on it, and `OLI-n` bullets under a `## Blocked by` section as blockers, another team's identifiers included (OLI-586). Before, only `#n` counted, and an identifier blocked nothing.
+
+### Changed
+
+- `jev.py` and `jev_lint.py` take their bad-input exit code, 2, from `jevtools/registry.py`, beside `BadInput`, instead of each defining it (OLI-582). The code itself is unchanged.
+
 ## [0.86.2] - 2026-12-19
 
 ### Fixed

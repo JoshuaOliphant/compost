@@ -617,10 +617,13 @@ def plugin_checkout(tmp_path):
 
 
 class Forge:
-    """Answers the gh, glab, and git commands the trackers run, from canned issues, the way the real CLIs print them."""
+    """Answers the gh, glab, and git commands the trackers run, from canned issues, the way the real CLIs print them.
+    `listing` holds the raw issues GitHub's open-issues endpoint returns, served `per_page` to a page; a `sub_issues`
+    entry is an issue number, built like any issue, or a raw GitHub issue."""
 
-    def __init__(self, issues: dict[int, dict], branches=(), session="s-me", remotes=""):
+    def __init__(self, issues: dict[int, dict], branches=(), session="s-me", remotes="", listing=(), per_page=2):
         self.issues, self.branches, self.session, self.remotes, self.calls = issues, branches, session, remotes, []
+        self.listing, self.per_page = list(listing), per_page
 
     def __call__(self, args: list[str]) -> str:
         self.calls.append(args)
@@ -630,13 +633,17 @@ class Forge:
             return "".join(f"abc123\trefs/heads/{name}\n" for name in self.branches)
         if args[:2] == ["git", "rev-parse"]:
             raise tracker.TrackerError("no session file in this stub")
+        if "/issues?state=open" in args[-1]:
+            pages = [self.listing[at : at + self.per_page] for at in range(0, len(self.listing), self.per_page)]
+            return "\n".join(json.dumps(page) for page in pages)
         number = int(next(part for part in args if "/issues/" in part).split("/issues/")[1].split("/")[0].split("?")[0])
         found = self.issues[number]
         if args[0] == "gh":
             if args[-1].startswith(".[]"):
                 return "".join(json.dumps({"body": b, "created_at": t}) + "\n" for b, t in found["comments"])
             if args[-1].endswith("/sub_issues"):
-                return json.dumps([self.github_issue(n) for n in found.get("sub_issues", [])])
+                subs = found.get("sub_issues", [])
+                return json.dumps([sub if isinstance(sub, dict) else self.github_issue(sub) for sub in subs])
             return json.dumps(self.github_issue(number))
         if args[-1].startswith("projects") and "/notes" in args[-1]:
             notes = [{"body": b, "created_at": t, "system": False} for b, t in found["comments"]]
