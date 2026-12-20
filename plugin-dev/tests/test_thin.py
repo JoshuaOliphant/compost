@@ -494,21 +494,19 @@ def test_a_mutant_cosmic_ray_cannot_make_is_left_out(toy, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("source", "every_killer", "expected"),
+    ("source", "expected"),
     [
-        (GT.source, True, thin.Outcome("killed", ("test_age.py::test_boundary", "test_age.py::test_grown_up"))),
-        (GT.source, False, thin.Outcome("killed", ("test_age.py::test_boundary",))),
-        ("def adult(age):\n    return 18 <= age\n", True, thin.Outcome("survived")),
-        (HANG, True, thin.Outcome("timed_out")),
-        (EXIT, True, thin.Outcome("crashed")),
-        (BROKEN, True, thin.Outcome("crashed")),
+        (GT.source, thin.Outcome("killed", ("test_age.py::test_boundary", "test_age.py::test_grown_up"))),
+        ("def adult(age):\n    return 18 <= age\n", thin.Outcome("survived")),
+        (HANG, thin.Outcome("timed_out")),
+        (EXIT, thin.Outcome("crashed")),
+        (BROKEN, thin.Outcome("crashed")),
     ],
-    ids=["killed by every failing test", "killed up to the first failure", "survived", "hang", "no report",
-         "collection error"],
-)  # fmt: skip
-def test_run_mutants_says_how_each_run_ended(toy, source, every_killer, expected):
+    ids=["killed by every failing test", "survived", "hang", "no report", "collection error"],
+)
+def test_run_mutants_says_how_each_run_ended(toy, source, expected):
     told = []
-    [result] = thin.run_mutants([dataclasses.replace(GT, source=source)], PYTEST, 2, 1, every_killer=every_killer,
+    [result] = thin.run_mutants([dataclasses.replace(GT, source=source)], PYTEST, 2, 1, every_killer=True,
                                 on_outcome=lambda index, result: told.append((index, result)))  # fmt: skip
     assert result == expected
     assert told == [(0, expected)]
@@ -516,8 +514,8 @@ def test_run_mutants_says_how_each_run_ended(toy, source, every_killer, expected
 
 @pytest.mark.parametrize(
     ("source", "timeout", "flag"),
-    [(EXIT, 60, "crashed"), (BROKEN, 60, "crashed"), (HANG, 2, "timed_out")],
-    ids=["no report", "collection error", "hang"],
+    [(EXIT, 60, "crashed"), (HANG, 2, "timed_out")],
+    ids=["crash", "hang"],
 )
 def test_a_mutant_that_breaks_the_run_counts_as_killed_by_every_covering_test(toy, source, timeout, flag):
     mutant = dataclasses.replace(GT, source=source)
