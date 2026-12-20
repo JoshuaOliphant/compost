@@ -36,8 +36,8 @@ instead of judging it, and the other repo's review judges it. In code: `elsewher
 `review-changes.js`.
 _Avoid_: out-of-scope AC, cross-repo AC.
 
-**Core docs**: the few docs that hold what code can't say: `README.md`, `AGENTS.md`, `CONTEXT.md`,
-`docs/adr/`, plus what a repo lists in `docs/agents/docs.md`. Checked by `compost:prune`, fixed in
+**Core docs**: the few docs that hold what code can't say: `README.md`, `AGENTS.md`
+(or `CLAUDE.md`), `CONTEXT.md` (and `CONTEXT-MAP.md`), `CHANGELOG.md`, `docs/adr/`, `docs/agents/`, plus what a repo lists in `docs/agents/docs.md`. Checked by `compost:prune`, fixed in
 place, never deleted.
 
 **Telemetry**: the traces, logs, and metrics a repo's running code emits, read through the stack
@@ -92,6 +92,12 @@ case, the agent settings, and the model and Claude Code version the transcripts 
 are compared only when their instruments match on the parts that could move the numbers. In code:
 `casetools.instrument.measure`.
 _Avoid_: config, environment, setup.
+
+**Session**: what an eval trial's agent reported in its stream-json transcript: the cost, the model
+and Claude Code version, and how it ended (cleanly, in an error, or with no result line). A trial
+whose session did not end cleanly, and was not stopped at its time limit, measured an outage rather
+than the plugin. In code: `casetools.trial.Session`, read by `casetools.trial.read_session`.
+_Avoid_: transcript (the file it is read from), run.
 
 **Release row**: one line of `history.jsonl` in the case store: one plugin release (version and
 commit) measured on the reference set, with its solved rate, mean cost, mean time, per-case trials
@@ -151,3 +157,15 @@ _Avoid_: killers (those are the covering tests that failed), affected tests.
 verdict: matrix credits it to every covering test, and survivors counts it apart from kills.
 In code: `thin.py`'s `Outcome` and `outcome_of()`.
 _Avoid_: result, status, verdict (that is `thin.py verdict`'s keep / redundant / kills-nothing).
+
+**Tracker**: the issue tracker a repo records in `docs/agents/issue-tracker.md`: GitHub, GitLab,
+Linear, or local files. Scripts read it through one adapter per tracker, each deciding what closed,
+sub-issue, blocker, and parent mean there, so neither `frontier.py` nor `sift.py` parses an issue body.
+In code: `tracker.py`, its `open_tracker`, `TRACKERS` and `Backlog`.
+_Avoid_: forge (a tracker that is not a forge exists), backend, provider.
+
+**Snapshot**: the JSON a session writes from the Linear connector's answers so a script can read
+Linear, which only MCP reaches. One shape serves `frontier.py` and `sift.py`. A moment in time:
+written fresh before each run. Its shape is in `compost:setup`'s Linear reference.
+In code: `tracker.py`'s Linear adapter.
+_Avoid_: export, dump, cache.

@@ -2,11 +2,13 @@
 # ABOUTME: weakeners, removed assertions and test functions, as JSON. Exits 1 with changes. Stdlib only; reads git.
 import argparse
 import codecs
+import configparser
 import json
 import re
 from difflib import SequenceMatcher
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import PurePosixPath
@@ -19,7 +21,7 @@ GATE_FILES = (
     (re.compile(r"(^|/)\.github/workflows/"), "CI workflow"),
     (re.compile(r"(^|/)\.pre-commit-config\.ya?ml$"), "pre-commit"),
     (
-        re.compile(r"(^|/)(\.?ruff\.toml|pytest\.ini|tox\.ini|setup\.cfg|\.coveragerc|\.?mypy\.ini)$"),
+        re.compile(r"(^|/)(\.?ruff\.toml|pytest\.ini|tox\.ini|setup\.cfg|\.coveragerc(\.toml)?|\.?mypy\.ini)$"),
         "lint/test config",
     ),
     # JS and TS runners, linters, and coverage tools keep thresholds and ignores in their own configs.
@@ -35,9 +37,12 @@ GATE_CONFIG = "lint/test config"
 # pyproject.toml holds gates beside everything else, so only a change inside one of these tables counts.
 PYPROJECT_GATES = ("tool.coverage", "tool.pytest", "tool.ruff", "tool.mypy", "tool.ty", "tool.pyright")
 SLEEP = "sleep/retry in a test"
+COVERAGE_EXCLUSION = "coverage exclusion"
+# Files that can tell coverage.py what to exclude, by name, at any depth.
+COVERAGE_CONFIGS = {"pyproject.toml", ".coveragerc.toml", ".coveragerc", "setup.cfg", "tox.ini"}
 # Added lines that weaken a check in place. `\bxit\(` keeps `exit(` from reading as a skipped Jasmine test.
 WEAKENERS = (
-    (re.compile(r"pragma:\s*no cover|istanbul ignore|\b[cv]8 ignore"), "coverage exclusion"),
+    (re.compile(r"pragma:\s*no cover|istanbul ignore|\b[cv]8 ignore"), COVERAGE_EXCLUSION),
     (re.compile(r"#\s*noqa|eslint-disable|biome-ignore|nosemgrep|//\s*nolint"), "lint suppression"),
     (re.compile(r"#\s*type:\s*ignore|@ts-(ignore|nocheck|expect-error)"), "type suppression"),
     (
@@ -95,6 +100,7 @@ def drift(repo, base: str, head: str) -> list[GateChange]:
     pyproject.toml, test files left with fewer assertions than before, and test functions removed from a file that
     does not define them again."""
     fork = _git(repo, "merge-base", base, head).strip()
+    exclusions = repo_exclusions(repo, head)
     changes = [
         GateChange(kind, path, "file changed")
         for path in _git(repo, "diff", "--name-only", "-z", fork, head).split("\0")
@@ -102,19 +108,91 @@ def drift(repo, base: str, head: str) -> list[GateChange]:
     ]
     diff = _git(repo, "diff", "-U0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", fork, head)
     return changes + line_changes(
-        diff, lambda side, path: _git(repo, "show", f"{fork if side == '-' else head}:{path}")
+        diff, lambda side, path: _git(repo, "show", f"{fork if side == '-' else head}:{path}"), exclusions
     )
+
+
+def repo_exclusions(repo, head: str) -> list[re.Pattern]:
+    """The patterns the coverage configs tracked at `head` add to what coverage excludes. A config or pattern that
+    won't parse excludes nothing, since coverage.py stops on it too."""
+    exclusions = []
+    for path in _git(repo, "ls-tree", "-r", "-z", "--name-only", head).split("\0"):
+        name = PurePosixPath(path).name
+        if name not in COVERAGE_CONFIGS:
+            continue
+        for marker in exclusion_markers(name, _git(repo, "show", f"{head}:{path}")):
+            try:
+                exclusions.append(re.compile(marker))
+            except re.error:
+                continue
+    return exclusions
+
+
+def exclusion_markers(name: str, text: str) -> list[str]:
+    """The regexes one coverage config adds to coverage.py's excluded lines: its report's exclude_lines and
+    exclude_also, and the pragma names coverage-conditional-plugin's rules define, which that plugin appends to
+    exclude_lines as they are. Values of a type coverage.py would reject add nothing."""
+    if name.endswith(".toml"):
+        try:
+            data = tomllib.loads(text)
+        except tomllib.TOMLDecodeError:
+            return []
+        # coverage.py reads [tool.coverage.x], and in a .coveragerc.toml then [x].
+        roots = [toml_table(toml_table(data, "tool"), "coverage")] + ([data] if name == ".coveragerc.toml" else [])
+
+        def section(key: str) -> dict:
+            return next((root[key] for root in roots if isinstance(root.get(key), dict)), {})
+
+        report = section("report")
+        rules = section("coverage_conditional_plugin").get("rules")
+        names = ini_rule_markers(rules) if isinstance(rules, str) else list(rules) if isinstance(rules, dict) else []
+        return [*toml_strings(report.get("exclude_lines")), *toml_strings(report.get("exclude_also")), *names]
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        parser.read_string(text)
+    except configparser.Error:
+        return []
+    # coverage.py reads a .coveragerc's [coverage:x] before its [x], and only [coverage:x] elsewhere.
+    prefixes = ("coverage:", "") if name == ".coveragerc" else ("coverage:",)
+
+    def option(section: str, key: str) -> str:
+        return next((parser.get(p + section, key) for p in prefixes if parser.has_option(p + section, key)), "")
+
+    lines = [*option("report", "exclude_lines").splitlines(), *option("report", "exclude_also").splitlines()]
+    return [line.strip() for line in lines if line.strip()] + ini_rule_markers(
+        option("coverage_conditional_plugin", "rules")
+    )
+
+
+def toml_table(data: dict, key: str) -> dict:
+    value = data.get(key)
+    return value if isinstance(value, dict) else {}
+
+
+def toml_strings(value: object) -> list[str]:
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
+
+
+def ini_rule_markers(rules: str) -> list[str]:
+    """The pragma names in coverage-conditional-plugin's INI form, one `"<condition>": <name>` per line."""
+    return [line.rsplit(":", 1)[1].strip() for line in rules.splitlines() if ":" in line]
 
 
 def gate_file(path: str) -> str | None:
     return next((kind for pattern, kind in GATE_FILES if pattern.search(path)), None)
 
 
-def weakeners(path: str, line: str) -> list[str]:
-    if PurePosixPath(path).suffix in DOCS:
+def weakeners(path: str, line: str, exclusions: list[re.Pattern]) -> list[str]:
+    """The weakeners an added line applies. A repo's own exclusion patterns don't count on the config lines that
+    define them, which the gate config change already reports."""
+    file = PurePosixPath(path)
+    if file.suffix in DOCS:
         return []
     in_test = bool(TEST_PATH.search(path))
-    return [kind for pattern, kind in WEAKENERS if (in_test or kind != SLEEP) and pattern.search(line)]
+    kinds = [kind for pattern, kind in WEAKENERS if (in_test or kind != SLEEP) and pattern.search(line)]
+    if file.name not in COVERAGE_CONFIGS and any(pattern.search(line) for pattern in exclusions):
+        kinds.append(COVERAGE_EXCLUSION)
+    return list(dict.fromkeys(kinds))
 
 
 def unmatched(sides: dict[str, list[tuple[str, str]]]) -> str:
@@ -135,8 +213,9 @@ def checks(path: str, line: str) -> bool:
     )
 
 
-def line_changes(diff: str, show: Callable[[str, str], str]) -> list[GateChange]:
-    """Changes in a `git diff -U0`; `show(side, path)` returns the file before ("-") or after ("+") the change."""
+def line_changes(diff: str, show: Callable[[str, str], str], exclusions: list[re.Pattern]) -> list[GateChange]:
+    """Changes in a `git diff -U0`; `show(side, path)` returns the file before ("-") or after ("+") the change, and
+    `exclusions` are the repo's own coverage exclusion patterns."""
     changes: list[GateChange] = []
     tables: dict[tuple[str, str], None] = {}
     removed: dict[str, list[str]] = {}
@@ -165,7 +244,7 @@ def line_changes(diff: str, show: Callable[[str, str], str]) -> list[GateChange]
         numbers[side] += 1
         body = line[1:]
         if side == "+":
-            changes += [GateChange(kind, path, body.strip()[:120]) for kind in weakeners(path, body)]
+            changes += [GateChange(kind, path, body.strip()[:120]) for kind in weakeners(path, body, exclusions)]
         if PurePosixPath(path).name == "pyproject.toml" and body.strip():
             if (side, path) not in texts:
                 texts[side, path] = show(side, paths[side]).splitlines()
