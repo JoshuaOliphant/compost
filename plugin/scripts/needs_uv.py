@@ -6,9 +6,10 @@ import shutil
 import subprocess
 import sys
 
+from jevtools import unavailable
+
 # Set on the re-exec, so a uv run that still lacks the SDK exits instead of re-execing forever.
 MARKER = "COMPOST_UV_REEXEC"
-EXIT_UNAVAILABLE = 3
 
 
 def ensure(
@@ -37,12 +38,9 @@ def ensure(
         if run([uv, "sync", "--quiet", "--script", argv[0]], env=env, check=False).returncode == 0:
             execve(uv, [uv, "run", "--quiet", "--script", argv[0], *argv[1:]], env)
         cause = "uv could not install it"
-    print(
-        f"jev unavailable: {module} is not installed for {sys.executable} and {cause}. "
-        f"Run it as `uv run {argv[0]}`, or make this call yourself.",
-        file=sys.stderr,
+    sys.exit(
+        unavailable.report(f"{module} is not installed for {sys.executable} and {cause}; run it as `uv run {argv[0]}`")
     )
-    sys.exit(EXIT_UNAVAILABLE)
 
 
 ensure()

@@ -146,7 +146,7 @@ the fact the change is safe because of.
 
 9. **Check the comments in the diff.** For Python, run [jev-lint](references/jev-lint.md) over
    the branch first; it reads only Python, so for other languages say so in one line and go
-   straight to the manual pass. If it exits 3 (no key), say so and do the manual pass. Either way, read every
+   straight to the manual pass. If it exits 3 (Jev unavailable), say so and do the manual pass. Either way, read every
    comment the diff adds. Keep only legal or license headers; behavior forced by an external
    dependency, platform, or protocol we cannot reshape; a lint suppression whose rule is wrong for
    that line (one hiding a correctness or safety rule means fixing the code); doc comments that
