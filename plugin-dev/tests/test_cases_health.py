@@ -4,7 +4,6 @@ import io
 import os
 import signal
 import subprocess
-import tempfile
 import time
 from pathlib import Path
 
@@ -311,7 +310,7 @@ def test_held_back_files_keep_their_mode_and_non_ascii_names(case_repo):
         assert not (clone / "tests/run_test.sh").exists()
 
 
-def test_check_cli_without_an_attempt_reports_each_case(case_repo, tmp_path):
+def test_check_cli_without_an_attempt_reports_each_case(case_repo, tmp_path, clones):
     request = tmp_path / "r.md"
     request.write_text("Fix add.")
     for fix in (case_repo.merge, case_repo.breaks_gate):
@@ -323,4 +322,4 @@ def test_check_cli_without_an_attempt_reports_each_case(case_repo, tmp_path):
     assert f"{case_repo.merge[:12]}: healthy" in out.getvalue()
     assert f"{case_repo.breaks_gate[:12]}: unhealthy (Lint: test ! -e BROKEN)" in out.getvalue()
     assert load_case(store_dir(case_repo.path), case_repo.merge[:12]).state == "healthy"
-    assert not list(Path(tempfile.gettempdir()).glob("compost-case-*/calc"))
+    assert not list(clones.glob("compost-case-*/calc"))

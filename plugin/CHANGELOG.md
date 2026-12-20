@@ -14,6 +14,12 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 - The scope agent's fallback of reading hunk headers and the default guide by hand. When `scope.py` fails, or the scope result has no guide, the review stops and returns the problem.
 - The rule prose the workflow restated in its prompts and schema descriptions, and the tests that pinned that prose across files.
 
+## [0.85.1] - 2026-12-19
+
+### Changed
+
+- `scripts/thin.py` marks its Linux-only orphan reaper `# pragma: linux-only`, so compost's own 100% coverage gate can pass on macOS (OLI-515). The code itself runs as before.
+
 ## [0.85.0] - 2026-12-19
 
 ### Changed
