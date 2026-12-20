@@ -13,7 +13,7 @@ from casetools.sandbox import fixed_content
 from casetools.store import Case, git
 
 # The code that judges and runs a trial. A change to any of it starts a new series, even one that changes no verdict.
-SCORER_MODULES = ("score.py", "rules.py", "sandbox.py", "health.py", "trial.py", "capture.py")
+SCORER_MODULES = ("judge.py", "process.py", "rules.py", "sandbox.py", "health.py", "trial.py", "capture.py")
 # The plugin this runner ships in: scripts/casetools/instrument.py, two directories below the plugin root.
 RUNNER = Path(__file__).resolve().parents[2]
 

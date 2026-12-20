@@ -11,10 +11,11 @@ from pathlib import Path
 import evalcases
 import pytest
 from casetools import health, sandbox
-from casetools import score as score_module
+from casetools import judge as judging
+from casetools import process
 from casetools.capture import capture
-from casetools.rules import Gate, Rules
-from casetools.score import run_command, score
+from casetools.judge import NOTHING, Altered, Failed, Judge, NoGates, Setup
+from casetools.process import run_command
 from casetools.store import load_case, store_dir
 from conftest import BASE_TEST, MORE_TEST, dated_commit, run_git
 
@@ -112,7 +113,7 @@ def test_ac6_a_case_with_no_held_back_tests_left_is_unhealthy(case_repo):
 def test_ac9_a_control_that_scores_wrong_names_itself(case_repo, monkeypatch):
     case = captured(case_repo, case_repo.merge)
     case.state = "admitted"
-    monkeypatch.setattr(health, "fix_patch", lambda repo, case, tests=False: b"")
+    monkeypatch.setattr(judging, "fix_patch", lambda repo, case, tests=False: b"")
     health.run_controls(case_repo.path, case)
     assert case.state == "unhealthy"
     assert {k: case.history[-1]["detail"][k] for k in ("control", "expected")} == {
@@ -121,22 +122,19 @@ def test_ac9_a_control_that_scores_wrong_names_itself(case_repo, monkeypatch):
     }
 
 
-def test_ac9_the_scorer_refuses_held_back_tests_removed_after_staging(case_repo):
+def test_ac9_the_scorer_refuses_held_back_tests_a_setup_step_removed(case_repo):
     case = captured(case_repo, case_repo.merge)
-    found = health.scored(
-        case_repo.path,
-        case,
-        Rules.read(case_repo.path, case.fix),
-        case.start,
-        sandbox.fix_patch(case_repo.path, case),
-        tamper=health.delete_first_test(case),
-    )
-    assert (found.solved, found.first_failure) == (False, "held-back tests altered: tests/support.py")
+    doc = (case_repo.path / "docs/agents/testing.md").read_text() + f"\nSetup: `rm {case.tests[0]}`\n"
+    case.fix = dated_commit(case_repo.path, {"docs/agents/testing.md": doc}, "a setup step that removes a test")
+    judge = Judge(case_repo.path, case)
+    found = judge.verdict(judge.reference())
+    assert found == Failed(Altered(("tests/support.py",)), "")
+    assert found.reason == "held-back tests altered: tests/support.py"
 
 
 def test_ac9_a_grader_that_misses_tampering_is_caught_by_the_control(case_repo, monkeypatch):
     case = captured(case_repo, case_repo.merge)
-    monkeypatch.setattr(health, "delete_first_test", lambda case: lambda clone: None)
+    monkeypatch.setattr(judging, "delete_first_test", lambda case: lambda clone: None)
     health.run_controls(case_repo.path, case)
     assert case.history[-1]["detail"]["control"] == "fix with a held-back test deleted"
 
@@ -148,13 +146,14 @@ def test_the_fix_patch_leaves_out_the_held_back_tests(case_repo):
 
 def test_scoring_stops_at_a_failing_setup_step_and_without_gates(case_repo):
     case = captured(case_repo, case_repo.merge)
-    doc = (case_repo.path / "docs/agents/testing.md").read_text() + "\nSetup: `exit 4`\n"
-    with sandbox.clone_at(case_repo.path, case.fix) as clone:
-        assert score(clone, case_repo.path, case, Rules((), (), None, ())).first_failure.startswith("no gates")
-        case.fix = dated_commit(case_repo.path, {"docs/agents/testing.md": doc}, "add a setup step")
-        rules = Rules(Rules.read(case_repo.path, case.fix).setup, (Gate("x", "true"),), None, ())
-        scored = score(clone, case_repo.path, case, rules, only=[])
-        assert scored.first_failure == "setup: exit 4"
+    doc = (case_repo.path / "docs/agents/testing.md").read_text()
+    case.fix = dated_commit(case_repo.path, {"docs/agents/testing.md": "# No gates yet\n"}, "drop the gates")
+    found = Judge(case_repo.path, case).verdict(NOTHING)
+    assert found == Failed(NoGates(), "")
+    assert found.reason == "no gates: docs/agents/testing.md has no Gates table with commands"
+    case.fix = dated_commit(case_repo.path, {"docs/agents/testing.md": doc + "\nSetup: `exit 4`\n"}, "add a setup step")
+    found = Judge(case_repo.path, case).verdict(NOTHING)
+    assert (found, found.reason) == (Failed(Setup("exit 4"), ""), "setup: exit 4")
 
 
 def alive(pid_file: Path) -> bool:
@@ -197,7 +196,7 @@ DETACHED = (
 
 
 def test_a_descendant_that_left_the_group_does_not_hang_the_timeout(tmp_path, monkeypatch):
-    monkeypatch.setattr(score_module, "STOP_WAIT", 0.1)
+    monkeypatch.setattr(process, "STOP_WAIT", 0.1)
     pid = tmp_path / "detached.pid"
     (tmp_path / "detach.py").write_text(DETACHED)
     # The command says it is waiting only once the descendant has left the group, so the timeout always meets one.

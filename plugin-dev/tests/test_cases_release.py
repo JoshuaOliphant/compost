@@ -12,6 +12,7 @@ import pytest
 from casetools import instrument, release, report, store
 from casetools.capture import capture
 from casetools.sandbox import fix_patch
+from casetools.judge import Failed, GateFailed, Solved
 from casetools.trial import Trial
 from conftest import PLUGIN_ROOT, PlannedAgent, commit
 
@@ -74,8 +75,7 @@ def seed(ready: Ready, of: dict, trials: dict[str, list[tuple[bool, float | None
     made = [
         Trial(
             case_id,
-            solved,
-            "solved" if solved else "Suite",
+            Solved("") if solved else Failed(GateFailed("Suite", "pytest"), ""),
             cost_usd=cost,
             seconds=seconds,
             contaminated=False,
