@@ -2,11 +2,30 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.85.3] - 2026-12-19
+## [0.86.1] - 2026-12-19
 
 ### Fixed
 
 - `scripts/gate_drift.py` reports an added line that the repo's own coverage config excludes as a coverage exclusion, as it already did for `pragma: no cover` (OLI-580). It reads every tracked `pyproject.toml`, `.coveragerc.toml`, `.coveragerc`, `setup.cfg` and `tox.ini` at the branch head, in coverage.py's own section order, for `exclude_lines`, `exclude_also`, and the pragma names `coverage-conditional-plugin` rules define. Before, a branch could mark more lines `# pragma: linux-only` and verify's gate-drift check listed nothing. A config coverage.py can't parse adds no patterns. A changed `.coveragerc.toml` is now a gate config change too.
+
+## [0.86.0] - 2026-12-19
+
+### Changed
+
+- `frontier.py` reads every tracker through a new `scripts/tracker.py`, which reads GitHub, GitLab, Linear snapshots and local files into one issue model and decides once per tracker what closed, sub-issue, blocker and parent mean (OLI-557). What `frontier.py issues` and `claim` print is unchanged for issues they already read correctly.
+- `sift.py` lists the backlog through `tracker.py` too, so it reads GitHub and Linear issues by the same rules as `frontier.py` and imports nothing from it (OLI-559).
+- One Linear snapshot shape serves `frontier.py` and `sift.py`: `issues` plus a `blockers` list of named blockers the snapshot holds for their state alone. `frontier.py` now reads `blockers`, so a Done blocker outside the sub-issues counts as done.
+- `sift.py` counts a Linear issue's `Blocked by #n` description lines as blockers, as `frontier.py` does, and notes a GitHub native sub-issue in another repo on stderr; its parent is still skipped as having sub-issues.
+- A Linear snapshot `sift.py` cannot parse is reported as `cannot read the Linear snapshot`, the words `frontier.py` uses.
+- A wrong `--snapshot` pairing (a snapshot with a tracker other than Linear, or Linear without one) makes `frontier.py` exit 2, as `sift.py` already did, instead of 1.
+
+### Fixed
+
+- `frontier.py` no longer reads a `Blocked by #n` line inside fenced code as a blocker. Both scripts strip fences with the same CommonMark reader as eval case capture, so inline code at a line's start opens no fence.
+- `frontier.py` lists a GitHub parent's native sub-issues, after the ones on its checklist; before, a parent without a checklist showed none. A sub-issue in another repo is left out, with a note on stderr.
+- `frontier.py` counts a Linear issue whose state type is `completed` or `canceled` as closed, whatever its state is named.
+- `frontier.py` counts a Linear sub-issue ticked on the parent's checklist as done before its pull request merges, in the `#n`, `OLI-n` and Linear's own `<issue label="OLI-n">` forms (OLI-129). Before, a landed and reviewed sub-issue kept everything it blocked blocked until the merge.
+
 
 ## [0.85.2] - 2026-12-19
 

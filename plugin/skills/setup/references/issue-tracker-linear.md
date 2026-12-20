@@ -54,33 +54,60 @@ reads them.
 - **Progress** is the sub-issues of the parent plus the git log. Commits and pull request bodies
   name the issue (`OLI-<n>`); the issue reaches `Done` when its pull request merges.
 
+## The Linear snapshot
+
+`frontier.py` and `sift.py` cannot call the connector, so the session writes what the connector
+returned to one JSON file in the scratchpad, `{"issues": [...], "blockers": [...]}`, and passes it
+as `--snapshot <file>`. Both scripts read the same shape. Each command's section below lists the
+fields it needs.
+
+- `issues[]`: `identifier`, `state`, `stateType` (optional), `labels`, `title`, `createdAt`,
+  `parent`, `children`, `blockedBy`, `description` (optional), and `comments` (optional,
+  `[{"body", "createdAt"}]`). `parent` is the parent's identifier or `null`. `children` and
+  `blockedBy` are identifiers.
+- `blockers[]`: `identifier`, `state` and `stateType` (optional), for each named blocker that
+  `issues` lacks, such as a closed one or one in another project. A blocker here counts by its
+  state alone and gets no row.
+
+Give `stateType` when the connector does (`backlog`, `unstarted`, `started`, `completed`,
+`canceled`). `completed` and `canceled` count as closed, whatever the state is named. Without
+`stateType`, a state named Done, Canceled, Cancelled or Duplicate is closed. A blocker that the
+snapshot does not hold in a closed state still blocks. `Blocked by #n` lines in a
+`description` count as blockers too. A snapshot is a moment in time: write it fresh before each
+run.
+
 ## Reading states with `frontier.py`
 
-`frontier.py` cannot call the connector, so snapshot first. With the connector, read the parent
-and every sub-issue (`list_issues` with `parentId`, `get_issue` with `includeRelations: true` for
-`blockedBy`, `list_comments` for each), then write one JSON file in the scratchpad:
+Read the parent and every sub-issue with the connector: `list_issues` with `parentId`, `get_issue`
+with `includeRelations: true` for `blockedBy`, and `list_comments` for each. Fill `identifier`,
+`state`, `stateType`, `labels`, `description`, `children`, `blockedBy` and `comments`:
 
 ```json
 {"issues": [
-  {"identifier": "OLI-10", "state": "In Progress", "labels": ["spec"], "description": "...",
-   "children": ["OLI-11", "OLI-12"], "blockedBy": [], "comments": []},
-  {"identifier": "OLI-12", "state": "Todo", "labels": ["ready-for-agent"], "description": "...",
-   "children": [], "blockedBy": ["OLI-11"],
+  {"identifier": "OLI-10", "state": "In Progress", "stateType": "started", "labels": ["spec"],
+   "description": "...", "children": ["OLI-11", "OLI-12"], "blockedBy": [], "comments": []},
+  {"identifier": "OLI-12", "state": "Todo", "stateType": "unstarted", "labels": ["ready-for-agent"],
+   "description": "...", "children": [], "blockedBy": ["OLI-11", "OLI-120"],
    "comments": [{"body": "Started oli-12-slug\n\ncompost-session: s-1a2b", "createdAt": "2026-11-21T06:00:00Z"}]}
+ ],
+ "blockers": [
+  {"identifier": "OLI-120", "state": "Done", "stateType": "completed"}
 ]}
 ```
 
-Include any blocker that is not itself a sub-issue, so a Done one counts. Then run
-`frontier.py issues OLI-10 --tracker linear --snapshot <file>`. A snapshot is a moment in time:
-write it fresh before each run. A branch named `oli-12-slug` or `user/oli-12-slug` (Linear's
-`gitBranchName`) counts as issue 12's branch.
+Keep the parent's `description` as the connector returns it, since a sub-issue ticked on its
+checklist counts as done. Put each blocker that is not itself a sub-issue in `blockers`, so a Done
+one counts as done. Then run `frontier.py issues OLI-10 --tracker linear --snapshot <file>`. A
+branch named `oli-12-slug` or `user/oli-12-slug` (Linear's `gitBranchName`) counts as issue 12's
+branch.
 
 ## Reading the backlog with `sift.py`
 
-`compost:sift` lists what a pass could take with `sift.py`, which cannot call the connector either.
-List the project's open issues (`list_issues` with `team` and `project`, following `cursor`), read
-each Backlog one's relations (`get_issue` with `includeRelations: true`), and write one JSON file
-in the scratchpad:
+`compost:sift` lists what a pass could take with `sift.py`. List the project's open issues
+(`list_issues` with `team` and `project`, following `cursor`), read each Backlog one's relations
+(`get_issue` with `includeRelations: true`), and fill `identifier`, `title`, `description`, `state`,
+`stateType`, `labels`, `createdAt`, `parent`, `children` and `blockedBy`. A `Blocked by #n` line in a
+`description` counts as a blocker on that team's issue n:
 
 ```json
 {"issues": [
@@ -93,15 +120,10 @@ in the scratchpad:
 ]}
 ```
 
-`issues` holds every open issue of the project, and each gets a row. `parent` is the parent's
-identifier or `null`; `children` is the identifiers of its sub-issues when the connector gives
-them, and an issue another one names as its `parent` counts as having sub-issues either way.
-`stateType` is the state's type when the connector gives one (`backlog`, `unstarted`, `started`,
-`completed`, `canceled`); without it the listing goes by the state's name. `blockers` holds each
-named blocker `issues` lacks (a closed one, or one in another project), with its state and nothing
-else: it gets no row. A blocker the snapshot does not hold in a closed state still blocks. Then run
-`sift.py candidates --tracker linear --snapshot <file>`. A snapshot is a moment in time: write it
-fresh for each pass.
+`issues` holds every open issue of the project, and each gets a row; `createdAt` puts the
+candidates in order, so an issue without it stops the listing. An issue that another one names
+as its `parent` counts as having sub-issues, whatever its own `children` say. Then run
+`sift.py candidates --tracker linear --snapshot <file>`.
 
 ## Map operations
 
