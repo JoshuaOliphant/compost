@@ -6,7 +6,7 @@ import json
 import jev
 import pytest
 from conftest import evals_dir
-from jevtools.core import Unavailable
+from jevtools.unavailable import Unavailable
 
 pytestmark = pytest.mark.jev
 
