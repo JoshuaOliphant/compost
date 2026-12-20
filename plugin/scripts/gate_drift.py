@@ -131,27 +131,40 @@ def repo_exclusions(repo, head: str) -> list[re.Pattern]:
 def exclusion_markers(name: str, text: str) -> list[str]:
     """The regexes one coverage config adds to coverage.py's excluded lines: its report's exclude_lines and
     exclude_also, and the pragma names coverage-conditional-plugin's rules define, which that plugin appends to
-    exclude_lines as they are."""
+    exclude_lines as they are. Values of a type coverage.py would reject add nothing."""
     if name == "pyproject.toml":
         try:
-            coverage = tomllib.loads(text).get("tool", {}).get("coverage", {})
+            coverage = toml_table(toml_table(tomllib.loads(text), "tool"), "coverage")
         except tomllib.TOMLDecodeError:
             return []
-        report = coverage.get("report", {})
-        rules = coverage.get("coverage_conditional_plugin", {}).get("rules", {})
-        names = ini_rule_markers(rules) if isinstance(rules, str) else list(rules)
-        return [*report.get("exclude_lines", []), *report.get("exclude_also", []), *names]
+        report = toml_table(coverage, "report")
+        rules = toml_table(coverage, "coverage_conditional_plugin").get("rules")
+        names = ini_rule_markers(rules) if isinstance(rules, str) else list(rules) if isinstance(rules, dict) else []
+        return [*toml_strings(report.get("exclude_lines")), *toml_strings(report.get("exclude_also")), *names]
     parser = configparser.ConfigParser(interpolation=None, strict=False)
     try:
         parser.read_string(text)
     except configparser.Error:
         return []
-    prefix = "" if name == ".coveragerc" else "coverage:"
-    report = parser[prefix + "report"] if parser.has_section(prefix + "report") else {}
-    plugin = prefix + "coverage_conditional_plugin"
-    rules = parser.get(plugin, "rules", fallback="")
-    lines = [*report.get("exclude_lines", "").splitlines(), *report.get("exclude_also", "").splitlines()]
-    return [line.strip() for line in lines if line.strip()] + ini_rule_markers(rules)
+    # coverage.py reads a .coveragerc's [coverage:x] before its [x], and only [coverage:x] elsewhere.
+    prefixes = ("coverage:", "") if name == ".coveragerc" else ("coverage:",)
+
+    def option(section: str, key: str) -> str:
+        return next((parser.get(p + section, key) for p in prefixes if parser.has_option(p + section, key)), "")
+
+    lines = [*option("report", "exclude_lines").splitlines(), *option("report", "exclude_also").splitlines()]
+    return [line.strip() for line in lines if line.strip()] + ini_rule_markers(
+        option("coverage_conditional_plugin", "rules")
+    )
+
+
+def toml_table(data: dict, key: str) -> dict:
+    value = data.get(key)
+    return value if isinstance(value, dict) else {}
+
+
+def toml_strings(value: object) -> list[str]:
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
 
 def ini_rule_markers(rules: str) -> list[str]:

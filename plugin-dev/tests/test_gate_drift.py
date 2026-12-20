@@ -323,10 +323,22 @@ linux-only = "sys_platform != 'linux'"
             id="toml-exclude-also",
         ),
         pytest.param(
-            ".coveragerc", "[report]\nexclude_lines =\n    raise NotImplementedError\n", "    raise NotImplementedError()", id="coveragerc"
+            ".coveragerc",
+            "[report]\nexclude_lines =\n    raise NotImplementedError\n",
+            "    raise NotImplementedError()",
+            id="coveragerc",
         ),
         pytest.param(
-            "setup.cfg", "[coverage:report]\nexclude_also =\n    def __repr__\n", "    def __repr__(self):", id="setup-cfg"
+            ".coveragerc",
+            "[coverage:report]\nexclude_also =\n    if TYPE_CHECKING:\n",
+            "if TYPE_CHECKING:",
+            id="coveragerc-prefixed",
+        ),
+        pytest.param(
+            "setup.cfg",
+            "[coverage:report]\nexclude_also =\n    def __repr__\n",
+            "    def __repr__(self):",
+            id="setup-cfg",
         ),
         pytest.param(
             "tox.ini",
@@ -364,12 +376,19 @@ def test_a_marker_defined_on_the_branch_counts_but_not_on_its_config_line_or_in_
         pytest.param("pyproject.toml", '[tool.coverage.report\nexclude_also = ["if \\\\(x"]\n', id="bad-toml"),
         pytest.param("pyproject.toml", '[tool.coverage.report]\nexclude_also = ["if (x"]\n', id="bad-regex"),
         pytest.param("setup.cfg", "exclude_also = if \\(x\n", id="no-section-header"),
+        pytest.param("pyproject.toml", 'tool = "x"\n', id="tool-not-a-table"),
+        pytest.param("pyproject.toml", '[tool.coverage.report]\nexclude_also = "if"\n', id="exclude-also-not-a-list"),
+        pytest.param(
+            "pyproject.toml", "[tool.coverage.coverage_conditional_plugin]\nrules = 3\n", id="rules-not-a-table"
+        ),
+        pytest.param("pyproject.toml", "[tool.coverage]\nreport = 1\n", id="report-not-a-table"),
     ],
 )
 def test_a_coverage_config_coverage_cannot_read_excludes_nothing(repo, config, text):
     commit(repo, {config: text}, "config")
 
     assert changed(repo, {"src/app.py": "if (x):\n"}) == []
+
 
 def merge_pr(repo, branch: str, files: dict[str, str], subject: str) -> str:
     run_git(repo, "switch", "-q", "-c", branch)
