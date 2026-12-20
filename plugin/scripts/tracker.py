@@ -280,12 +280,19 @@ class _GitHub:
     def _read(self, number: int) -> Thread:
         path = f"repos/{self.repo}/issues/{number}"
         raw = json.loads(self.run(["gh", "api", path]))
-        native: tuple[int, ...] = ()
+        native: list[int] = []
         if (raw.get("sub_issues_summary") or {}).get("total"):
-            native = tuple(sub["number"] for sub in _pages(self.run(["gh", "api", "--paginate", f"{path}/sub_issues"])))
+            for sub in _pages(self.run(["gh", "api", "--paginate", f"{path}/sub_issues"])):
+                if sub.get("repository_url") == raw.get("repository_url"):
+                    native.append(sub["number"])
+                else:
+                    elsewhere = (sub.get("repository_url") or "").removeprefix("https://api.github.com/repos/")
+                    self.notes += (
+                        f"#{number}'s sub-issue {elsewhere}#{sub['number']} is in another repo; it is left out",
+                    )
         lines = self.run(["gh", "api", "--paginate", f"{path}/comments", "--jq", ".[] | {body, created_at}"])
         comments = [json.loads(line) for line in lines.splitlines() if line.strip()]
-        text = _Text.read(raw.get("body") or "", native)
+        text = _Text.read(raw.get("body") or "", tuple(native))
         linked = re.search(r"/issues/(\d+)$", raw.get("parent_issue_url") or "")
         association = raw.get("author_association") or "NONE"
         issue = Issue(
@@ -400,7 +407,8 @@ class _Linear:
             None,
             _linear_key(raw["parent"]) if raw.get("parent") else None,
             tuple(SubIssue(child, child.number in ticked) for child in children),
-            frozenset(_linear_key(blocker) for blocker in raw.get("blockedBy") or []),
+            frozenset(_linear_key(blocker) for blocker in raw.get("blockedBy") or [])
+            | {Key(n, key.team) for n in _blockers(_unfenced(raw.get("description") or ""))},
         )
         comments = tuple(_comment(c["body"], parse_time(c.get("createdAt") or "")) for c in raw.get("comments") or [])
         return Thread(issue, comments)

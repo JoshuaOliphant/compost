@@ -142,7 +142,7 @@ _Avoid_: sweep, sprint.
 
 **Tracker**: the issue tracker a repo records in `docs/agents/issue-tracker.md`: GitHub, GitLab,
 Linear, or local files. Scripts read it through one adapter per tracker, each deciding what closed,
-sub-issue, blocker, and parent mean there, so `frontier.py` and `sift.py` never parse an issue body.
+sub-issue, blocker, and parent mean there, so `frontier.py` never parses an issue body.
 In code: `tracker.py`, its `open_tracker` and `TRACKERS`.
 _Avoid_: forge (a tracker that is not a forge exists), backend, provider.
 

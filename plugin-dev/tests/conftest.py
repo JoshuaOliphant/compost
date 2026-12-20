@@ -646,6 +646,7 @@ class Forge:
         total = len(found.get("sub_issues", []))
         return {
             "number": number,
+            "repository_url": f"https://api.github.com/repos/{found.get('repo', 'me/proj')}",
             "title": f"Issue {number}",
             "body": found["body"],
             "state": found.get("state", "open"),

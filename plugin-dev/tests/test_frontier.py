@@ -211,15 +211,18 @@ def test_cli_issues_ignores_a_blocker_quoted_in_fenced_code(tracker, capsys):
 
 def test_cli_issues_on_github_lists_native_sub_issues_after_the_checklist(capsys):
     native = {
-        1: {"body": "- [x] #10 a", "sub_issues": [10, 11], "comments": []},
+        1: {"body": "- [x] #10 a", "sub_issues": [10, 11, 7], "comments": []},
         10: {"body": "", "comments": []},
         11: {"body": "", "comments": []},
+        7: {"body": "", "repo": "me/other", "comments": []},
     }
     assert frontier.main(["issues", "#1", "--tracker", "github", "--session", "s-me"], Forge(native), NOW) == 0
-    assert capsys.readouterr().out.splitlines() == [
+    out, err = capsys.readouterr()
+    assert out.splitlines() == [
         "#10 done: ticked on the parent",
         "#11 frontier: no branch yet: push one at the feature SHA and post Started",
     ]
+    assert err == "frontier.py: #1's sub-issue me/other#7 is in another repo; it is left out\n"
 
 
 FORK = "origin\tgit@github.com:me/proj.git (fetch)\norigin\tgit@github.com:me/proj.git (push)\n"
@@ -367,7 +370,19 @@ LINEAR_CHECKLIST = (
 @pytest.fixture
 def snapshot(tmp_path):
     started = {"body": "Started oli-12-farewell\n\ncompost-session: s-other", "createdAt": "2026-11-13T11:30:00Z"}
-    children = ["OLI-11", "OLI-12", "OLI-13", "OLI-14", "OLI-99", "OLI-17", "OLI-18", "OLI-19", "OLI-20", "OLI-21"]
+    children = [
+        "OLI-11",
+        "OLI-12",
+        "OLI-13",
+        "OLI-14",
+        "OLI-99",
+        "OLI-17",
+        "OLI-18",
+        "OLI-19",
+        "OLI-20",
+        "OLI-21",
+        "OLI-22",
+    ]
     data = {
         "issues": [
             issue_json("OLI-10", children=children, description=LINEAR_CHECKLIST),
@@ -379,9 +394,10 @@ def snapshot(tmp_path):
             issue_json("OLI-16", comments=[{"body": "Claimed by s-l", "createdAt": "2026-11-13T11:00:00Z"}]),
             issue_json("OLI-17", state="In Review", stateType="started"),
             issue_json("OLI-18", state="Shipped", stateType="completed"),
-            issue_json("OLI-19", blocked_by=["OLI-17", "OLI-18", "OLI-20", "OLI-21"]),
+            issue_json("OLI-19", blocked_by=["OLI-17", "OLI-18", "OLI-20", "OLI-21"], description="Blocked by #12"),
             issue_json("OLI-20"),
             issue_json("OLI-21"),
+            issue_json("OLI-22", state="Won't do", stateType="canceled"),
         ]
     }
     path = tmp_path / "linear.json"
@@ -400,9 +416,10 @@ def test_cli_issues_on_linear_reads_the_snapshot_and_matches_linear_branch_names
         "#14 ready-for-human: needs a person; list it under Risk",
         "#17 done: ticked on the parent",
         "#18 done: closed",
-        "#19 frontier: no branch yet: push one at the feature SHA and post Started",
+        "#19 blocked: waits on #12",
         "#20 done: ticked on the parent",
         "#21 done: ticked on the parent",
+        "#22 done: closed",
     ]
 
 

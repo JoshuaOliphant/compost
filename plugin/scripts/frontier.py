@@ -177,15 +177,19 @@ def main(argv: list[str] | None = None, run: Run = run_command, now: datetime | 
             print(session_id(run))
             return 0
         tracker = open_tracker(args.tracker, run, args.snapshot)
-        for note in tracker.notes:
-            print(f"frontier.py: {note}", file=sys.stderr)
-        if args.command == "issues":
-            family = tracker.family(args.target)
-            for row in states(family, branches(run), args.session or session_id(run), now):
-                branch = f" [{row.branch}]" if row.branch else ""
-                print(f"#{row.number} {row.state}{branch}: {row.why}")
-        else:
-            print(claim_winner(tracker.thread(args.target).comments, now) or "none")
+        try:
+            if args.command == "issues":
+                rows = states(tracker.family(args.target), branches(run), args.session or session_id(run), now)
+                lines = [
+                    f"#{row.number} {row.state}{f' [{row.branch}]' if row.branch else ''}: {row.why}" for row in rows
+                ]
+            else:
+                lines = [claim_winner(tracker.thread(args.target).comments, now) or "none"]
+        finally:
+            for note in tracker.notes:
+                print(f"frontier.py: {note}", file=sys.stderr)
+        for line in lines:
+            print(line)
     except UsageError as error:
         print(f"frontier.py: {error}", file=sys.stderr)
         return 2
