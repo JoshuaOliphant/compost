@@ -12,9 +12,10 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 ### Fixed
 
 - `frontier.py` no longer reads a `Blocked by #n` line inside fenced code as a blocker.
-- `frontier.py` lists a GitHub parent's native sub-issues, after the ones on its checklist; before, a parent without a checklist showed none.
+- `frontier.py` lists a GitHub parent's native sub-issues, after the ones on its checklist; before, a parent without a checklist showed none. A sub-issue in another repo is left out, with a note on stderr.
 - `frontier.py` counts a Linear issue whose state type is `completed` or `canceled` as closed, whatever its state is named.
 - `frontier.py` counts a Linear sub-issue ticked on the parent's checklist as done before its pull request merges, in the `#n`, `OLI-n` and Linear's own `<issue label="OLI-n">` forms (OLI-129). Before, a landed and reviewed sub-issue kept everything it blocked blocked until the merge.
+
 ## [0.84.1] - 2026-12-19
 
 ### Fixed
