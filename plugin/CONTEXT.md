@@ -139,3 +139,15 @@ batch label, built by `compost:implement` to one draft pull request. One is open
 later pass resumes one left unfinished.
 In code: `sift.py`'s `batch` rows.
 _Avoid_: sweep, sprint.
+
+**Covering tests**: the tests one mutant runs against. For a line that coverage credits to tests,
+they are the tests that ran it. For a line no test runs, such as a constant set at import, they are
+a fallback: the module's selected tests for `thin.py matrix`, the whole suite for `thin.py survivors`.
+In code: `Mutant.covering`, and `covering` in a matrix or survivor row.
+_Avoid_: killers (those are the covering tests that failed), affected tests.
+
+**Outcome**: what one mutant's run came to: `killed` (with the tests that failed), `survived`,
+`timed_out`, or `crashed` (no report, or a collection error). A timeout or a crash is no test's
+verdict: matrix credits it to every covering test, and survivors counts it apart from kills.
+In code: `thin.py`'s `Outcome` and `outcome()`.
+_Avoid_: result, status, verdict (that is `thin.py verdict`'s keep / redundant / kills-nothing).
