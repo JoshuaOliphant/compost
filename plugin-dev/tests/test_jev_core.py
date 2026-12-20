@@ -155,6 +155,7 @@ def test_open_client_sends_the_hooks_request_to_the_configured_server(tmp_path, 
         answers = asyncio.run(ask())
     finally:
         server.shutdown()
+        server.server_close()
     assert answers.noul("flag") == REQUEST["response"]["answers"]["flag"]["noul"]
     assert OllayaStandIn.seen == [{"path": sent["path"], "authorization": authorization, "body": sent["body"]}]
 
