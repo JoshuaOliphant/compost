@@ -5,12 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 
 from casetools.gates import gate_commands, held_back_command, setup_commands
 from casetools.sandbox import fixed_content
 from casetools.store import Case, git
+from casetools.trial import Session
 
 # The code that judges and runs a trial. A change to any of it starts a new series, even one that changes no verdict.
 SCORER_MODULES = ("score.py", "gates.py", "sandbox.py", "health.py", "trial.py", "capture.py")
@@ -66,39 +67,11 @@ def agent_settings(command: list[str], model: str | None, timeout: float) -> dic
     return {"model": model, "timeout": timeout, "command": kept}
 
 
-def events(transcript: str) -> Iterator[dict]:
-    """Each stream-json object in the transcript. A line that is not one is skipped, whatever makes it unreadable."""
-    for line in transcript.splitlines():
-        try:
-            event = json.loads(line)
-        except (ValueError, RecursionError):
-            continue
-        if isinstance(event, dict):
-            yield event
-
-
-def init_of(transcript: str) -> dict:
-    """The first stream-json `system` line that names a model: the session's own, printed before any helper runs."""
-    named = (event for event in events(transcript) if event.get("type") == "system")
-    return next((event for event in named if isinstance(event.get("model"), str)), {})
-
-
-def broke(transcript: str) -> str | None:
-    """Why the session behind a transcript is no measurement of the plugin: it printed no stream-json `result` line (it
-    died or never started), or its last one says the session ended in an error, as an API error does. None when the
-    session ran to an end of its own, whatever it solved."""
-    results = [event for event in events(transcript) if event.get("type") == "result"]
-    if not results:
-        return "the agent printed no result line"
-    return "the agent's session ended in an error" if results[-1].get("is_error") is True else None
-
-
-def reported(transcripts: list[Path]) -> dict:
-    """The main model and the Claude Code version the transcripts report: None when none says, and every distinct value
+def reported(sessions: list[Session]) -> dict:
+    """The main model and the Claude Code version the sessions report: None when none says, and every distinct value
     when trials disagree, so a run that switched model midway never reads as measured on one."""
-    found = [init_of(path.read_text(errors="replace")) for path in transcripts]
-    models = sorted({event["model"] for event in found if event})
-    versions = sorted({str(event["claude_code_version"]) for event in found if event.get("claude_code_version")})
+    models = sorted({session.model for session in sessions if session.model})
+    versions = sorted({session.claude_code for session in sessions if session.claude_code})
     return {"model": ", ".join(models) or None, "claude_code": ", ".join(versions) or None}
 
 
