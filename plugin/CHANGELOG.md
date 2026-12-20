@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.84.1] - 2026-12-19
+
+### Changed
+
+- `/compost:review-changes` reads the spec through one `readSpec(text)` in the workflow script (OLI-569). It lists the AC-N, says which criteria a piece of text names, settles the reviewer's elsewhere entries against the repo under review, and lists the criteria nothing mapped. Reviews behave as before: every status string, refusal reason and skeptic prompt is unchanged. The placement, fence and heading rules are now tested directly on spec text, not through a whole workflow run.
+
 ## [0.84.0] - 2026-12-18
 
 ### Added

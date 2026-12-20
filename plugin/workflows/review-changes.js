@@ -500,10 +500,10 @@ const SEVERITY_RUBRIC = `- blocker: wrong behaviour, a missing or broken AC-N, a
 - major: a real cost the code will pay later: a leaky interface, a domain term used wrongly, a decision that contradicts an ADR, an unhandled failure at a boundary, a doc the diff left wrong.
 - minor: a judgement call worth a sentence, such as a baseline smell.`
 
-function skepticPrompt(axis, finding, elsewhere) {
+function skepticPrompt(axis, finding, elsewhereNote) {
   const location = finding.line === null ? finding.file : `${finding.file}:${finding.line}`
-  const placed = elsewhere.length
-    ? `${IN_REPO} The spec places ${elsewhereNote(elsewhere)} in another repository, so this diff cannot meet them: a finding that one of them is missing here is refuted. Every other AC-N belongs to this repo.\n`
+  const placed = elsewhereNote
+    ? `${IN_REPO} The spec places ${elsewhereNote} in another repository, so this diff cannot meet them: a finding that one of them is missing here is refuted. Every other AC-N belongs to this repo.\n`
     : ''
   const specText = axis.name === 'Spec' ? `\nThe spec the finding was judged against:\n${specDoc.text}\n${SPEC_ONLY}\n${placed}` : ''
   const ruled = prior
@@ -528,10 +528,10 @@ ${SEVERITY_RUBRIC}${guide.failure ? `\nThe review guide's Failure section says w
 Grade the kind of harm that happens, not its likelihood: data loss on a rare path is still data loss, and a short window or an unlikely input is no reason to grade lower. The claimed harm in a smaller form (one row lost, not all) is a lower grade, not a refute. To lower it more than one step, give in limit the file:line of the guard, caller, or flow that caps the harm; without one it drops one step. Say whether this diff introduced the defect: it did not only when the claimed harm happens the same way at the base (git show <base>:<path>); a diff that adds the path, caller, or input reaching an older line, or adds a check that misses it, introduced it, whatever line it sits on. When you can't tell whether the claimed harm happens, say unsure.`
 }
 
-async function judge(axis, finding, index, elsewhere) {
+async function judge(axis, finding, index, elsewhereNote) {
   const votes = await parallel(
     Array.from({ length: skepticsPerFinding }, (_, vote) => () =>
-      agent(inDir(skepticPrompt(axis, finding, elsewhere)), {
+      agent(inDir(skepticPrompt(axis, finding, elsewhereNote)), {
         label: `${axis.name} skeptic ${index + 1}.${vote + 1}`,
         phase: axis.name,
         schema: VERDICT_SCHEMA,
@@ -639,84 +639,95 @@ const light = !forceFull
   && risk.structural === false
 
 const FILE_LINE = /[\w./-]+(:|#L)\d+/
-const specAcs = [...new Set(String(specDoc.text || '').match(/\bAC-\d+\b/g) || [])]
-  .map(id => ({ id, named: new RegExp(`\\b${id}\\b`) }))
+const specReading = readSpec(specDoc.text)
 
-const specLines = String(specDoc.text || '').split('\n')
-// Lines inside a fenced code block, so a shell comment there ("# install the CLI") is never read as a heading. A
-// heading, like a fence, is indented at most three spaces.
-const fencedLines = fencedLineSet(specLines)
-const headingLevel = (line, i) => (fencedLines.has(i) ? 0 : ((line.match(/^ {0,3}(#{1,6})\s/) || [])[1] || '').length)
+// A spec's acceptance criteria, and the repository it places each in, read from its markdown.
+function readSpec(text) {
+  const lines = String(text || '').split('\n')
+  const criteria = [...new Set(String(text || '').match(/\bAC-\d+\b/g) || [])]
+  const named = new Map(criteria.map(id => [id, new RegExp(`\\b${id}\\b`)]))
+  const names = (id, mention) => named.get(id).test(String(mention))
+  // Lines inside a fenced code block, so a shell comment there ("# install the CLI") is never read as a heading. A
+  // heading, like a fence, is indented at most three spaces.
+  const fenced = fencedLineSet(lines)
+  const headingLevel = (line, i) => (fenced.has(i) ? 0 : ((line.match(/^ {0,3}(#{1,6})\s/) || [])[1] || '').length)
 
-// The line that defines an AC-N: one it leads, after markup only ("#### AC-3", "- **AC-3** Given"), or one where its id
-// is followed by a colon ("- web-ui: AC-3:"), so a story or another criterion that mentions it first does not decide
-// where it lives. Without one, its first mention. Lines in a code fence (sample output) count only when nothing else does.
-function definitionOf(ac) {
-  const leads = new RegExp(`^(\\s|#|[-*+]|\\[[ xX]\\]|\\d+\\.)*${ac.named.source}`)
-  const colon = new RegExp(`${ac.named.source}\\**\\s*:`)
-  const prose = (line, i) => !fencedLines.has(i)
-  const at = specLines.findIndex((line, i) => prose(line, i) && (leads.test(line) || colon.test(line)))
-  if (at >= 0) return at
-  const mention = specLines.findIndex((line, i) => prose(line, i) && ac.named.test(line))
-  return mention >= 0 ? mention : specLines.findIndex(line => ac.named.test(line))
-}
+  // The line that defines an AC-N: one it leads, after markup only ("#### AC-3", "- **AC-3** Given"), or one where its id
+  // is followed by a colon ("- web-ui: AC-3:"), so a story or another criterion that mentions it first does not decide
+  // where it lives. Without one, its first mention. Lines in a code fence (sample output) count only when nothing else does.
+  function definitionOf(id) {
+    const leads = new RegExp(`^(\\s|#|[-*+]|\\[[ xX]\\]|\\d+\\.)*${named.get(id).source}`)
+    const colon = new RegExp(`${named.get(id).source}\\**\\s*:`)
+    const prose = (line, i) => !fenced.has(i)
+    const at = lines.findIndex((line, i) => prose(line, i) && (leads.test(line) || colon.test(line)))
+    if (at >= 0) return at
+    const mention = lines.findIndex((line, i) => prose(line, i) && names(id, line))
+    return mention >= 0 ? mention : lines.findIndex(line => names(id, line))
+  }
 
-// The spec text that can place an AC-N in a repo: its defining line before its id, and the headings over that line.
-function placementOf(ac) {
-  const at = definitionOf(ac)
-  const placing = [specLines[at].slice(0, specLines[at].search(ac.named))]
-  let level = headingLevel(specLines[at], at) || 7
-  for (let i = at - 1; i >= 0; i--) {
-    const line = specLines[i]
-    const own = headingLevel(line, i)
-    if (own && own < level) {
-      placing.push(line)
-      level = own
+  // The spec text that can place an AC-N in a repo: its defining line before its id, and the headings over that line.
+  function placementOf(id) {
+    const at = definitionOf(id)
+    const placing = [lines[at].slice(0, lines[at].search(named.get(id)))]
+    let level = headingLevel(lines[at], at) || 7
+    for (let i = at - 1; i >= 0; i--) {
+      const own = headingLevel(lines[i], i)
+      if (own && own < level) {
+        placing.push(lines[i])
+        level = own
+      }
     }
+    return placing
   }
-  return placing
-}
 
-const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const namesRepo = (text, repo) => new RegExp(`(^|[^\\w./-])${escapeRegExp(repo)}($|[^\\w./-])`, 'i').test(text)
-// A fork can share its upstream's name, and its origin is the fork: compare names alone, and on a tie judge the AC-N here.
-const repoName = repo => repo.toLowerCase().split('/').pop()
+  const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const namesRepo = (text, repo) => new RegExp(`(^|[^\\w./-])${escapeRegExp(repo)}($|[^\\w./-])`, 'i').test(text)
+  // A fork can share its upstream's name, and its origin is the fork: compare names alone, and on a tie judge the AC-N here.
+  const repoName = repo => repo.toLowerCase().split('/').pop()
 
-// Returns why the spec does not place this AC-N in that other repo, or '' when it does.
-function elsewhereRefusal(ac, repo) {
-  if (!repoUnderReview) return 'the repo under review is unknown'
-  if (!repo) return 'it names no repo'
-  if (repoName(repo) === repoName(repoUnderReview)) return `${repo} is the repo under review`
-  if (!placementOf(ac).some(text => namesRepo(text, repo))) {
-    return `the spec does not place it in ${repo} (on its defining line before its id, or in a heading over that line)`
+  function refusal(id, repo, repoUnderReview) {
+    if (!repoUnderReview) return 'the repo under review is unknown'
+    if (!repo) return 'it names no repo'
+    if (repoName(repo) === repoName(repoUnderReview)) return `${repo} is the repo under review`
+    if (!placementOf(id).some(text => namesRepo(text, repo))) {
+      return `the spec does not place it in ${repo} (on its defining line before its id, or in a heading over that line)`
+    }
+    return ''
   }
-  return ''
-}
 
-// Splits the reviewer's elsewhere list into the entries the spec backs and the first reason each other AC-N was refused.
-function partitionElsewhere(entries) {
-  const accepted = []
-  const refused = {}
-  for (const entry of Array.isArray(entries) ? entries : []) {
-    const ac = specAcs.find(known => entry && known.id.toLowerCase() === String(entry.ac || '').trim().toLowerCase())
-    if (!ac || accepted.some(kept => kept.ac === ac.id)) continue
-    const repo = String(entry.repo || '').trim()
-    const why = elsewhereRefusal(ac, repo)
-    if (!why) accepted.push({ ac: ac.id, repo })
-    else if (!refused[ac.id]) refused[ac.id] = why
+  // The accepted AC-N grouped by repo, in the order the reviewer listed them, under each repo's first spelling.
+  function noteOf(accepted) {
+    const groups = new Map()
+    for (const { ac, repo } of accepted) {
+      const key = repo.toLowerCase()
+      if (!groups.has(key)) groups.set(key, { repo, acs: [] })
+      groups.get(key).acs.push(ac)
+    }
+    return [...groups.values()].map(group => `${group.acs.join(', ')} (${group.repo})`).join('; ')
   }
-  return { accepted, refused }
-}
 
-// Groups the accepted AC-N by repo, in the order the reviewer listed them, under each repo's first spelling.
-function elsewhereNote(accepted) {
-  const groups = new Map()
-  for (const { ac, repo } of accepted) {
-    const key = repo.toLowerCase()
-    if (!groups.has(key)) groups.set(key, { repo, acs: [] })
-    groups.get(key).acs.push(ac)
+  // Splits the reviewer's elsewhere list into the entries the spec backs and the first reason each other AC-N was refused.
+  function placeElsewhere(entries, repoUnderReview) {
+    const accepted = []
+    const refused = {}
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      const id = criteria.find(known => entry && known.toLowerCase() === String(entry.ac || '').trim().toLowerCase())
+      if (!id || accepted.some(kept => kept.ac === id)) continue
+      const repo = String(entry.repo || '').trim()
+      const why = refusal(id, repo, repoUnderReview)
+      if (!why) accepted.push({ ac: id, repo })
+      else if (!refused[id]) refused[id] = why
+    }
+    return { accepted, refused, note: noteOf(accepted) }
   }
-  return [...groups.values()].map(group => `${group.acs.join(', ')} (${group.repo})`).join('; ')
+
+  return {
+    criteria,
+    namedIn: mention => criteria.filter(id => names(id, mention)),
+    placeElsewhere,
+    unmapped: (mentions, placement) => criteria
+      .filter(id => !mentions.some(mention => names(id, mention)) && !placement.accepted.some(entry => entry.ac === id)),
+  }
 }
 
 // Returns why the reviewer's record of what it checked falls short, or '' when it holds.
@@ -737,10 +748,7 @@ function uncheckedReason(axis, review, placed, kept) {
   if (axis.name !== 'Spec') return ''
   // A finding about an AC-N (one with no line to cite, or one only partly met) maps it too. Its claim must
   // name the AC-N: evidence quotes AC-Ns in passing, which says nothing about whether they were checked.
-  const named = [...cited.map(entry => entry.item), ...kept.map(f => f.claim)].map(String)
-  const unmapped = specAcs
-    .filter(ac => !named.some(text => ac.named.test(text)) && !placed.accepted.some(entry => entry.ac === ac.id))
-    .map(ac => ac.id)
+  const unmapped = specReading.unmapped([...cited.map(entry => entry.item), ...kept.map(f => f.claim)], placed)
   const refusals = unmapped.filter(id => placed.refused[id]).map(id => `refused ${id} elsewhere: ${placed.refused[id]}`)
   if (!unmapped.length) return ''
   return `the reviewer did not map ${unmapped.join(', ')} to the code${refusals.length ? ` (${refusals.join('; ')})` : ''}`
@@ -753,16 +761,16 @@ async function settleAxis(review, axis) {
   }
   if (!review) return failedAxis(axis.name, 'the reviewer did not return')
   // A failed record fails the axis but keeps its findings: losing a real blocker is worse than a skimpy review.
-  const placed = axis.name === 'Spec' ? partitionElsewhere(review.elsewhere) : null
+  const placed = axis.name === 'Spec' ? specReading.placeElsewhere(review.elsewhere, repoUnderReview) : null
   review = { ...review, findings: review.findings.map(finding => ({ ...finding, file: repoPath(finding.file) })) }
-  const notVerifiableHere = placed && placed.accepted.length ? `; not verifiable here: ${elsewhereNote(placed.accepted)}` : ''
+  const notVerifiableHere = placed && placed.note ? `; not verifiable here: ${placed.note}` : ''
   const skippedOut = review.findings.filter(finding => skippedFiles.has(finding.file))
   const skipOutNote = skippedOut.length ? `, ${skippedOut.length} in skipped files dropped` : ''
   const routed = routePreExisting(review.findings.filter(finding => !skippedOut.includes(finding)))
   const { preExisting } = routed
   // On a re-review, a finding at a line nobody touched since the last round was that round's to raise; a Spec
   // finding that names an AC-N stays, since Spec maps every AC-N across the whole branch every round.
-  const namesAc = finding => axis.name === 'Spec' && specAcs.some(ac => ac.named.test(String(finding.claim)))
+  const namesAc = finding => axis.name === 'Spec' && specReading.namedIn(finding.claim).length > 0
   const outsideDelta = delta && delta.used
     ? routed.kept.filter(finding => typeof finding.line === 'number' && !namesAc(finding) && !isChanged(delta.changed, finding.file, finding.line))
     : []
@@ -774,7 +782,7 @@ async function settleAxis(review, axis) {
   const unverified = kept
     .filter(finding => !worthSkeptic(finding))
     .map(finding => ({ ...finding, unverified: true }))
-  const judged = (await pipeline(serious, (finding, _item, index) => judge(axis, finding, index, placed ? placed.accepted : [])))
+  const judged = (await pipeline(serious, (finding, _item, index) => judge(axis, finding, index, placed ? placed.note : '')))
     .map((j, i) => j || unjudgedAfterThrow(serious[i]))
   const withVerdict = verdict => judged.filter(j => j.verdict === verdict)
   const unjudged = withVerdict('unjudged')
