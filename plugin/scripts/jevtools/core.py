@@ -46,30 +46,37 @@ class Unavailable(Exception):
     """Jev cannot answer (no key, or the API failed); callers fall back to their own judgment."""
 
 
+def model_of(chosen: str | None) -> str:
+    return chosen or DEFAULT_MODEL
+
+
+def url_of(base: str | None) -> str:
+    return (base or TYPESAFE_URL).rstrip("/")
+
+
 def model() -> str:
-    return os.environ.get(MODEL_VAR) or DEFAULT_MODEL
+    return model_of(os.environ.get(MODEL_VAR))
 
 
 def base_url() -> str:
-    return (os.environ.get(BASE_URL_VAR) or TYPESAFE_URL).rstrip("/")
+    return url_of(os.environ.get(BASE_URL_VAR))
 
 
 def carries_key(url: str) -> bool:
     """Whether the option's key may go to `url`: over HTTPS, or to this machine. Plain HTTP elsewhere would expose it."""
+    # A URL this can't read gets the placeholder, as the hook's URL parser refuses it. Before 3.11.4, urlsplit
+    # passes a bracketed host it can't read on to is_this_machine.
     try:
         parsed = urlsplit(url)
+        return parsed.scheme == "https" or parsed.hostname == "localhost" or is_this_machine(parsed.hostname or "")
     except ValueError:
         return False
-    if parsed.scheme == "https":
-        return True
-    host = parsed.hostname or ""
-    return host == "localhost" or is_this_machine(host)
 
 
 def is_this_machine(host: str) -> bool:
     """Whether `host` is ::1 or in 127.0.0.0/8, read as a URL parser reads it: the hook only sees Node's normalised
-    host, where 127.1, 0x7f.1 and 2130706433 are 127.0.0.1. Only urlsplit's checked IPv6 hosts hold a colon. An
-    IPv4-mapped or zoned address is not this machine on either side.
+    host, where 127.1, 0x7f.1 and 2130706433 are 127.0.0.1. An IPv4-mapped or zoned address is not this machine on
+    either side. A host with a colon that is no IPv6 address raises ValueError.
     """
     if ":" in host:
         return ipaddress.IPv6Address(host) == IPV6_LOOPBACK
@@ -109,8 +116,7 @@ def server_for(base: str | None, chosen: str | None, key: str | None) -> Server 
 
     None is TypeSafe without a key, which would refuse the request. serverFor in hooks/skill-drift.ts decides the same.
     """
-    url = (base or TYPESAFE_URL).rstrip("/")
-    model = chosen or DEFAULT_MODEL
+    url, model = url_of(base), model_of(chosen)
     if url == TYPESAFE_URL:
         return Server(url, model, key) if key else None
     return Server(url, model, key if key and carries_key(url) else LOCAL_KEY)
