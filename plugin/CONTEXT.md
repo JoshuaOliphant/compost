@@ -149,5 +149,5 @@ _Avoid_: killers (those are the covering tests that failed), affected tests.
 **Outcome**: what one mutant's run came to: `killed` (with the tests that failed), `survived`,
 `timed_out`, or `crashed` (no report, or a collection error). A timeout or a crash is no test's
 verdict: matrix credits it to every covering test, and survivors counts it apart from kills.
-In code: `thin.py`'s `Outcome` and `outcome()`.
+In code: `thin.py`'s `Outcome` and `outcome_of()`.
 _Avoid_: result, status, verdict (that is `thin.py verdict`'s keep / redundant / kills-nothing).

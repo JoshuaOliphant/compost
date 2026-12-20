@@ -551,12 +551,17 @@ class Outcome:
     failed: tuple[str, ...] = ()
 
 
-def outcome(result: Report | TimedOut | None) -> Outcome:
-    if isinstance(result, TimedOut):
+def outcome_of(report: Report | TimedOut | None) -> Outcome:
+    if isinstance(report, TimedOut):
         return Outcome("timed_out")
-    if result is None or result.strays:  # no report, or a collection error: the run broke before any test judged
+    if report is None or report.strays:  # no report, or a collection error: the run broke before any test judged
         return Outcome("crashed")
-    return Outcome("killed", tuple(sorted(result.failed))) if result.failed else Outcome("survived")
+    return Outcome("killed", tuple(sorted(report.failed))) if report.failed else Outcome("survived")
+
+
+def covering_tests(planned: list[Mutant]) -> list[str]:
+    """Every test some planned mutant runs: what the baseline must see pass."""
+    return sorted({test for mutant in planned for test in mutant.covering})
 
 
 def run_mutants(planned: list[Mutant], pytest_args: list[str], timeout: float, workers: int, *, every_killer: bool,
@@ -568,11 +573,11 @@ def run_mutants(planned: list[Mutant], pytest_args: list[str], timeout: float, w
     jobs = [(mutant.module, mutant.source, list(mutant.covering)) for mutant in planned]
     args = pytest_args if every_killer else [*pytest_args, "-x"]
 
-    def finished(index: int, result: Report | TimedOut | None) -> None:
+    def finished(index: int, report: Report | TimedOut | None) -> None:
         if on_outcome:
-            on_outcome(index, outcome(result))
+            on_outcome(index, outcome_of(report))
 
-    return [outcome(result) for result in fork_runs(jobs, args, timeout, workers, finished)]
+    return [outcome_of(report) for report in fork_runs(jobs, args, timeout, workers, finished)]
 
 
 JOURNAL = "matrix.jsonl"  # where `matrix` journals its rows, beside the contexts file it reads
@@ -610,7 +615,7 @@ def kill_matrix(selected: list[str], planned: list[Mutant], pytest_args: list[st
     """
     if not planned:  # with no node ids, pytest would run the whole suite
         return {"selected": selected, "mutants": []}
-    everyone = sorted({test for mutant in planned for test in mutant.covering})
+    everyone = covering_tests(planned)
     timeout = check_baseline(everyone, pytest_args, timeout)
     made = [mutant.row() for mutant in planned]
     earlier = {mutant_id(row): row for row in resume}
@@ -635,13 +640,13 @@ def kill_matrix(selected: list[str], planned: list[Mutant], pytest_args: list[st
     todo = [index for index, row in enumerate(rows) if row is None]
     done = 0
 
-    def finished(index: int, result: Outcome) -> None:
+    def finished(index: int, outcome: Outcome) -> None:
         nonlocal done
         row = made[todo[index]]
-        broke = result.kind in ("crashed", "timed_out")  # a broken run kills every covering test
-        row["killers"] = row["covering"] if broke else list(result.failed)
+        broke = outcome.kind in ("crashed", "timed_out")  # a broken run kills every covering test
+        row["killers"] = row["covering"] if broke else list(outcome.failed)
         if broke:
-            row[result.kind] = True
+            row[outcome.kind] = True
         rows[todo[index]] = row
         if journal is not None:
             with journal.open("a") as out:
@@ -708,11 +713,11 @@ def survivors(planned: list[Mutant], pytest_args: list[str], timeout: float | No
     """Run each planned mutant, stopping at its first failing test, and report the ones no test notices."""
     limit = 0.0
     if planned:  # with no node ids, the baseline would run the whole suite
-        limit = check_baseline(sorted({test for mutant in planned for test in mutant.covering}), pytest_args, timeout)
+        limit = check_baseline(covering_tests(planned), pytest_args, timeout)
     outcomes = defaultdict(list)
-    for mutant, result in zip(planned, run_mutants(planned, pytest_args, limit, workers, every_killer=False)):
+    for mutant, outcome in zip(planned, run_mutants(planned, pytest_args, limit, workers, every_killer=False)):
         row = mutant.row()
-        kind = {"timed_out": "timeouts"}.get(result.kind, result.kind)
+        kind = {"timed_out": "timeouts"}.get(outcome.kind, outcome.kind)
         if kind == "survived" and is_string(row):
             kind = "survived_strings"
         outcomes[kind].append(row)
