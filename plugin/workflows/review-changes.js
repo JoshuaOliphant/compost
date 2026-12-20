@@ -227,15 +227,17 @@ const VERDICT_SCHEMA = {
 }
 
 // A task sheet: one `Label: value` fact a line, every label named in the agent's definition, which holds every rule.
-// An empty value is left out, so an optional fact is there or not; a list or a multi-line value is indented below its label.
+// An empty value is left out, so an optional fact is there or not. A list, and a multi-line value, sit indented below
+// the label, a list item's own further lines deeper than the next item's start.
 function task(lines) {
   const present = value => value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0)
+  const indented = (text, first, rest) => text.split('\n').map((line, i) => (line ? `${i ? rest : first}${line}` : '')).join('\n')
   return lines
     .filter(([, value]) => present(value))
     .map(([label, value]) => {
-      const text = Array.isArray(value) ? value.join('\n') : String(value)
-      if (!text.includes('\n')) return `${label}: ${text}`
-      return `${label}:\n${text.split('\n').map(line => (line ? `  ${line}` : '')).join('\n')}`
+      if (Array.isArray(value)) return `${label}:\n${value.map(item => indented(String(item), '  ', '    ')).join('\n')}`
+      const text = String(value)
+      return text.includes('\n') ? `${label}:\n${indented(text, '  ', '  ')}` : `${label}: ${text}`
     })
     .join('\n')
 }
@@ -388,7 +390,7 @@ function reviewerTask(axes, light) {
     ['Checkout', dir],
     ['Axes', names.join(', ')],
     ['Light review', light ? 'yes' : ''],
-    ['Repo', repoUnderReview],
+    ['Repo', repoUnderReview || 'unknown'],
     ['Diff', scope.diffCommand],
     ['Read files at', readAt],
     ['Commits', scope.commits],
@@ -414,7 +416,7 @@ function skepticTask(axis, finding, elsewhere) {
   return task([
     ['Checkout', dir],
     ['Axis', axis.name],
-    ['Repo', repoUnderReview],
+    ['Repo', repoUnderReview || 'unknown'],
     ['Diff', scope.diffCommand],
     ['Read files at', readAt],
     ['Finding', `${finding.severity} at ${finding.line === null ? finding.file : `${finding.file}:${finding.line}`}`],

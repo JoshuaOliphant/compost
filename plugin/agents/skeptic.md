@@ -29,7 +29,8 @@ value is indented below its label.
 - `Elsewhere`: each AC-N the spec places in another repository, with that repo. This diff cannot
   meet them, so a finding that one is missing here is refuted; every other AC-N belongs here.
 - `Earlier rulings`: the last round's findings with their rulings. A finding that repeats one
-  pushed back on there is refuted, unless the code it cites changed since `Changed since`.
+  pushed back on there is refuted, unless the code it cites changed since `Changed since`, or,
+  without that fact, since the last round as the rulings describe it.
 - `Changed since`: the head the last round reviewed.
 
 ## Refuting

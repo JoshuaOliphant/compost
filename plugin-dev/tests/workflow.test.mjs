@@ -85,7 +85,7 @@ test('scope rates files by structural risk and reviewers read the riskiest first
 
 test('when scope cannot rate the files, they keep scope order and structural risk is unknown', async () => {
   const plain = await run({}, reviewers())
-  assert.match(plain.prompts['Standards reviewer'], /^Changed files: app\/export\.py$/m)
+  assert.match(plain.prompts['Standards reviewer'], /^Changed files:\n  app\/export\.py$/m)
   assert.deepEqual(plain.result.risk, { ranked: false, structural: null, files: [], problem: 'the scoping agent returned no risk ranking' })
   const failedRisk = { ranked: false, structural: false, files: [], problem: 'could not read app/export.py' }
   const failed = await run({}, reviewers({ scope: { ...SCOPE, risk: failedRisk } }))
@@ -278,7 +278,7 @@ test('a REVIEW.md sets what failure means, the minor cap, and what to skip, and 
 
 test('the guide and the standards come from the base, so a branch is not judged by its own edits to them', async () => {
   const { prompts } = await run({}, reviewers({ scope: { ...SCOPE, guide: GUIDE } }))
-  assert.match(prompts['Standards reviewer'], /^Standards sources at base: CLAUDE\.md$/m)
+  assert.match(prompts['Standards reviewer'], /^Standards sources at base:\n  CLAUDE\.md$/m)
   assert.doesNotMatch(prompts['Spec reviewer'], /Standards sources/)
   assert.match(prompts['Standards reviewer'], new RegExp(`^Diff: git diff bbb\\.\\.\\.hhh$`, 'm'), 'the diff names the base the sources are read at')
 })
@@ -366,6 +366,9 @@ test('each check in the base REVIEW.md is listed triggered or not, with why, and
   assert.ok(standards.includes('- **csv-escaping**: Trigger: the diff writes CSV. Check: is every field escaped? Source: #12. (triggered: app/export.py adds csv.writer at +12)'))
   assert.ok(standards.includes('- Unbolded check: Trigger: anything. Check: holds? Source: #20. (triggered: the scoping agent gave no decision on it, so it runs)'))
   assert.doesNotMatch(standards, /reading-list-order|a duplicate name/)
+  const twoLines = TRIGGERS.map(entry => (entry.name === 'csv-escaping' ? { ...entry, why: 'app/export.py:12 writes CSV\napp/export.py:20 too' } : entry))
+  const wrapped = await run({ issue: 7 }, reviewers({ scope: { ...SCOPE, guide: CHECKS_GUIDE, triggers: twoLines }, standards: { findings: [], checked: CHECK_ANSWERS } }))
+  assert.ok(wrapped.prompts['Standards reviewer'].includes('Source: #12. (triggered: app/export.py:12 writes CSV\n    app/export.py:20 too)\n  - '), 'a list item\'s own lines sit deeper than the next item')
   assert.doesNotMatch(prompts['Spec reviewer'], /csv-escaping/)
   assert.equal(result.complete, true)
 
@@ -447,7 +450,7 @@ test('findings in files the guide skips are dropped before any skeptic, and revi
     scope: { ...SCOPE, files: ['app/export.py', 'requirements.lock'], skipped: ['requirements.lock'] },
     standards: { findings: [BLOCKER, lockFinding], checked: STANDARDS_CHECKED },
   }))
-  assert.match(prompts['Standards reviewer'], /^Skipped files: requirements\.lock$/m)
+  assert.match(prompts['Standards reviewer'], /^Skipped files:\n  requirements\.lock$/m)
   assert.deepEqual(result.standards.survivors.map(f => f.file), ['app/export.py'])
   assert.equal(Object.keys(prompts).filter(label => label.includes('skeptic')).length, 1)
   assert.match(result.standards.status, /2 findings raised, 0 left unverified, 1 in skipped files dropped/)
@@ -965,6 +968,7 @@ test('the spec places an AC-N elsewhere only on its own line before its id or in
 
   const unknownRepo = await run({ issue: 7 }, reviewers({ scope: { ...SPLIT_SCOPE, repo: '' }, spec: { findings: [], checked: AC3_CHECKED, elsewhere: [ELSEWHERE] } }))
   assert.equal(unknownRepo.result.spec.status, 'failed: the reviewer did not map AC-2 to the code (refused AC-2 elsewhere: the repo under review is unknown)')
+  assert.match(unknownRepo.prompts['Spec reviewer'], /^Repo: unknown$/m, 'the reviewer is told the repo is unknown, not left without the fact')
 
   const noise = [{ ac: 'AC-2', repo: 'notes-fork' }, ELSEWHERE, { ...ELSEWHERE, repo: 'AGENT-PLUGINS' }, { ac: 'AC-2)', repo: 'agent-plugins' }, { ac: 'AC-9', repo: 'x' }, null]
   const deduped = await run({ issue: 7 }, reviewers({ scope: SPLIT_SCOPE, spec: { findings: [], checked: AC3_CHECKED, elsewhere: noise } }))
