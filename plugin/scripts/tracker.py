@@ -435,9 +435,8 @@ def _linear_state(raw: dict) -> State:
 def _linear_ticked(description: str, team: str) -> set[int]:
     """Sub-issues ticked on a parent's checklist, as `#17`, `OLI-17`, or the `<issue label="OLI-17" .../>` tag Linear
     stores a written `OLI-17` as."""
-    item = rf"#(\d+)|{re.escape(team)}-(\d+)\b|<issue\b[^>]*\blabel=\"{re.escape(team)}-(\d+)\""
-    ticked = re.compile(rf"^\s*[-*]\s+\[[xX]\]\s+(?:{item})", re.MULTILINE)
-    return {int(next(n for n in groups if n)) for groups in ticked.findall(unfenced(description))}
+    ticked = re.compile(rf"^\s*[-*]\s+\[[xX]\]\s+(?:#(\d+)|{re.escape(team)}-(\d+)\b)", re.MULTILINE)
+    return {int(next(n for n in groups if n)) for groups in ticked.findall(_MENTION.sub(r"\1", unfenced(description)))}
 
 
 class _Linear:

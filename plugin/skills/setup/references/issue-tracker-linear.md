@@ -72,8 +72,9 @@ fields it needs.
 Give `stateType` when the connector does (`backlog`, `unstarted`, `started`, `completed`,
 `canceled`). `completed` and `canceled` count as closed, whatever the state is named. Without
 `stateType`, a state named Done, Canceled, Cancelled or Duplicate is closed. A blocker that the
-snapshot does not hold in a closed state still blocks. `Blocked by #n` lines in a
-`description` count as blockers too. A snapshot is a moment in time: write it fresh before each
+snapshot does not hold in a closed state still blocks. A `description` names blockers too, outside
+fenced code: a `Blocked by OLI-n` line (or Linear's own mention of OLI-n), a `Blocked by #n` line for
+that team's issue n, or the bullets under a `## Blocked by` section. A snapshot is a moment in time: write it fresh before each
 run.
 
 ## Reading states with `frontier.py`
@@ -106,9 +107,7 @@ branch.
 `compost:sift` lists what a pass could take with `sift.py`. List the project's open issues
 (`list_issues` with `team` and `project`, following `cursor`), read each Backlog one's relations
 (`get_issue` with `includeRelations: true`), and fill `identifier`, `title`, `description`, `state`,
-`stateType`, `labels`, `createdAt`, `parent`, `children` and `blockedBy`. A `description` names blockers
-outside fenced code: a `Blocked by OLI-n` line (or Linear's own mention of OLI-n), a `Blocked by #n` line
-for that team's issue n, or the bullets under a `## Blocked by` section:
+`stateType`, `labels`, `createdAt`, `parent`, `children` and `blockedBy`:
 
 ```json
 {"issues": [
