@@ -2,7 +2,6 @@
 # ABOUTME: hunk ranges (additions, single lines, pure deletions, deleted and renamed files), repo name, dirty, exits.
 import json
 import subprocess
-from pathlib import Path
 
 import pytest
 import scope
@@ -79,9 +78,6 @@ def test_main_prints_json_and_exits_1_on_an_unknown_ref(repo, capsys):
     assert "rev-parse" in capsys.readouterr().err
 
 
-STARTER = Path(scope.__file__).parents[2] / "skills" / "setup" / "references" / "review-md.md"
-
-
 def test_delta_holds_the_ranges_changed_since_an_ancestor(repo):
     change(repo)
     lines = (repo / "a.py").read_text().splitlines(keepends=True)
@@ -120,7 +116,7 @@ def test_no_delta_without_since(repo):
 
 def test_guide_defaults_are_the_starter_compost_setup_offers(repo):
     change(repo)
-    guide = scope.facts(repo, "HEAD~1", "HEAD", starter=STARTER)["guide"]
+    guide = scope.facts(repo, "HEAD~1", "HEAD")["guide"]
     assert guide == {
         "source": "defaults",
         "failure": "A change that breaks behaviour, loses or leaks data, or blocks a rollback.",
@@ -157,7 +153,7 @@ def test_guide_reads_review_md_at_the_base_and_takes_unstated_sections_from_the_
     git(repo, "commit", "-q", "-m", "guide")
     (repo / "REVIEW.md").write_text("## Failure\n\nBranch edits are not rules.\n")
     change(repo)
-    guide = scope.facts(repo, "HEAD~1", "HEAD", starter=STARTER)["guide"]
+    guide = scope.facts(repo, "HEAD~1", "HEAD")["guide"]
     assert guide["source"] == "REVIEW.md"
     assert guide["failure"] == "Anything that loses a ledger row."
     assert guide["minorCap"] == 2
@@ -171,7 +167,7 @@ def test_guide_ignores_a_review_md_only_the_branch_adds(repo):
     (repo / "REVIEW.md").write_text(REVIEW_MD)
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "guide on the branch")
-    assert scope.facts(repo, "HEAD~1", "HEAD", starter=STARTER)["guide"]["source"] == "defaults"
+    assert scope.facts(repo, "HEAD~1", "HEAD")["guide"]["source"] == "defaults"
 
 
 def test_guide_keeps_the_default_cap_when_review_md_states_no_whole_number(repo):
@@ -179,14 +175,14 @@ def test_guide_keeps_the_default_cap_when_review_md_states_no_whole_number(repo)
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "guide")
     change(repo)
-    guide = scope.facts(repo, "HEAD~1", "HEAD", starter=STARTER)["guide"]
+    guide = scope.facts(repo, "HEAD~1", "HEAD")["guide"]
     assert guide["minorCap"] == 5
     assert guide["problem"] == "Minor cap 'five or so' is not a whole number; using 5"
 
 
-def test_main_passes_since_and_starter_through(repo, capsys):
+def test_main_passes_since_through_and_prints_the_guide(repo, capsys):
     change(repo)
-    argv = ["--dir", str(repo), "--base", "HEAD~1", "--since", "HEAD~1", "--starter", str(STARTER)]
+    argv = ["--dir", str(repo), "--base", "HEAD~1", "--since", "HEAD~1"]
     assert scope.main(argv) == 0
     printed = json.loads(capsys.readouterr().out)
     assert printed["delta"]["used"] is True and printed["guide"]["source"] == "defaults"
@@ -195,9 +191,9 @@ def test_main_passes_since_and_starter_through(repo, capsys):
 @pytest.mark.parametrize(
     ("markdown", "sections"),
     [
-        ("## A\n~~~~\n## in\n~~~ not a close\n~~~~\n## B\nb", {"A": "~~~~\n## in\n~~~ not a close\n~~~~", "B": "b"}),
-        ("## A\n``` `inline` ```\n## B\nb", {"A": "``` `inline` ```", "B": "b"}),
-        ("preamble\n## A\n```\n## unclosed", {"A": "```\n## unclosed"}),
+        ("## A\n~~~~\n## in\n~~~ not a close\n~~~~\n## B\nb", {"a": "~~~~\n## in\n~~~ not a close\n~~~~", "b": "b"}),
+        ("## A\n``` `inline` ```\n## B\nb", {"a": "``` `inline` ```", "b": "b"}),
+        ("preamble\n## A\n```\n## unclosed", {"a": "```\n## unclosed"}),
     ],
     ids=[
         "a close needs the same run and nothing after",
@@ -207,3 +203,31 @@ def test_main_passes_since_and_starter_through(repo, capsys):
 )
 def test_sections_read_fenced_headings_as_body_text(markdown, sections):
     assert scope.sections(markdown) == sections
+
+
+def test_delta_pairs_a_file_renamed_since_the_last_round(repo):
+    change(repo)
+    git(repo, "mv", "new name.py", "renamed.py")
+    lines = (repo / "renamed.py").read_text().splitlines(keepends=True)
+    lines[8] = "edited 9\n"
+    (repo / "renamed.py").write_text("".join(lines))
+    git(repo, "commit", "-q", "-am", "rename")
+    delta = scope.facts(repo, "HEAD~2", "HEAD", since="HEAD~1")["delta"]
+    assert delta["changed"] == [{"file": "renamed.py", "lines": [[9, 9]]}]
+
+
+@pytest.mark.parametrize("heading", ["## Minor Cap", "## Minor cap ##", "##\tminor cap"])
+def test_guide_reads_a_heading_in_any_case_with_closing_hashes_or_a_tab(repo, heading):
+    (repo / "REVIEW.md").write_text(f"{heading}\n\n2\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "guide")
+    change(repo)
+    assert scope.facts(repo, "HEAD~1", "HEAD")["guide"]["minorCap"] == 2
+
+
+def test_guide_reads_a_review_md_that_is_not_utf8(repo):
+    (repo / "REVIEW.md").write_bytes(b"## Failure\n\ncaf\xe9 breaks\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "guide")
+    change(repo)
+    assert scope.facts(repo, "HEAD~1", "HEAD")["guide"]["failure"] == "caf\ufffd breaks"
