@@ -26,7 +26,7 @@ def summarize(cases: list[Case], trials: list[Trial]) -> dict:
             "trial_costs_usd": [trial.cost_usd for trial in mine],
             "trial_seconds": [trial.seconds for trial in mine],
             "contaminated": sum(trial.contaminated for trial in mine),
-            "timeouts": sum(trial.reason == "timeout" for trial in mine),
+            "timeouts": sum(trial.timed_out for trial in mine),
             "failures": [trial.reason for trial in mine if not trial.solved],
         }
     total = sum(entry["n"] for entry in per_case.values())

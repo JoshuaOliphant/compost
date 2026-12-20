@@ -52,6 +52,10 @@ class Trial:
         return isinstance(self.outcome, Solved)
 
     @property
+    def timed_out(self) -> bool:
+        return isinstance(self.outcome, TimedOut)
+
+    @property
     def reason(self) -> str:
         return self.outcome.reason
 

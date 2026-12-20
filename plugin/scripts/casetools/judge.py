@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from casetools.process import COMMAND_TIMEOUT, run_command
+from casetools.process import run_command
 from casetools.rules import Gate, Rules, test_modules
 from casetools.sandbox import altered_tests, apply_patch, clone_at, fix_patch, stage_tests
 from casetools.store import Case, git
@@ -140,10 +140,9 @@ def delete_first_test(case: Case) -> Callable[[Path], None]:
 class Judge:
     """One case judged by its rules, read once at its fix commit."""
 
-    def __init__(self, repo: Path, case: Case, timeout: float = COMMAND_TIMEOUT) -> None:
+    def __init__(self, repo: Path, case: Case) -> None:
         self.repo = repo
         self.case = case
-        self.timeout = timeout
         self.rules = Rules.read(repo, case.fix)
 
     def verdict(self, change: Change) -> Verdict:
@@ -243,7 +242,7 @@ class Judge:
             if staged:
                 stage_tests(clone, self.repo, self.case, only)
             for step in self.rules.setup:
-                passed, tail = run_command(step, clone, self.timeout)
+                passed, tail = run_command(step, clone)
                 if not passed:
                     return Failed(Setup(step), tail)
             if tamper:
@@ -257,7 +256,7 @@ class Judge:
                 gates = [Gate("held-back tests", command.replace("{tests}", " ".join(map(shlex.quote, paths))))]
             tail = ""
             for gate in gates:
-                passed, tail = run_command(gate.command, clone, self.timeout)
+                passed, tail = run_command(gate.command, clone)
                 if not passed:
                     return Failed(GateFailed(gate.name, gate.command), tail)
             return Solved(tail)

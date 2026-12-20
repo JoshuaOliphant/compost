@@ -126,7 +126,7 @@ def attempt(
 
 def session_broke(trial: Trial) -> str | None:
     """Why this trial measured an outage and not the plugin; None for a trial that ran to its own end or timed out."""
-    if trial.reason == "timeout" or trial.transcript is None:
+    if trial.timed_out or trial.transcript is None:
         return None
     return instrument.broke(trial.transcript.read_text(errors="replace"))
 
