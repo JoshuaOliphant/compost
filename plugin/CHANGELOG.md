@@ -10,6 +10,10 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 - A `thin.py matrix` row whose run hung past its timeout is now marked `timed_out: true` instead of `crashed: true` (OLI-551). Every covering test still counts as its killer, so `verdict` reads it as before, and `--resume` keeps the row the way it keeps a crashed one.
 - Each row in `thin.py survivors`' `survivors` and `survived_strings` lists now carries `covering`: the tests its mutant ran against (OLI-551). For a changed line that no test covers, that is the whole suite, so the output grows with the suite's size.
 
+### Fixed
+
+- `thin.py matrix` prints an empty matrix and exits 0 when the selection plans no mutant, where it used to crash on a journal it never wrote (OLI-551). That happened for `--tests` naming no covered test, and with `--operators stock` on lines that only thin's own operators mutate.
+
 ## [0.84.0] - 2026-12-18
 
 ### Added

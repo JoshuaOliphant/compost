@@ -366,7 +366,8 @@ GT = thin.Mutant("age.py", 2, "gt", 0, "return age > 18", tuple(TOY_TESTS), "def
 HANG, EXIT, BROKEN = "import time\ntime.sleep(30)\n", "import os\nos._exit(3)\n", "raise ImportError('boom')\n"
 
 
-def test_only_limits_mutation_to_the_selected_tests_lines(toy):
+def test_only_limits_mutation_to_the_selected_tests_lines(toy, tmp_path):
+    (tmp_path / "other.py").write_text("LIMIT = 1 + 1\n")
     toy["files"]["other.py"] = {"contexts": {"1": ["test_age.py::test_elsewhere|run"]}}
     only = ["test_age.py::test_grown_up"]
     selected, planned = thin.plan_matrix(toy, only, True)
@@ -683,6 +684,16 @@ def test_main_runs_each_stage_and_prints_json(toy, tmp_path, capsys):
     (tmp_path / "matrix.json").write_text(out.out)
     assert thin.main(["verdict", "matrix.json"]) == 0
     assert json.loads(capsys.readouterr().out)["minimal"] == ["test_age.py::test_boundary"]
+
+
+@pytest.mark.parametrize("tests", ["test_age.py::test_nowhere", "test_age.py::test_runs_only"],
+                         ids=["no covered line", "lines with no mutant"])  # fmt: skip
+def test_main_matrix_prints_an_empty_matrix_when_nothing_is_planned(toy, tmp_path, capsys, tests):
+    (tmp_path / "age.py").write_text("def adult(age):\n    pass\n")
+    (tmp_path / "ctx.json").write_text(json.dumps(toy))
+    assert thin.main(["matrix", "ctx.json", "--tests", tests, "--operators", "stock"]) == 0
+    assert json.loads(capsys.readouterr().out)["mutants"] == []
+    assert not (tmp_path / "matrix.jsonl").exists()
 
 
 def test_main_matrix_takes_node_ids_in_place_of_a_candidates_file(toy, tmp_path, capsys):

@@ -857,7 +857,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"thin: baseline failed: {error}", file=sys.stderr)
             return 2
         print(json.dumps(result, indent=1))
-        journal.unlink()  # the run finished and its rows are out, so a journal left here means a run that died
+        journal.unlink(missing_ok=True)  # the run finished and its rows are out: a journal left means a run died
         stamp_path(journal).unlink(missing_ok=True)
         return 0
     else:
