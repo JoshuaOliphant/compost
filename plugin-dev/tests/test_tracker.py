@@ -4,7 +4,9 @@ import json
 import subprocess
 from datetime import UTC, datetime
 
+import frontier
 import pytest
+import sift
 import tracker
 from conftest import Forge
 from tracker import Key, SubIssue
@@ -95,3 +97,44 @@ def test_branches_reads_origin_heads_from_real_git(tmp_path, monkeypatch):
     subprocess.run([*git, "push", "-q", "origin", "HEAD:refs/heads/14-export", "HEAD:refs/heads/main"], check=True)
     monkeypatch.chdir(clone)
     assert sorted(tracker.branches(tracker.run_command)) == ["14-export", "main"]
+
+
+def test_ac8_one_linear_snapshot_serves_frontier_and_sift(tmp_path, capsys):
+    def issue(identifier, filed, **fields):
+        return {
+            "identifier": identifier,
+            "title": f"Issue {identifier}",
+            "state": "Backlog",
+            "stateType": "backlog",
+            "labels": [],
+            "createdAt": f"{filed}T08:00:00Z",
+            "parent": None,
+            "children": [],
+            "blockedBy": [],
+            "description": "",
+            "comments": [],
+        } | fields
+
+    path = tmp_path / "snapshot.json"
+    issues = [
+        issue("OLI-10", "2026-12-01", children=["OLI-11"], description="## Slices\n\n- [ ] OLI-11 Store\n"),
+        issue("OLI-11", "2026-12-02", parent="OLI-10", state="Todo", stateType="unstarted", blockedBy=["OLI-900"]),
+        issue("OLI-12", "2026-12-03", blockedBy=["OLI-900"]),
+    ]
+    path.write_text(
+        json.dumps(
+            {"issues": issues, "blockers": [{"identifier": "OLI-900", "state": "Shipped", "stateType": "completed"}]}
+        )
+    )
+    flags = ["--tracker", "linear", "--snapshot", str(path)]
+    now = datetime(2026, 12, 5, tzinfo=UTC)
+    assert frontier.main(["issues", "OLI-10", *flags, "--session", "s-me"], Forge({}), now) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "#11 frontier: no branch yet: push one at the feature SHA and post Started"
+    ]
+    assert sift.main(["candidates", *flags], Forge({})) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "OLI-12 candidate: filed 2026-12-03, Issue OLI-12",
+        "OLI-10 skip: has sub-issues",
+        "OLI-11 skip: under its parent OLI-10",
+    ]

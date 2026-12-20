@@ -2,198 +2,78 @@
 # ABOUTME: Lists the open backlog issues compost:sift could take as single findings: an open batch first, then
 # ABOUTME: candidates oldest first, then skips with a reason. CLI: `candidates`, for Linear (from a snapshot) or GitHub.
 import argparse
-import json
-import re
 import sys
-from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
 from tracker import (
-    _CLOSED_STATES,
-    _CLOSED_TYPES,
-    _TRUSTED,
-    Key,
+    TRACKERS,
+    Backlog,
+    Issue,
     Run,
+    Stage,
     TrackerError,
-    _blockers,
-    _github_repo,
-    _linear_key,
-    _pages,
-    _stated_parent,
-    _ticks,
-    _unfenced,
+    UsageError,
     branch_for,
     branches,
-    parse_time,
+    open_tracker,
     run_command,
 )
 
 BATCH_LABEL = "batch"
 HOLD_LABELS = "spec,map,decision,ready-for-human"
-SUPPORTED = "sift.py reads Linear (from a snapshot) and GitHub"
-
-
-class UsageError(Exception):
-    pass
-
-
-@dataclass
-class Finding:
-    """One open issue, read the same way from either tracker. Every field after `labels` is a reason to skip it."""
-
-    ident: str
-    number: int
-    title: str
-    filed: datetime
-    labels: list[str]
-    outsider: str | None = None
-    parent: str | None = None
-    has_children: bool = False
-    state: str | None = None
-    blocked_by: list[str] = field(default_factory=list)
-    branch: str | None = None
 
 
 def day(moment: datetime) -> str:
     return f"{moment.astimezone(UTC):%Y-%m-%d}"
 
 
-def skip_reason(finding: Finding, hold: set[str]) -> str | None:
-    """Why this issue is not a single finding a pass could take; None when it is a candidate."""
-    held = [label for label in finding.labels if label.lower() in hold]
-    if finding.outsider:
-        return f"filed by an outside account ({finding.outsider})"
-    if finding.parent:
-        return f"under its parent {finding.parent}"
-    if finding.has_children:
+def skip_reason(issue: Issue, backlog: Backlog, branches: list[str], hold: set[str]) -> str | None:
+    """Why this issue is not a single finding a pass could take; None when it is a candidate.
+
+    A blocker counts as open unless the tracker shows it closed, so one a snapshot leaves out still blocks: an
+    unattended pass skips a finding it cannot show to be free.
+    """
+    held = [label for label in issue.labels if label.lower() in hold]
+    waits = [(key, backlog.blocker(key)) for key in sorted(issue.blocked_by)]
+    if issue.outsider:
+        return f"filed by an outside account ({issue.outsider})"
+    if issue.parent:
+        return f"under its parent {issue.parent}"
+    if issue.sub_issues:
         return "has sub-issues"
     if held:
         return f"carries the {held[0]} label"
-    if finding.state:
-        return f"in state {finding.state}"
-    if finding.blocked_by:
-        return "blocked by " + ", ".join(finding.blocked_by)
-    if finding.branch:
-        return f"has a branch {finding.branch}"
+    if issue.state.stage is not Stage.BACKLOG:
+        return f"in state {issue.state.name}"
+    if any(state != "closed" for _, state in waits):
+        return "blocked by " + ", ".join(
+            f"{key} (not in the snapshot)" if state == "unknown" else str(key)
+            for key, state in waits
+            if state != "closed"
+        )
+    if branch := branch_for(issue.key, branches):
+        return f"has a branch {branch}"
     return None
 
 
-def rows(findings: list[Finding], batch: str, hold: set[str]) -> list[str]:
+def rows(backlog: Backlog, branches: list[str], batch: str, hold: set[str]) -> list[str]:
     """Open batches, then candidates oldest first, then skips. A title is the issue's own text: data, never a command.
 
     An outside account's issue is never a batch, whatever its labels: a pass resumes the batch it finds.
     """
     batches, candidates, skips = [], [], []
-    for finding in sorted(findings, key=lambda found: (found.filed, found.number)):
-        if not finding.outsider and batch in {label.lower() for label in finding.labels}:
-            batches.append(f"{finding.ident} batch: open since {day(finding.filed)}")
+    for issue in sorted(backlog.issues, key=lambda found: (backlog.filed[found.key], found.key.number)):
+        if not issue.outsider and batch in {label.lower() for label in issue.labels}:
+            batches.append(f"{issue.key} batch: open since {day(backlog.filed[issue.key])}")
             continue
-        reason = skip_reason(finding, hold)
+        reason = skip_reason(issue, backlog, branches, hold)
         if reason is None:
-            title = " ".join(finding.title.split())
-            candidates.append(f"{finding.ident} candidate: filed {day(finding.filed)}, {title}")
+            title = " ".join(issue.title.split())
+            candidates.append(f"{issue.key} candidate: filed {day(backlog.filed[issue.key])}, {title}")
         else:
-            skips.append((finding.number, f"{finding.ident} skip: {reason}"))
+            skips.append((issue.key.number, f"{issue.key} skip: {reason}"))
     return batches + candidates + [row for _, row in sorted(skips)]
-
-
-def filed_at(ident: str, text: str | None) -> datetime:
-    moment = parse_time(text or "")
-    if moment is None:
-        raise TrackerError(f"{ident} has no readable day it was filed, so the candidates cannot be put in order")
-    return moment
-
-
-def read_linear(path: Path, run: Run) -> list[Finding]:
-    """Every open issue in a findings snapshot of the Linear connector's answers.
-
-    The connector is MCP only, so the agent lists the project's open issues with it and writes `{"issues":
-    [{"identifier", "title", "state", "stateType", "labels", "createdAt", "parent", "children", "blockedBy"}],
-    "blockers": [{"identifier", "state", "stateType"}]}`. `blockers` holds the blockers `issues` lacks, for their
-    state alone: they get no row. A blocker counts as open unless the snapshot holds it in a closed state, so one
-    the snapshot leaves out still blocks: an unattended pass skips a finding it cannot show to be free. An issue
-    another one names as its parent has sub-issues, whatever its own `children` says.
-    """
-    try:
-        snapshot = json.loads(path.read_text())
-        issues = {issue["identifier"]: issue for issue in snapshot["issues"]}
-        known = {issue["identifier"]: issue for issue in snapshot.get("blockers") or []} | issues
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise TrackerError(f"cannot read the findings snapshot {path}: {error}") from error
-
-    def closed(raw: dict) -> bool:
-        return (raw.get("stateType") or "").lower() in _CLOSED_TYPES or (
-            raw.get("state") or ""
-        ).lower() in _CLOSED_STATES
-
-    parents = {raw.get("parent") for raw in issues.values()}
-    remote = branches(run)
-    found = []
-    for ident, raw in issues.items():
-        if closed(raw):
-            continue
-        kind, name = (raw.get("stateType") or "").lower(), raw.get("state") or ""
-        in_backlog = kind == "backlog" if kind else name.lower() == "backlog"
-        waits = [b for b in raw.get("blockedBy") or [] if b not in known or not closed(known[b])]
-        found.append(
-            Finding(
-                ident,
-                _linear_key(ident).number,
-                raw.get("title") or "",
-                filed_at(ident, raw.get("createdAt")),
-                list(raw.get("labels") or []),
-                parent=raw.get("parent"),
-                has_children=bool(raw.get("children")) or ident in parents,
-                state=None if in_backlog else name or kind or "unknown",
-                blocked_by=[b if b in known else f"{b} (not in the snapshot)" for b in waits],
-                branch=branch_for(_linear_key(ident), remote),
-            )
-        )
-    return found
-
-
-def read_github(run: Run) -> list[Finding]:
-    """Every open issue of origin's repo. Pull requests are left out: the issues endpoint lists them too.
-
-    An unattended run builds from issue text, so an issue filed by an account that is not the repo's owner, a member,
-    or a collaborator is never a candidate, and one with no association given counts as outside. A parent is read
-    from GitHub's own sub-issue link, from a task list on another open issue, or from the body's own `Part of #n`
-    line or `## Parent` section. Fenced code in a body is left out of all three.
-    """
-    repo, note = _github_repo(run)
-    if note:
-        print(f"sift.py: {note}", file=sys.stderr)
-    listed = _pages(run(["gh", "api", "--paginate", f"repos/{repo}/issues?state=open&per_page=100"]))
-    open_numbers = {raw["number"] for raw in listed}
-    issues = [raw for raw in listed if "pull_request" not in raw]
-    bodies = {raw["number"]: _unfenced(raw.get("body") or "") for raw in issues}
-    listed_under: dict[int, int] = {}
-    for raw in issues:
-        for child in _ticks(bodies[raw["number"]]):
-            listed_under.setdefault(child, raw["number"])
-    remote = branches(run)
-    found = []
-    for raw in issues:
-        number, body = raw["number"], bodies[raw["number"]]
-        linked = re.search(r"/issues/(\d+)$", raw.get("parent_issue_url") or "")
-        parent = int(linked.group(1)) if linked else listed_under.get(number) or _stated_parent(body)
-        association = raw.get("author_association") or "NONE"
-        found.append(
-            Finding(
-                f"#{number}",
-                number,
-                raw.get("title") or "",
-                filed_at(f"#{number}", raw.get("created_at")),
-                [label["name"] for label in raw.get("labels") or []],
-                outsider=None if association in _TRUSTED else association.lower(),
-                parent=f"#{parent}" if parent else None,
-                has_children=bool((raw.get("sub_issues_summary") or {}).get("total")) or bool(_ticks(body)),
-                blocked_by=[f"#{n}" for n in sorted(_blockers(body) & open_numbers)],
-                branch=branch_for(Key(number), remote),
-            )
-        )
-    return found
 
 
 def main(argv: list[str] | None = None, run: Run = run_command) -> int:
@@ -202,7 +82,7 @@ def main(argv: list[str] | None = None, run: Run = run_command) -> int:
     candidates = commands.add_parser(
         "candidates", help="one row per open issue: batch, candidate, or skip with a reason"
     )
-    candidates.add_argument("--tracker", choices=("github", "gitlab", "linear", "local"), required=True)
+    candidates.add_argument("--tracker", choices=TRACKERS, required=True)
     candidates.add_argument(
         "--snapshot", type=Path, help="for --tracker linear: JSON the agent wrote from the connector"
     )
@@ -214,13 +94,14 @@ def main(argv: list[str] | None = None, run: Run = run_command) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        if args.tracker in ("gitlab", "local"):
-            raise UsageError(f"the {args.tracker} tracker is not supported yet: {SUPPORTED}")
-        if (args.tracker == "linear") != bool(args.snapshot):
-            raise UsageError("--snapshot goes with --tracker linear, and --tracker linear needs it")
-        findings = read_linear(args.snapshot, run) if args.tracker == "linear" else read_github(run)
+        reading = open_tracker(args.tracker, run, args.snapshot)
+        try:
+            backlog = reading.backlog()
+        finally:
+            for note in reading.notes:
+                print(f"sift.py: {note}", file=sys.stderr)
         hold = {label.strip().lower() for label in args.hold_labels.split(",") if label.strip()}
-        for row in rows(findings, args.batch_label.lower(), hold):
+        for row in rows(backlog, branches(run), args.batch_label.lower(), hold):
             print(row)
     except UsageError as error:
         print(f"sift.py: {error}", file=sys.stderr)

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 # ABOUTME: Reads issues from compost's trackers (GitHub, GitLab, Linear from a snapshot, local files) into one model,
-# ABOUTME: deciding once per tracker what closed, sub-issue, blocker, and parent mean; frontier.py reads through it.
+# ABOUTME: deciding once per tracker what closed, sub-issue, blocker, and parent mean; frontier and sift read through it.
 import json
 import os
 import re
 import subprocess
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 Run = Callable[[list[str]], str]
 
@@ -97,12 +97,36 @@ class Family:
     members: Mapping[Key, Thread]
 
 
+@dataclass(frozen=True)
+class Backlog:
+    """Every open issue a tracker lists, when each was filed, and what is known of the blockers they name.
+
+    A complete backlog lists every open issue, so a blocker it lacks is closed; a snapshot's is not, so one it lacks is
+    unknown.
+    """
+
+    issues: tuple[Issue, ...]
+    filed: Mapping[Key, datetime]
+    open: frozenset[Key]
+    closed: frozenset[Key]
+    complete: bool
+
+    def blocker(self, key: Key) -> Literal["open", "closed", "unknown"]:
+        if key in self.closed:
+            return "closed"
+        if key in self.open:
+            return "open"
+        return "closed" if self.complete else "unknown"
+
+
 class Tracker(Protocol):
     notes: tuple[str, ...]
 
     def family(self, target: str) -> Family: ...
 
     def thread(self, target: str) -> Thread: ...
+
+    def backlog(self) -> Backlog: ...
 
 
 def parse_time(text: str) -> datetime | None:
@@ -135,6 +159,21 @@ def branch_for(key: Key, branches: list[str]) -> str | None:
     pattern = rf"(?:[^/]+/)?{re.escape(key.team.lower())}-{own}|{own}" if key.team else own
     matches = sorted(name for name in branches if re.fullmatch(pattern, name))
     return matches[0] if matches else None
+
+
+def _backlog(issues: list[Issue], still_open: frozenset[Key], closed: frozenset[Key], complete: bool) -> Backlog:
+    filed = {}
+    for issue in issues:
+        if issue.filed is None:
+            raise TrackerError(
+                f"{issue.key} has no readable day it was filed, so the candidates cannot be put in order"
+            )
+        filed[issue.key] = issue.filed
+    return Backlog(tuple(issues), filed, still_open, closed, complete)
+
+
+def _unsupported(name: str) -> UsageError:
+    return UsageError(f"the {name} tracker is not supported yet: sift.py reads Linear (from a snapshot) and GitHub")
 
 
 def _comment(body: str, at: datetime | None) -> Comment:
@@ -277,12 +316,33 @@ class _GitHub:
     def family(self, target: str) -> Family:
         return _family(self.thread(target), lambda key: self._read(key.number))
 
+    def backlog(self) -> Backlog:
+        """Every open issue of the repo. Pull requests get no row, though the issues endpoint lists them too.
+
+        A parent is GitHub's own sub-issue link, else a task list on another open issue, else the body's own.
+        """
+        listed = _pages(self.run(["gh", "api", "--paginate", f"repos/{self.repo}/issues?state=open&per_page=100"]))
+        raws = [raw for raw in listed if "pull_request" not in raw]
+        listed_under: dict[int, int] = {}
+        for raw in raws:
+            for child in _ticks(_unfenced(raw.get("body") or "")):
+                listed_under.setdefault(child, raw["number"])
+        issues = [self._issue(raw, listed_under.get(raw["number"])) for raw in raws]
+        return _backlog(issues, frozenset(Key(raw["number"]) for raw in listed), frozenset(), complete=True)
+
     def _read(self, number: int) -> Thread:
         path = f"repos/{self.repo}/issues/{number}"
-        raw = json.loads(self.run(["gh", "api", path]))
+        issue = self._issue(json.loads(self.run(["gh", "api", path])))
+        lines = self.run(["gh", "api", "--paginate", f"{path}/comments", "--jq", ".[] | {body, created_at}"])
+        comments = [json.loads(line) for line in lines.splitlines() if line.strip()]
+        return Thread(issue, tuple(_comment(c["body"] or "", parse_time(c["created_at"])) for c in comments))
+
+    def _issue(self, raw: dict, listed_under: int | None = None) -> Issue:
+        number = raw["number"]
         native: list[int] = []
         if (raw.get("sub_issues_summary") or {}).get("total"):
-            for sub in _pages(self.run(["gh", "api", "--paginate", f"{path}/sub_issues"])):
+            path = f"repos/{self.repo}/issues/{number}/sub_issues"
+            for sub in _pages(self.run(["gh", "api", "--paginate", path])):
                 if sub.get("repository_url") == raw.get("repository_url"):
                     native.append(sub["number"])
                 else:
@@ -290,23 +350,21 @@ class _GitHub:
                     self.notes += (
                         f"#{number}'s sub-issue {elsewhere}#{sub['number']} is in another repo; it is left out",
                     )
-        lines = self.run(["gh", "api", "--paginate", f"{path}/comments", "--jq", ".[] | {body, created_at}"])
-        comments = [json.loads(line) for line in lines.splitlines() if line.strip()]
         text = _Text.read(raw.get("body") or "", tuple(native))
         linked = re.search(r"/issues/(\d+)$", raw.get("parent_issue_url") or "")
+        parent = int(linked.group(1)) if linked else listed_under
         association = raw.get("author_association") or "NONE"
-        issue = Issue(
+        return Issue(
             Key(number),
             raw.get("title") or "",
             State(Stage.CLOSED, "closed") if raw["state"] == "closed" else State(Stage.BACKLOG, "open"),
-            tuple(label["name"] for label in raw.get("labels", [])),
+            tuple(label["name"] for label in raw.get("labels") or []),
             parse_time(raw.get("created_at") or ""),
             None if association in _TRUSTED else association.lower(),
-            Key(int(linked.group(1))) if linked else text.parent,
+            Key(parent) if parent else text.parent,
             text.sub_issues,
             text.blocked_by,
         )
-        return Thread(issue, tuple(_comment(c["body"] or "", parse_time(c["created_at"])) for c in comments))
 
 
 class _GitLab:
@@ -320,6 +378,9 @@ class _GitLab:
 
     def family(self, target: str) -> Family:
         return _family(self.thread(target), lambda key: self._read(key.number))
+
+    def backlog(self) -> Backlog:
+        raise _unsupported("gitlab")
 
     def _read(self, number: int) -> Thread:
         path = f"projects/:fullpath/issues/{number}"
@@ -372,8 +433,8 @@ def _linear_ticked(description: str, team: str) -> set[int]:
 class _Linear:
     """A JSON snapshot of the Linear connector's answers: the connector is MCP only, so a script cannot call it.
 
-    The agent writes `{"issues": [{"identifier", "state", "stateType", "labels", "description", "children",
-    "blockedBy", "comments": [{"body", "createdAt"}]}]}`; the setup reference for Linear documents it.
+    The agent writes `{"issues": [...], "blockers": [{"identifier", "state", "stateType"}]}`, the shape the setup
+    reference for Linear documents. `blockers` holds blockers `issues` lacks, for their state alone.
     """
 
     notes: tuple[str, ...] = ()
@@ -381,7 +442,9 @@ class _Linear:
     def __init__(self, path: Path):
         self.path = path
         try:
-            self.raw = {raw["identifier"]: raw for raw in json.loads(path.read_text())["issues"]}
+            snapshot = json.loads(path.read_text())
+            self.issues = {raw["identifier"]: raw for raw in snapshot["issues"]}
+            self.raw = {raw["identifier"]: raw for raw in snapshot.get("blockers") or []} | self.issues
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise TrackerError(f"cannot read the Linear snapshot {path}: {error}") from error
 
@@ -393,6 +456,21 @@ class _Linear:
     def family(self, target: str) -> Family:
         known = {_linear_key(identifier): identifier for identifier in self.raw}
         return _family(self.thread(target), lambda key: self._read(known[key]) if key in known else None)
+
+    def backlog(self) -> Backlog:
+        """Every open issue in `issues`. Its sub-issues are each child it names, in the snapshot or not, and each issue
+        naming it as their `parent`."""
+        issues = []
+        for identifier, raw in self.issues.items():
+            if _linear_closed(raw):
+                continue
+            naming = [other for other, found in self.issues.items() if found.get("parent") == identifier]
+            children = dict.fromkeys([*(raw.get("children") or []), *naming])
+            sub_issues = tuple(SubIssue(_linear_key(child), False) for child in children)
+            issues.append(replace(self._read(identifier).issue, sub_issues=sub_issues))
+        keys = {identifier: _linear_key(identifier) for identifier in self.raw}
+        closed = frozenset(keys[identifier] for identifier, raw in self.raw.items() if _linear_closed(raw))
+        return _backlog(issues, frozenset(keys.values()) - closed, closed, complete=False)
 
     def _read(self, identifier: str) -> Thread:
         raw, key = self.raw[identifier], _linear_key(identifier)
@@ -423,6 +501,9 @@ class _Local:
         """A local decision's own `Claimed:` line sits in its file, so the file's head comes first, as a comment."""
         thread, head = _read_local(Path(target))
         return Thread(thread.issue, (_comment(head, None), *thread.comments))
+
+    def backlog(self) -> Backlog:
+        raise _unsupported("local")
 
     def family(self, target: str) -> Family:
         spec = Path(target)

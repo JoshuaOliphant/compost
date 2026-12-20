@@ -250,7 +250,7 @@ def splice(source: str, span: list[int], text: str, expression: bool) -> str | N
 
 def mutants(module: str, own: bool = True) -> list[dict]:
     """Every mutation cosmic-ray would make in one module, and with `own` thin's own operators too, in line order."""
-    from cosmic_ray.commands.init import _all_work_items  # private, but it is how cosmic-ray init lists mutants
+    from cosmic_ray.commands.init import _all_work_items  # noqa: PLC2701 - how cosmic-ray init lists mutants
 
     found = [
         {"module": module, "operator": m.operator_name, "args": m.operator_args, "occurrence": m.occurrence,

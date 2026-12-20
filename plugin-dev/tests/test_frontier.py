@@ -3,6 +3,7 @@
 import json
 import subprocess
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import frontier
 import pytest
@@ -427,6 +428,20 @@ def test_cli_claim_on_linear_reads_the_decision_comments(snapshot, capsys):
     args = ["claim", "OLI-16", "--tracker", "linear", "--snapshot", str(snapshot)]
     assert frontier.main(args, Forge({}), NOW) == 0
     assert capsys.readouterr().out == "s-l\n"
+
+
+def test_the_snapshot_the_linear_reference_gives_frontier_reads_with_its_done_blocker_counted(tmp_path, capsys):
+    """Holds the documented snapshot to the code: OLI-120 is Done only in `blockers`, so OLI-12 waits on OLI-11 alone."""
+    reference = (
+        Path(frontier.__file__).resolve().parents[1] / "skills/setup/references/issue-tracker-linear.md"
+    ).read_text()
+    section = reference.split("## Reading states with `frontier.py`", 1)[1]
+    path = tmp_path / "snapshot.json"
+    path.write_text(section.split("```json\n", 1)[1].split("```", 1)[0])
+    argv = ["issues", "OLI-10", "--tracker", "linear", "--snapshot", str(path), "--session", "s-me"]
+    assert f"frontier.py {' '.join(argv[:5])} <file>" in " ".join(section.split())
+    assert frontier.main(argv, Forge({}), NOW) == 0
+    assert capsys.readouterr().out.splitlines() == ["#12 blocked: waits on #11"]
 
 
 @pytest.mark.parametrize(
