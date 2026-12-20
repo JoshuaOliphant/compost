@@ -14,11 +14,12 @@ uv run ${CLAUDE_PLUGIN_ROOT}/scripts/lint/jev_lint.py src --json            # ev
 
 It finds the TypeSafe key, or a local Ollaya server, the same way `jev.py` does
 (the plugin's `typesafe_api_key` option; `TYPESAFE_BASE_URL` and
-`TYPESAFE_DEFAULT_MODEL` for Ollaya). Exit codes: 0 clean, 1 findings, 2 Jev failed for at least
-one unit, 3 no key found (or, run with plain `python3`, no uv that can install typesafe-sdk), 4
-bad input (missing path, git diff failure, unreadable files, or nothing to lint). Codes 2 and 4
-mean the run was incomplete, not clean: say so rather than reporting the findings as the whole
-picture. Code 3 means do the pass by hand.
+`TYPESAFE_DEFAULT_MODEL` for Ollaya). Exit codes: 0 clean, 1 findings, 2 bad input (bad flags,
+missing path, git diff failure, or nothing to lint), 3 Jev unavailable (no key, a client that
+cannot start, Jev answered no unit, or, run with plain `python3`, no uv that can install
+typesafe-sdk), 4 incomplete (Jev failed on some units, or files could not be read). Code 4 means
+the run was incomplete, not clean: say so rather than reporting the findings as the whole picture.
+Code 3 means do the pass by hand.
 
 ## Acting on findings
 
