@@ -104,7 +104,7 @@ def guide(repo: Path, base_sha: str) -> dict:
         source = "REVIEW.md"
     except GitError:
         stated, source = {}, "defaults"
-    merged = {**defaults, **{name: body for name, body in stated.items() if body}}
+    merged = {**defaults, **stated}
     result: dict = {"source": source}
     for heading, field in GUIDE_SECTIONS.items():
         result[field] = merged.get(heading, "")

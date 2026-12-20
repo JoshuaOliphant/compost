@@ -231,3 +231,13 @@ def test_guide_reads_a_review_md_that_is_not_utf8(repo):
     git(repo, "commit", "-q", "-m", "guide")
     change(repo)
     assert scope.facts(repo, "HEAD~1", "HEAD")["guide"]["failure"] == "caf\ufffd breaks"
+
+
+def test_guide_keeps_a_section_review_md_states_empty(repo):
+    (repo / "REVIEW.md").write_text("## Skip\n\n## Failure\n\nData loss.\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "guide")
+    change(repo)
+    guide = scope.facts(repo, "HEAD~1", "HEAD")["guide"]
+    assert guide["skip"] == "", "an empty Skip skips nothing; it is not the starter's Skip"
+    assert guide["evidence"].startswith("Every behaviour claim"), "a section REVIEW.md leaves out still comes from the starter"

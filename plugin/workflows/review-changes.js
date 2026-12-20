@@ -157,7 +157,7 @@ const FINDINGS_SCHEMA = {
           severity: {
             type: 'string',
             enum: ['blocker', 'major', 'minor', 'pre-existing'],
-            description: 'pre-existing: a real bug at a line this diff did not change, recorded apart and never fixed on this branch',
+            description: 'pre-existing: at a line this diff did not change',
           },
           claim: { type: 'string' },
           evidence: { type: 'string', description: 'The rule or AC-N quoted with its file, plus the code quoted at file:line' },

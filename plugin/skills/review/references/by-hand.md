@@ -8,9 +8,10 @@ into `dir` (step 1's `git rev-parse --show-toplevel`) first, since it may start 
    section of `agents/scope.md` (structural at 3 or more), and rank the files by it.
 2. Spawn two `compost:reviewer` agents in one message, one per axis, each with a task sheet: one
    `Label: value` line per fact, using the labels in the Your task section of `agents/reviewer.md`.
-   The facts come from the base: the guide's sections from its `REVIEW.md` (`git show <base>:REVIEW.md`),
-   else from the defaults in [the starter](../../setup/references/review-md.md); the standards
-   sources read the same way; `Repo` as the owner/name in `git remote get-url origin`. The rules
+   Take the guide from the `guide` field of
+   `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/review_diff/scope.py --dir <checkout> --base <base> --head <head>`,
+   which merges the base's `REVIEW.md` over [the starter](../../setup/references/review-md.md) the
+   way the workflow does; read the standards sources at the base (`git show <base>:<path>`); `Repo` as the owner/name in `git remote get-url origin`. The rules
    that go with each label are already in the reviewer's definition. When they return, drop what
    they raise in `Skipped files`, and cut minors past `Minor cap`, Standards' first.
 3. When the diff meets the light criteria in step 1, spawn one reviewer on both axes instead, with
