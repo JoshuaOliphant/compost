@@ -1,7 +1,9 @@
 # ABOUTME: Checks the plugin as shipped: frontmatter, links, compost:<name> and ${CLAUDE_PLUGIN_ROOT} references,
 # ABOUTME: pile.toml feeds, the tracker-doc fork-check fallback, the lane-routing table's values,
 # ABOUTME: implement's stop list against the Stop hook's, that branching skills update the default branch first,
-# ABOUTME: the smoke, stamp, and verification rules the skills carry, and that git tracks every shipped file.
+# ABOUTME: the smoke, stamp, and verification rules the skills carry, that git tracks every shipped file, and that
+# ABOUTME: no script imports another script's entry module.
+import ast
 import io
 import itertools
 import json
@@ -36,6 +38,12 @@ SHIPPED = (
     "ruff.toml",
     "uv.lock",
 )
+SCRIPTS = PLUGIN_ROOT / "scripts"
+# Imports of one script's entry module by another, each kept only until its issue moves the shared code into a package.
+SCRIPT_IMPORTS_TRACKED = {
+    ("stop_guard.py", "jev.py"): "OLI-568",
+    ("lint/run_eval.py", "lint/jev_lint.py"): "OLI-568",
+}
 SKILLS = sorted(path.parent for path in (PLUGIN_ROOT / "skills").glob("*/SKILL.md"))
 MARKDOWN = sorted(
     path for path in PLUGIN_ROOT.rglob("*.md") if not LOCAL_ONLY & set(path.relative_to(PLUGIN_ROOT).parts)
@@ -163,6 +171,47 @@ def test_plugin_root_paths_exist_and_scripts_are_executable():
     assert sorted(path for path in referenced if not (PLUGIN_ROOT / path).exists()) == []
     scripts = sorted(PLUGIN_ROOT.glob("skills/*/scripts/*.sh"))
     assert [script.name for script in scripts if not os.access(script, os.X_OK)] == []
+
+
+def entry_modules(trees: dict[Path, ast.Module]) -> set[Path]:
+    return {
+        path
+        for path, tree in trees.items()
+        if any(isinstance(node, ast.If) and "__main__" in ast.unparse(node.test) for node in tree.body)
+    }
+
+
+def imported(path: Path, tree: ast.Module, trees: dict[Path, ast.Module]) -> set[Path]:
+    """The modules under scripts/ that `path` imports, `from package import module` included, found the way its
+    sys.path inserts find them: beside it first."""
+    names = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            names += [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
+    found = set()
+    for name in names:
+        for root in (path.parent, SCRIPTS):
+            candidate = root.joinpath(*name.split(".")).with_suffix(".py")
+            if candidate in trees:
+                found.add(candidate)
+                break
+    return found
+
+
+def test_no_script_imports_another_scripts_entry_module():
+    trees = {path: ast.parse(path.read_text()) for path in SCRIPTS.rglob("*.py")}
+    scripts = entry_modules(trees)
+    found = {
+        (path.relative_to(SCRIPTS).as_posix(), target.relative_to(SCRIPTS).as_posix())
+        for path, tree in trees.items()
+        for target in imported(path, tree, trees)
+        if target in scripts and target != path
+    }
+    assert found - SCRIPT_IMPORTS_TRACKED.keys() == set(), (
+        "a script imports another script's entry module: move the shared code into a package or a module with no "
+        "__main__ guard, so one module owns it"
+    )
+    assert SCRIPT_IMPORTS_TRACKED.keys() - found == set(), "a tracked script import is gone: delete its entry"
 
 
 def test_git_ignores_no_shipped_file():

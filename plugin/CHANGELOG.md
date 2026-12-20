@@ -15,6 +15,12 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 - `frontier.py` lists a GitHub parent's native sub-issues, after the ones on its checklist; before, a parent without a checklist showed none.
 - `frontier.py` counts a Linear issue whose state type is `completed` or `canceled` as closed, whatever its state is named.
 - `frontier.py` counts a Linear sub-issue ticked on the parent's checklist as done before its pull request merges, in the `#n`, `OLI-n` and Linear's own `<issue label="OLI-n">` forms (OLI-129). Before, a landed and reviewed sub-issue kept everything it blocked blocked until the merge.
+## [0.84.1] - 2026-12-19
+
+### Fixed
+
+- The plugin README says skills call `jev.py` with `key=value` arguments, keeping `--input` for list-of-object inputs, and that the skill-drift mod without a key still asks a server named in `TYPESAFE_BASE_URL`.
+- The glossary's Core docs entry lists every pattern `doc_refs.py` treats as core: `CLAUDE.md`, `CONTEXT-MAP.md`, `CHANGELOG.md` and `docs/agents/` as well.
 
 ## [0.84.0] - 2026-12-18
 

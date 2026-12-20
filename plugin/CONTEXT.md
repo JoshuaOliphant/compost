@@ -36,8 +36,8 @@ instead of judging it, and the other repo's review judges it. In code: `elsewher
 `review-changes.js`.
 _Avoid_: out-of-scope AC, cross-repo AC.
 
-**Core docs**: the few docs that hold what code can't say: `README.md`, `AGENTS.md`, `CONTEXT.md`,
-`docs/adr/`, plus what a repo lists in `docs/agents/docs.md`. Checked by `compost:prune`, fixed in
+**Core docs**: the few docs that hold what code can't say: `README.md`, `AGENTS.md`
+(or `CLAUDE.md`), `CONTEXT.md` (and `CONTEXT-MAP.md`), `CHANGELOG.md`, `docs/adr/`, `docs/agents/`, plus what a repo lists in `docs/agents/docs.md`. Checked by `compost:prune`, fixed in
 place, never deleted.
 
 **Telemetry**: the traces, logs, and metrics a repo's running code emits, read through the stack
