@@ -2,11 +2,18 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.84.1] - 2026-12-19
+## [0.84.2] - 2026-12-19
 
 ### Changed
 
 - An eval trial reads its agent's stream-json transcript once, into a session: its cost, model, Claude Code version, and whether it ended cleanly, ended in an error, or printed no result (OLI-555). The run, the release stop and the recorded instrument read that session instead of reading the transcript file again, so a trial run without a transcripts folder still reports its model and whether its session broke. A line that can't be read is skipped the same way for the cost as for everything else. The scorer digest changes with this release, so a release row recorded before it is not compared with one recorded after.
+
+## [0.84.1] - 2026-12-19
+
+### Fixed
+
+- The plugin README says skills call `jev.py` with `key=value` arguments, keeping `--input` for list-of-object inputs, and that the skill-drift mod without a key still asks a server named in `TYPESAFE_BASE_URL`.
+- The glossary's Core docs entry lists every pattern `doc_refs.py` treats as core: `CLAUDE.md`, `CONTEXT-MAP.md`, `CHANGELOG.md` and `docs/agents/` as well.
 
 ## [0.84.0] - 2026-12-18
 
