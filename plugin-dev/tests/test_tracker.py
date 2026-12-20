@@ -73,6 +73,49 @@ def test_a_key_reads_as_the_tracker_writes_it():
     assert (str(Key(17, "OLI")), str(Key(12))) == ("OLI-17", "#12")
 
 
+MENTION = '<issue id="d2" label="OLI-5" href="https://linear.app/oliphant/issue/OLI-5/fix-eng-12-regression" />'
+
+
+@pytest.mark.parametrize(
+    ("description", "expected"),
+    [
+        ("Blocked by OLI-5", {"OLI-5"}),
+        ("Blocked by: OLI-5, ENG-6 and OLI-7", {"OLI-5", "ENG-6", "OLI-7"}),
+        (f"Blocked by {MENTION}", {"OLI-5"}),
+        ("Blocked by OLI-5 (see ENG-2 for context)", {"OLI-5"}),
+        ("Blocked by OLI-5: the export", {"OLI-5"}),
+        ("Blocked by: none, UTF-8 fix landed", set()),
+        ("Blocked by #5 and OLI-5", {"OLI-5"}),
+        ("Blocked by OLI-5. The export waits too.", {"OLI-5"}),
+        ("## Blocked by\n\n1. #9\n+ OLI-5\n", {"OLI-9", "OLI-5"}),
+        (
+            "## Blocked by\n\n- **OLI-5**: export\n- [ENG-6](https://linear.app/x)\n1. OLI-7\n"
+            "- the store, OLI-8\n- ISO-8601 parsing\n",
+            {"OLI-5", "ENG-6", "OLI-7", "OLI-8"},
+        ),
+        ("Blocked by #9\n\n```\nBlocked by OLI-5\n```\n", {"OLI-9"}),
+    ],
+    ids=[
+        "an identifier",
+        "a list across teams",
+        "Linear's own mention",
+        "a parenthetical names nothing more",
+        "a title after a colon",
+        "a word that only looks like an identifier",
+        "the same issue twice",
+        "a sentence that ends after the identifier",
+        "numbered and plus bullets, by number or identifier",
+        "section bullets with emphasis, links, numbers and a lead-in",
+        "a sample in a fence",
+    ],
+)
+def test_a_linear_description_names_blockers_by_identifier(tmp_path, description, expected):
+    snapshot = tmp_path / "linear.json"
+    snapshot.write_text(json.dumps({"issues": [{"identifier": "OLI-1", "state": "Todo", "description": description}]}))
+    issue = tracker.open_tracker("linear", Forge({}), snapshot).thread("OLI-1").issue
+    assert {str(key) for key in issue.blocked_by} == expected
+
+
 def test_a_linear_identifier_needs_a_number_and_a_bare_branch_still_matches(tmp_path):
     snapshot = tmp_path / "linear.json"
     snapshot.write_text(json.dumps({"issues": [{"identifier": "seventeen", "state": "Todo"}]}))

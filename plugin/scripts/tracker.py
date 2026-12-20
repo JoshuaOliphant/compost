@@ -20,6 +20,9 @@ _TRAILER = re.compile(r"^compost-session:\s*(\S+)(?:\s+(\S+))?\s*$", re.MULTILIN
 _TICK = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s+\[?#?(\d+)\b", re.MULTILINE)
 _BLOCKED_LINE = re.compile(r"^\s*(?:[-*]\s+)?\**Blocked by\**:?\**\s*(.*)$", re.MULTILINE | re.IGNORECASE)
 _SECTION = re.compile(r"^##\s+(.*)$", re.MULTILINE)
+_MENTION = re.compile(r'<issue\b[^>]*?\blabel="([^"]+)"[^>]*>')
+_ITEM_ID = re.compile(r"\s*[*_`\[]*([A-Z][A-Z0-9]*-\d+)[*_`\]]*\s*(?:$|[:(\u2013\u2014-]|\.(?:\s|$))")
+_BULLET = r"^\s*(?:[-*+]|\d+[.)])\s+"
 _STATUS = re.compile(r"^Status:\s*(\S+)", re.MULTILINE)
 _REPO_PATH = re.compile(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$")
 _PART_OF = re.compile(r"^\s*Part of #(\d+)", re.MULTILINE)
@@ -198,11 +201,32 @@ def _blockers(body: str) -> set[int]:
             found |= {int(n) for n in re.findall(r"#(\d+)", rest)}
         elif re.fullmatch(r"[\d,\s]+", rest):
             found |= {int(n) for n in re.findall(r"\d+", rest)}
-    sections = _SECTION.split(body)
-    for title, text in zip(sections[1::2], sections[2::2], strict=True):
-        if title.strip().lower() == "blocked by":
-            found |= {int(n) for n in re.findall(r"^\s*[-*]\s+#?(\d+)", text, re.MULTILINE)}
+    for text in _blocked_sections(body):
+        found |= {int(n) for n in re.findall(_BULLET + r"#?(\d+)", text, re.MULTILINE)}
     return found
+
+
+def _linear_blockers(description: str) -> set[str]:
+    """Linear identifiers such as OLI-12 that a description names as blockers: the items of a "Blocked by" line and of
+    the bullets under a "## Blocked by" section. Linear's own `<issue label="OLI-12">` mention reads as its label. An
+    item names an issue only when it starts with the identifier and at most a title follows (`OLI-5`, `**OLI-5**: export`,
+    `[OLI-5](url)`, `OLI-5 (why)`), so `UTF-8 fix` or `ISO-8601 parsing` names nothing."""
+    text = _MENTION.sub(r"\1", description)
+    lines = _BLOCKED_LINE.findall(text)
+    for section in _blocked_sections(text):
+        lines += re.findall(_BULLET + r"(.*)$", section, re.MULTILINE)
+    items = (item for line in lines for item in re.split(r",|;|\band\b", line))
+    return {found.group(1) for found in map(_ITEM_ID.match, items) if found}
+
+
+def _blocked_sections(body: str) -> list[str]:
+    """The text of each "## Blocked by" section."""
+    sections = _SECTION.split(body)
+    return [
+        text
+        for title, text in zip(sections[1::2], sections[2::2], strict=True)
+        if title.strip().lower() == "blocked by"
+    ]
 
 
 def _stated_parent(body: str) -> int | None:
@@ -412,9 +436,8 @@ def _linear_state(raw: dict) -> State:
 def _linear_ticked(description: str, team: str) -> set[int]:
     """Sub-issues ticked on a parent's checklist, as `#17`, `OLI-17`, or the `<issue label="OLI-17" .../>` tag Linear
     stores a written `OLI-17` as."""
-    item = rf"#(\d+)|{re.escape(team)}-(\d+)\b|<issue\b[^>]*\blabel=\"{re.escape(team)}-(\d+)\""
-    ticked = re.compile(rf"^\s*[-*]\s+\[[xX]\]\s+(?:{item})", re.MULTILINE)
-    return {int(next(n for n in groups if n)) for groups in ticked.findall(unfenced(description))}
+    ticked = re.compile(rf"^\s*[-*]\s+\[[xX]\]\s+(?:#(\d+)|{re.escape(team)}-(\d+)\b)", re.MULTILINE)
+    return {int(next(n for n in groups if n)) for groups in ticked.findall(_MENTION.sub(r"\1", unfenced(description)))}
 
 
 class _Linear:
@@ -461,6 +484,7 @@ class _Linear:
     def _read(self, identifier: str) -> Thread:
         raw, key = self.raw[identifier], _linear_key(identifier)
         ticked = _linear_ticked(raw.get("description") or "", str(key.team))
+        description = unfenced(raw.get("description") or "")
         children = [_linear_key(child) for child in raw.get("children") or [] if child in self.issues]
         issue = Issue(
             key,
@@ -472,7 +496,8 @@ class _Linear:
             _linear_key(raw["parent"]) if raw.get("parent") else None,
             tuple(SubIssue(child, child.number in ticked) for child in children),
             frozenset(_linear_key(blocker) for blocker in raw.get("blockedBy") or [])
-            | {Key(n, key.team) for n in _blockers(unfenced(raw.get("description") or ""))},
+            | {Key(n, key.team) for n in _blockers(description)}
+            | {_linear_key(identifier) for identifier in _linear_blockers(description)},
         )
         comments = tuple(_comment(c["body"], parse_time(c.get("createdAt") or "")) for c in raw.get("comments") or [])
         return Thread(issue, comments)
