@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from typesafe_sdk import AsyncTypeSafeClient, Choice, TypeSafeAuthenticationError, TypeSafeError
 
 from jevtools.registry import BadInput
+from jevtools.unavailable import Unavailable
 
 # The SDK's own env vars pick the server and model, so an Ollaya install (a local server with TypeSafe's wire format)
 # works the way its docs say: TYPESAFE_BASE_URL=http://localhost:11435, TYPESAFE_DEFAULT_MODEL=<open model>.
@@ -40,10 +41,6 @@ CACHE = Path.home() / ".cache" / "compost" / "jev-cache.json"
 CHOICE_LIMIT = 250
 # Runners-up a tool reports beside its pick.
 ALTERNATIVES = 2
-
-
-class Unavailable(Exception):
-    """Jev cannot answer (no key, or the API failed); callers fall back to their own judgment."""
 
 
 def model_of(chosen: str | None) -> str:

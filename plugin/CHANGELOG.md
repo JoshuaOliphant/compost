@@ -2,11 +2,22 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.84.2] - 2026-12-19
+## [0.85.1] - 2026-12-19
 
 ### Fixed
 
 - The Jev scripts and the skill-drift mod now decide the same server, model and key for every `TYPESAFE_BASE_URL` (OLI-549). The scripts used to send the placeholder where the mod sent the `typesafe_api_key` option: to this machine written as `127.1`, `0x7f.1`, `0177.0.0.1`, `2130706433` or with a trailing dot. They sent the option to `[::ffff:127.0.0.1]` on Python 3.13 and later, but the placeholder on 3.11 and 3.12. A base URL no parser reads, such as `http://[::1x]`, stopped them with an error. Now both read the host the way a URL parser does, and both send the placeholder to IPv4-mapped and zoned addresses. The key still goes only over HTTPS or to this machine.
+
+## [0.85.0] - 2026-12-19
+
+### Changed
+
+- `jev_lint.py` exit codes now mean what they mean in `jev.py`: 2 is bad input (bad flags, a missing path, a git diff failure, or nothing to lint) and 3 is Jev unavailable. A partial run, where Jev failed on some units or files could not be read, is now 4. Before, 2 meant "Jev failed" and bad flags at once, and 4 meant bad input.
+- Every Jev script reports "jev unavailable" through `jevtools/unavailable.py`: one line on stderr ending "Make this call yourself.", and exit 3. `jev_lint.py` no longer prints `skipped: ...` on stdout when no key is set.
+
+### Fixed
+
+- `jev_lint.py` exits 3 when the TypeSafe client cannot start or Jev answers no unit, as `jev.py` already did. Before, it exited 2, which verify read as an incomplete lint, and the manual comment pass was skipped.
 
 ## [0.84.1] - 2026-12-19
 
