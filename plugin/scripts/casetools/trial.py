@@ -1,5 +1,5 @@
 # ABOUTME: One trial: a fresh clone at the case's start, the agent command fed the request on stdin under a time limit,
-# ABOUTME: then the scorer with the held-back tests restored, the cost from the stream-json result, and a contamination scan.
+# ABOUTME: then the scorer with the held-back tests restored, the transcript's session, and a contamination scan.
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from casetools.capture import doc_at, is_test, named_test_dirs
 from casetools.health import judged
@@ -22,16 +22,38 @@ TOOLS = "Bash Read Edit Write Glob Grep Skill Agent Task TodoWrite"
 DENIED = "WebFetch WebSearch Bash(gh:*) Bash(curl:*) Bash(wget:*)"
 
 
+@dataclass(frozen=True)
+class Session:
+    """What the agent's stream-json transcript reports: the cost on its last `result` line, the model and Claude Code
+    version on its first `system` line that names a model, and how it ended: `clean`, `error` when that last result
+    says the session ended in an error, or `no result` when it printed none (it died, never started, or was killed)."""
+
+    cost_usd: float | None
+    model: str | None
+    claude_code: str | None
+    ended: Literal["clean", "error", "no result"]
+
+
 @dataclass
 class Trial:
     case_id: str
     solved: bool
     reason: str
-    cost_usd: float | None
+    session: Session
     seconds: float
     contaminated: bool
     transcript: Path | None
     patch: bytes = b""
+
+    @property
+    def broke(self) -> str | None:
+        """Why this trial measured an outage and not the plugin; None for a session that ran to an end of its own,
+        whatever it solved, and for a trial stopped at its time limit, which printed no result because it was killed."""
+        if self.reason == "timeout" or self.session.ended == "clean":
+            return None
+        if self.session.ended == "error":
+            return "the agent's session ended in an error"
+        return "the agent printed no result line"
 
 
 def default_agent_cmd(plugin_dir: Path | None, model: str | None = None) -> list[str]:
@@ -47,17 +69,33 @@ def default_agent_cmd(plugin_dir: Path | None, model: str | None = None) -> list
     return command
 
 
-def cost_of(transcript: str) -> float | None:
-    """total_cost_usd from the last stream-json `result` line, if the agent printed one."""
-    for line in reversed(transcript.splitlines()):
+def read_session(transcript: str) -> Session:
+    """The session a stream-json transcript reports. A line that is not a JSON object is skipped, whatever makes it
+    unreadable."""
+    events = []
+    for line in transcript.splitlines():
         try:
             event = json.loads(line)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             continue
-        if isinstance(event, dict) and event.get("type") == "result":
-            cost = event.get("total_cost_usd")
-            return float(cost) if isinstance(cost, int | float) else None
-    return None
+        if isinstance(event, dict):
+            events.append(event)
+    init = next(
+        (event for event in events if event.get("type") == "system" and isinstance(event.get("model"), str)), {}
+    )
+    results = [event for event in events if event.get("type") == "result"]
+    last = results[-1] if results else {}
+    cost = last.get("total_cost_usd")
+    version = init.get("claude_code_version")
+    ended: Literal["clean", "error", "no result"] = "no result"
+    if results:
+        ended = "error" if last.get("is_error") is True else "clean"
+    return Session(
+        cost_usd=float(cost) if isinstance(cost, int | float) else None,
+        model=init.get("model"),
+        claude_code=str(version) if version else None,
+        ended=ended,
+    )
 
 
 def contaminated(transcript: str, case: Case) -> bool:
@@ -125,7 +163,7 @@ def run_trial(repo: Path, case: Case, agent_cmd: list[str], timeout: float, tran
         text = out.read_text(errors="replace")
         kept = out if transcripts else None
         common: dict[str, Any] = {
-            "cost_usd": cost_of(text),
+            "session": read_session(text),
             "seconds": seconds,
             "contaminated": contaminated(text, case),
         }

@@ -65,6 +65,7 @@ def test_ac10_the_trial_starts_without_new_held_back_files_and_with_changed_ones
     looks = "ls tests > seen.txt; test ! -e tests/test_calc.py && echo absent >> seen.txt"
     found = trial.run_trial(case_repo.path, admitted, [stub_agent(extra=looks)], 30)
     assert not found.solved and found.reason.startswith("Suite") and found.transcript is None
+    assert found.session == trial.Session(0.5, None, None, "clean") and found.broke is None
     seen = found.patch.decode()
     assert "+__init__.py" in seen and "+test_base.py" in seen and "+absent" in seen and "test_calc" not in seen
 
@@ -106,6 +107,15 @@ def test_ac13_a_trial_past_its_limit_is_stopped_removed_and_unsolved(case_repo, 
     code, said = run(case_repo, "--n", "1", "--timeout", "0.3", "--agent-cmd", stub_agent(extra="sleep 20"))
     assert "solved 0/1" in said and "timeouts 1" in said and "unsolved: timeout" in said
     assert list(clones.iterdir()) == []
+
+
+def test_a_trial_stopped_at_its_limit_keeps_its_session_and_is_no_broken_session(case_repo, store, planned_agent):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    agent = planned_agent(fix_patch(case_repo.path, admitted))
+    agent.plan("0.5 solve slow", model="claude-test-1", claude_code="2.0.1")
+    found = trial.run_trial(case_repo.path, admitted, [agent.command], 1)
+    assert (found.reason, found.transcript) == ("timeout", None)
+    assert found.session == trial.Session(None, "claude-test-1", "2.0.1", "no result") and found.broke is None
 
 
 def test_ac14_an_interrupted_run_removes_its_clones_and_stops_its_agent(case_repo, store, stub_agent, clones, tmp_path):
@@ -186,16 +196,22 @@ def test_an_unreadable_results_file_is_a_store_error(case_repo, store, stub_agen
     assert code == evalcases.STORE_ERROR and "not a results file" in said
 
 
-def test_the_cost_comes_from_the_last_result_line():
-    lines = [
-        '{"type": "result", "total_cost_usd": 9}',
-        "noise",
-        '{"type": "assistant"}',
-        '{"type": "result", "total_cost_usd": 1.5}',
-    ]
-    assert trial.cost_of("\n".join(lines)) == 1.5
-    assert trial.cost_of('{"type": "result", "total_cost_usd": "free"}\n[1]') is None
-    assert trial.cost_of("no json at all") is None
+def test_a_session_is_read_from_its_transcript_and_unreadable_lines_are_skipped():
+    noise = ["not json", "9" * 5000, "[" * 100000, "[1, 2]", '{"type": "assistant"}', '{"type": "system"}']
+    init = {"type": "system", "subtype": "init", "model": "claude-test-1", "claude_code_version": "2.0.1"}
+    helper = {"type": "system", "subtype": "init", "model": "helper-model"}
+    ended = {"type": "result", "is_error": False, "total_cost_usd": 1.5}
+    failed = {"type": "result", "is_error": True, "total_cost_usd": 0}
+
+    def read(*events: dict) -> trial.Session:
+        return trial.read_session("\n".join([*noise, *map(json.dumps, events)]))
+
+    assert read(init, helper, {**ended, "total_cost_usd": 9}, ended) == trial.Session(
+        1.5, "claude-test-1", "2.0.1", "clean"
+    )
+    assert read(ended, failed) == trial.Session(0.0, None, None, "error")
+    assert read(failed, {"type": "result", "total_cost_usd": "free"}) == trial.Session(None, None, None, "clean")
+    assert read() == trial.Session(None, None, None, "no result")
 
 
 def test_the_default_agent_is_headless_claude_with_the_plugin_and_no_web_or_mcp(tmp_path):
