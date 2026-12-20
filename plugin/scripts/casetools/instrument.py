@@ -49,17 +49,17 @@ def case_digest(repo: Path, case: Case) -> str:
     return digest(case.start, case.fix, case.request, *files)
 
 
-def scorer_modules(package: Path) -> list[Path]:
+def scorer_modules() -> list[Path]:
     """The modules that judge and run a trial: judge.py, trial.py and every casetools module they import, directly or
     through each other, found by reading their imports."""
     found: set[Path] = set()
-    pending = [package / name for name in SCORER_ENTRIES]
+    pending = [CASETOOLS / name for name in SCORER_ENTRIES]
     while pending:
         module = pending.pop()
         if module in found:
             continue
         found.add(module)
-        pending.extend(package / f"{name}.py" for name in imported(module))
+        pending.extend(CASETOOLS / f"{name}.py" for name in imported(module))
     return sorted(found)
 
 
@@ -82,7 +82,7 @@ def scorer_digest(repo: Path, cases: list[Case]) -> str:
     commands = []
     for case in sorted(cases, key=lambda found: found.id):
         commands.append([case.id, *Rules.read(repo, case.fix).fingerprint])
-    source = [module.read_bytes() for module in scorer_modules(CASETOOLS)]
+    source = [module.read_bytes() for module in scorer_modules()]
     return digest(json.dumps(commands), *source)
 
 
