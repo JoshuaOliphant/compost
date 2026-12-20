@@ -117,13 +117,19 @@ def test_ac8_one_linear_snapshot_serves_frontier_and_sift(tmp_path, capsys):
 
     path = tmp_path / "snapshot.json"
     issues = [
-        issue("OLI-10", "2026-12-01", children=["OLI-11"], description="## Slices\n\n- [ ] OLI-11 Store\n"),
+        issue("OLI-10", "2026-12-01", children=["OLI-11", "OLI-13"], description="## Slices\n\n- [ ] OLI-11 Store\n"),
         issue("OLI-11", "2026-12-02", parent="OLI-10", state="Todo", stateType="unstarted", blockedBy=["OLI-900"]),
         issue("OLI-12", "2026-12-03", blockedBy=["OLI-900"]),
     ]
     path.write_text(
         json.dumps(
-            {"issues": issues, "blockers": [{"identifier": "OLI-900", "state": "Shipped", "stateType": "completed"}]}
+            {
+                "issues": issues,
+                "blockers": [
+                    {"identifier": "OLI-900", "state": "Shipped", "stateType": "completed"},
+                    {"identifier": "OLI-13", "state": "In Progress", "stateType": "started"},
+                ],
+            }
         )
     )
     flags = ["--tracker", "linear", "--snapshot", str(path)]

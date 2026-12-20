@@ -165,15 +165,13 @@ def _backlog(issues: list[Issue], held: frozenset[Key], closed: frozenset[Key], 
     filed = {}
     for issue in issues:
         if issue.filed is None:
-            raise TrackerError(
-                f"{issue.key} has no readable day it was filed, so the candidates cannot be put in order"
-            )
+            raise TrackerError(f"{issue.key} has no readable day it was filed, so the backlog cannot be put in order")
         filed[issue.key] = issue.filed
     return Backlog(tuple(issues), filed, held, closed, complete)
 
 
 def _unsupported(name: str) -> UsageError:
-    return UsageError(f"the {name} tracker is not supported yet: sift.py reads Linear (from a snapshot) and GitHub")
+    return UsageError(f"the {name} tracker is not supported yet: a backlog is read from Linear (a snapshot) and GitHub")
 
 
 def _comment(body: str, at: datetime | None) -> Comment:
@@ -449,7 +447,7 @@ class _Linear:
             raise TrackerError(f"cannot read the Linear snapshot {path}: {error}") from error
 
     def thread(self, target: str) -> Thread:
-        if target not in self.raw:
+        if target not in self.issues:
             raise TrackerError(f"{target} is not in the Linear snapshot {self.path}")
         return self._read(target)
 
@@ -474,7 +472,7 @@ class _Linear:
     def _read(self, identifier: str) -> Thread:
         raw, key = self.raw[identifier], _linear_key(identifier)
         ticked = _linear_ticked(raw.get("description") or "", str(key.team))
-        children = [_linear_key(child) for child in raw.get("children") or [] if child in self.raw]
+        children = [_linear_key(child) for child in raw.get("children") or [] if child in self.issues]
         issue = Issue(
             key,
             raw.get("title") or "",
