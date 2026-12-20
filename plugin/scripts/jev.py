@@ -13,13 +13,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import needs_uv  # first: re-execs under uv when typesafe-sdk is missing
+import needs_uv  # noqa: F401  (first: re-execs under uv when typesafe-sdk is missing)
 from jevtools import meta, review, spec, testing  # noqa: F401  (importing registers the tools)
-from jevtools.core import TYPESAFE_URL, Cache, Unavailable, base_url, model, open_client, session
+from jevtools.core import TYPESAFE_URL, Cache, base_url, model, open_client, session
 from jevtools.registry import TOOLS, BadInput
+from jevtools.unavailable import Unavailable, report
 
 EXIT_BAD_INPUT = 2
-EXIT_UNAVAILABLE = needs_uv.EXIT_UNAVAILABLE
 
 
 def read_input(source: str | None, fields: list[str] | None = None) -> dict:
@@ -90,10 +90,7 @@ def main(argv: list[str] | None = None, client_factory=open_client) -> int:
         print(f"bad input: {error}", file=sys.stderr)
         return EXIT_BAD_INPUT
     except Unavailable as error:
-        # One line, even when the reason quotes a multi-line error page from a proxy.
-        reason = " ".join(str(error).split()).rstrip(".")
-        print(f"jev unavailable: {reason}. Make this call yourself.", file=sys.stderr)
-        return EXIT_UNAVAILABLE
+        return report(error)
     print(json.dumps(result, indent=2))
     return 0
 
