@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -655,3 +656,12 @@ class Forge:
             "author_association": "OWNER",
             "sub_issues_summary": {"total": total, "completed": 0, "percent_completed": 0},
         }
+
+
+@pytest.fixture
+def clones(tmp_path, monkeypatch):
+    """Point clones at a directory the test can inspect, so leftovers are visible."""
+    folder = tmp_path / "clones"
+    folder.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(folder))
+    return folder

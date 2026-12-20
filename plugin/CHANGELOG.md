@@ -20,6 +20,12 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 - `frontier.py` counts a Linear issue whose state type is `completed` or `canceled` as closed, whatever its state is named.
 - `frontier.py` counts a Linear sub-issue ticked on the parent's checklist as done before its pull request merges, in the `#n`, `OLI-n` and Linear's own `<issue label="OLI-n">` forms (OLI-129). Before, a landed and reviewed sub-issue kept everything it blocked blocked until the merge.
 
+## [0.85.1] - 2026-12-19
+
+### Changed
+
+- `scripts/thin.py` marks its Linux-only orphan reaper `# pragma: linux-only`, so compost's own 100% coverage gate can pass on macOS (OLI-515). The code itself runs as before.
+
 ## [0.85.0] - 2026-12-19
 
 ### Changed
