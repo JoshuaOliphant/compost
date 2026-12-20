@@ -220,7 +220,7 @@ def test_a_session_is_read_from_its_transcript_and_unreadable_lines_are_skipped(
         1.5, "claude-test-1", "2.0.1", "clean"
     )
     assert read(ended, failed) == trial.Session(0.0, None, None, "error")
-    assert read(failed, {**ended, "total_cost_usd": "free"}) == trial.Session(None, None, None, "clean")
+    assert read(failed, {"type": "result", "total_cost_usd": "free"}) == trial.Session(None, None, None, "clean")
     assert read() == trial.Session(None, None, None, "no result")
 
 
