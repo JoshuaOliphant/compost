@@ -21,7 +21,7 @@ GATE_FILES = (
     (re.compile(r"(^|/)\.github/workflows/"), "CI workflow"),
     (re.compile(r"(^|/)\.pre-commit-config\.ya?ml$"), "pre-commit"),
     (
-        re.compile(r"(^|/)(\.?ruff\.toml|pytest\.ini|tox\.ini|setup\.cfg|\.coveragerc|\.?mypy\.ini)$"),
+        re.compile(r"(^|/)(\.?ruff\.toml|pytest\.ini|tox\.ini|setup\.cfg|\.coveragerc(\.toml)?|\.?mypy\.ini)$"),
         "lint/test config",
     ),
     # JS and TS runners, linters, and coverage tools keep thresholds and ignores in their own configs.
@@ -39,7 +39,7 @@ PYPROJECT_GATES = ("tool.coverage", "tool.pytest", "tool.ruff", "tool.mypy", "to
 SLEEP = "sleep/retry in a test"
 COVERAGE_EXCLUSION = "coverage exclusion"
 # Files that can tell coverage.py what to exclude, by name, at any depth.
-COVERAGE_CONFIGS = {"pyproject.toml", ".coveragerc", "setup.cfg", "tox.ini"}
+COVERAGE_CONFIGS = {"pyproject.toml", ".coveragerc.toml", ".coveragerc", "setup.cfg", "tox.ini"}
 # Added lines that weaken a check in place. `\bxit\(` keeps `exit(` from reading as a skipped Jasmine test.
 WEAKENERS = (
     (re.compile(r"pragma:\s*no cover|istanbul ignore|\b[cv]8 ignore"), COVERAGE_EXCLUSION),
@@ -132,13 +132,19 @@ def exclusion_markers(name: str, text: str) -> list[str]:
     """The regexes one coverage config adds to coverage.py's excluded lines: its report's exclude_lines and
     exclude_also, and the pragma names coverage-conditional-plugin's rules define, which that plugin appends to
     exclude_lines as they are. Values of a type coverage.py would reject add nothing."""
-    if name == "pyproject.toml":
+    if name.endswith(".toml"):
         try:
-            coverage = toml_table(toml_table(tomllib.loads(text), "tool"), "coverage")
+            data = tomllib.loads(text)
         except tomllib.TOMLDecodeError:
             return []
-        report = toml_table(coverage, "report")
-        rules = toml_table(coverage, "coverage_conditional_plugin").get("rules")
+        # coverage.py reads [tool.coverage.x], and in a .coveragerc.toml then [x].
+        roots = [toml_table(toml_table(data, "tool"), "coverage")] + ([data] if name == ".coveragerc.toml" else [])
+
+        def section(key: str) -> dict:
+            return next((root[key] for root in roots if isinstance(root.get(key), dict)), {})
+
+        report = section("report")
+        rules = section("coverage_conditional_plugin").get("rules")
         names = ini_rule_markers(rules) if isinstance(rules, str) else list(rules) if isinstance(rules, dict) else []
         return [*toml_strings(report.get("exclude_lines")), *toml_strings(report.get("exclude_also")), *names]
     parser = configparser.ConfigParser(interpolation=None, strict=False)

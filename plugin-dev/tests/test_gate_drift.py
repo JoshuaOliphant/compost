@@ -49,6 +49,7 @@ def changed(repo, files: dict[str, str]) -> list[tuple[str, str, str]]:
         ("tox.ini", "lint/test config"),
         ("setup.cfg", "lint/test config"),
         (".coveragerc", "lint/test config"),
+        (".coveragerc.toml", "lint/test config"),
         ("mypy.ini", "lint/test config"),
         ("jest.config.js", "lint/test config"),
         ("vitest.config.ts", "lint/test config"),
@@ -333,6 +334,18 @@ linux-only = "sys_platform != 'linux'"
             "[coverage:report]\nexclude_also =\n    if TYPE_CHECKING:\n",
             "if TYPE_CHECKING:",
             id="coveragerc-prefixed",
+        ),
+        pytest.param(
+            ".coveragerc.toml",
+            '[report]\nexclude_also = ["if TYPE_CHECKING:"]\n',
+            "if TYPE_CHECKING:",
+            id="coveragerc-toml",
+        ),
+        pytest.param(
+            ".coveragerc.toml",
+            "[tool.coverage.coverage_conditional_plugin.rules]\nlinux-only = \"sys_platform != 'linux'\"\n",
+            "def f():  # pragma: linux-only",
+            id="coveragerc-toml-prefixed",
         ),
         pytest.param(
             "setup.cfg",
