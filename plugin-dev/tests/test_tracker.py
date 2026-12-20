@@ -86,6 +86,8 @@ MENTION = '<issue id="d2" label="OLI-5" href="https://linear.app/oliphant/issue/
         ("Blocked by OLI-5: the export", {"OLI-5"}),
         ("Blocked by: none, UTF-8 fix landed", set()),
         ("Blocked by #5 and OLI-5", {"OLI-5"}),
+        ("Blocked by OLI-5. The export waits too.", {"OLI-5"}),
+        ("## Blocked by\n\n1. #9\n+ OLI-5\n", {"OLI-9", "OLI-5"}),
         (
             "## Blocked by\n\n- **OLI-5**: export\n- [ENG-6](https://linear.app/x)\n1. OLI-7\n"
             "- the store, OLI-8\n- ISO-8601 parsing\n",
@@ -101,6 +103,8 @@ MENTION = '<issue id="d2" label="OLI-5" href="https://linear.app/oliphant/issue/
         "a title after a colon",
         "a word that only looks like an identifier",
         "the same issue twice",
+        "a sentence that ends after the identifier",
+        "numbered and plus bullets, by number or identifier",
         "section bullets with emphasis, links, numbers and a lead-in",
         "a sample in a fence",
     ],

@@ -21,7 +21,8 @@ _TICK = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s+\[?#?(\d+)\b", re.MULTILINE)
 _BLOCKED_LINE = re.compile(r"^\s*(?:[-*]\s+)?\**Blocked by\**:?\**\s*(.*)$", re.MULTILINE | re.IGNORECASE)
 _SECTION = re.compile(r"^##\s+(.*)$", re.MULTILINE)
 _MENTION = re.compile(r'<issue\b[^>]*?\blabel="([^"]+)"[^>]*>')
-_ITEM_ID = re.compile(r"\s*[*_`\[]*([A-Z][A-Z0-9]*-\d+)[*_`\]]*\s*(?:$|[:(\u2013\u2014-])")
+_ITEM_ID = re.compile(r"\s*[*_`\[]*([A-Z][A-Z0-9]*-\d+)[*_`\]]*\s*(?:$|[:(\u2013\u2014-]|\.(?:\s|$))")
+_BULLET = r"^\s*(?:[-*+]|\d+[.)])\s+"
 _STATUS = re.compile(r"^Status:\s*(\S+)", re.MULTILINE)
 _REPO_PATH = re.compile(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$")
 _PART_OF = re.compile(r"^\s*Part of #(\d+)", re.MULTILINE)
@@ -201,7 +202,7 @@ def _blockers(body: str) -> set[int]:
         elif re.fullmatch(r"[\d,\s]+", rest):
             found |= {int(n) for n in re.findall(r"\d+", rest)}
     for text in _blocked_sections(body):
-        found |= {int(n) for n in re.findall(r"^\s*[-*]\s+#?(\d+)", text, re.MULTILINE)}
+        found |= {int(n) for n in re.findall(_BULLET + r"#?(\d+)", text, re.MULTILINE)}
     return found
 
 
@@ -213,7 +214,7 @@ def _linear_blockers(description: str) -> set[str]:
     text = _MENTION.sub(r"\1", description)
     lines = _BLOCKED_LINE.findall(text)
     for section in _blocked_sections(text):
-        lines += re.findall(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$", section, re.MULTILINE)
+        lines += re.findall(_BULLET + r"(.*)$", section, re.MULTILINE)
     items = (item for line in lines for item in re.split(r",|;|\band\b", line))
     return {found.group(1) for found in map(_ITEM_ID.match, items) if found}
 
