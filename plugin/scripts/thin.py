@@ -641,7 +641,7 @@ def kill_matrix(selected: list[str], planned: list[Mutant], pytest_args: list[st
         broke = result.kind in ("crashed", "timed_out")  # a broken run kills every covering test
         row["killers"] = row["covering"] if broke else list(result.failed)
         if broke:
-            row["crashed"] = True
+            row[result.kind] = True
         rows[todo[index]] = row
         if journal is not None:
             with journal.open("a") as out:
@@ -672,7 +672,7 @@ def journaled(mutant: dict, earlier: dict[str, dict]) -> dict | None:
     the covering tests must match too.
     """
     row = earlier.get(mutant_id(mutant))
-    if row is None or {k: v for k, v in row.items() if k not in ("killers", "crashed")} != mutant:
+    if row is None or {k: v for k, v in row.items() if k not in ("killers", "crashed", "timed_out")} != mutant:
         return None
     return row
 

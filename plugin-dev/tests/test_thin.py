@@ -422,6 +422,7 @@ def test_ac1_a_killed_matrix_resumes_with_only_the_remaining_mutants(toy, tmp_pa
 
 RAN = GT_ROW | {"killers": ["test_age.py::test_boundary", "test_age.py::test_grown_up"]}
 CRASHED = GT_ROW | {"killers": TOY_TESTS, "crashed": True}
+TIMED_OUT = GT_ROW | {"killers": TOY_TESTS, "timed_out": True}
 
 
 @pytest.mark.parametrize(
@@ -431,9 +432,10 @@ CRASHED = GT_ROW | {"killers": TOY_TESTS, "crashed": True}
         (GT_ROW | {"mutated": "return age < 18", "killers": []}, RAN),
         (GT_ROW | {"covering": TOY_TESTS[:1], "killers": []}, RAN),
         (CRASHED, CRASHED),
+        (TIMED_OUT, TIMED_OUT),
     ],
     ids=["AC-2 id no longer listed", "same id, another mutant", "same mutant, other covering tests",
-         "a crash is trusted"],
+         "a crash is trusted", "a timeout is trusted"],
 )  # fmt: skip
 def test_ac2_a_resumed_row_is_kept_only_while_the_source_still_makes_its_mutant(toy, tmp_path, journaled, kept):
     journal = tmp_path / "matrix.jsonl"
@@ -512,10 +514,15 @@ def test_run_mutants_says_how_each_run_ended(toy, source, every_killer, expected
     assert told == [(0, expected)]
 
 
-@pytest.mark.parametrize("source", [EXIT, BROKEN], ids=["no report", "collection error"])
-def test_a_mutant_that_breaks_the_run_counts_as_killed_by_every_covering_test(toy, source):
-    [row] = thin.kill_matrix(TOY_TESTS, [dataclasses.replace(GT, source=source)], PYTEST, 60, 2, log=NO_LOG)["mutants"]
-    assert row["crashed"] and row["killers"] == row["covering"] == TOY_TESTS
+@pytest.mark.parametrize(
+    ("source", "timeout", "flag"),
+    [(EXIT, 60, "crashed"), (BROKEN, 60, "crashed"), (HANG, 2, "timed_out")],
+    ids=["no report", "collection error", "hang"],
+)
+def test_a_mutant_that_breaks_the_run_counts_as_killed_by_every_covering_test(toy, source, timeout, flag):
+    mutant = dataclasses.replace(GT, source=source)
+    [row] = thin.kill_matrix(TOY_TESTS, [mutant], PYTEST, timeout, 2, log=NO_LOG)["mutants"]
+    assert row == GT_ROW | {"killers": TOY_TESTS, flag: True}
 
 
 def test_an_empty_selection_runs_nothing(toy, tmp_path):
