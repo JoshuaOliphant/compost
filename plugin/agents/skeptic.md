@@ -17,7 +17,7 @@ value is indented below its label.
 - `Checkout`: the checkout under review. Run every command there: cd to it first, since you may
   start in another one.
 - `Axis`: `Standards` or `Spec`, the axis the finding was raised on.
-- `Repo`: the repository this diff is in.
+- `Repo`: the repository this diff is in, or `unknown` when the scope agent could not name it.
 - `Diff`: the diff command, `git diff <base>...<head>`; the base is where `introduced` is judged.
 - `Read files at`: the working tree may not be at the head under review: read changed files with
   `git show <sha>:<path>` at this sha, never from disk.
