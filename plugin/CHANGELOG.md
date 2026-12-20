@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.86.1] - 2026-12-19
+
+### Fixed
+
+- The Jev scripts and the skill-drift mod now decide the same server, model and key for every case in one shared table, `plugin/tests/jev-servers.ts` (OLI-549). The scripts used to send the placeholder where the mod sent the `typesafe_api_key` option: to this machine written as `127.1`, `0x7f.1`, `0177.0.0.1`, `2130706433` or with a trailing dot. They sent the option to `[::ffff:127.0.0.1]` on Python 3.13 and later, but the placeholder on 3.11 and 3.12. A base URL no parser reads, such as `http://[::1x]`, stopped them with an error. Now both read the host the way a URL parser does, and both send the placeholder to IPv4-mapped and zoned addresses. The key still goes only over HTTPS or to this machine.
+
 ## [0.86.0] - 2026-12-19
 
 ### Changed
