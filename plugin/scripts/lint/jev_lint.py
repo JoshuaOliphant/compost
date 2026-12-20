@@ -8,9 +8,9 @@
 """Usage: uv run jev_lint.py [PATH ...] [--diff REF] [--rules id,id] [--threshold P]
                          [--concurrency N] [--json]
 
-Exit codes: 0 no findings, 1 findings reported, 2 Jev failed for at least one unit,
-3 skipped because no TypeSafe key was found (or no uv to install typesafe-sdk), 4 bad input (missing path, git diff
-failure, unreadable files, or nothing to lint).
+Exit codes: 0 no findings, 1 findings reported, 2 bad input (bad flags, missing path, git diff failure, or nothing
+to lint), 3 Jev unavailable (no key, a client that cannot start, Jev answered no unit, or no uv to install
+typesafe-sdk), 4 incomplete (Jev failed on some units, or files could not be read).
 """
 
 import argparse
@@ -26,14 +26,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import needs_uv  # noqa: F401  (re-execs under uv when typesafe-sdk is missing)
 from extract import Unit, extract_hunks, extract_source_units
-from jevtools.core import MISSING_KEY, Cache, Jev, Unavailable, open_client, resolve_key, session
+from jevtools import unavailable
+from jevtools.core import Cache, Jev, open_client, session
+from jevtools.unavailable import Unavailable
 from rules import RULES, Rule
 
 EXIT_CLEAN = 0
 EXIT_FINDINGS = 1
-EXIT_JEV_FAILED = 2
-EXIT_NO_KEY = 3
-EXIT_BAD_INPUT = 4
+EXIT_BAD_INPUT = 2
+EXIT_INCOMPLETE = 4
 DEFAULT_CONCURRENCY = 16
 SKIPPED_DIRS = {".venv", "venv", "node_modules", "__pycache__", ".git", "build", "dist"}
 
@@ -205,10 +206,6 @@ def main(argv: list[str] | None = None, client_factory=open_client) -> int:
         for path in missing:
             print(f"no such path: {path}", file=sys.stderr)
         return EXIT_BAD_INPUT
-    if resolve_key() is None:
-        print(f"skipped: {MISSING_KEY}")
-        return EXIT_NO_KEY
-
     units, skipped = collect_units(args.paths if args.paths or args.diff else [Path(".")])
     if args.diff:
         try:
@@ -223,8 +220,14 @@ def main(argv: list[str] | None = None, client_factory=open_client) -> int:
     try:
         judgments, failures = asyncio.run(run(units, rules, args.concurrency, client_factory))
     except Unavailable as error:
-        print(f"jev unavailable: {error}", file=sys.stderr)
-        return EXIT_JEV_FAILED
+        return unavailable.report(error)
+    for entry in skipped:
+        print(f"skipped {entry}", file=sys.stderr)
+    for failure in failures:
+        unit = failure.unit
+        print(f"jev failed on {unit.path}:{unit.line} ({unit.name}): {failure.error}", file=sys.stderr)
+    if failures and not judgments:
+        return unavailable.report(f"Jev answered none of the {len(failures)} units it was asked about")
 
     findings = findings_above_threshold(judgments, rules, args.threshold)
     if args.json:
@@ -235,16 +238,9 @@ def main(argv: list[str] | None = None, client_factory=open_client) -> int:
         for line in static_rule_summary(findings):
             print(line)
         print(summary_line(findings, judgments, units, skipped, failures))
-    for entry in skipped:
-        print(f"skipped {entry}", file=sys.stderr)
-    for failure in failures:
-        unit = failure.unit
-        print(f"jev failed on {unit.path}:{unit.line} ({unit.name}): {failure.error}", file=sys.stderr)
 
-    if failures:
-        return EXIT_JEV_FAILED
-    if skipped:
-        return EXIT_BAD_INPUT
+    if failures or skipped:
+        return EXIT_INCOMPLETE
     return EXIT_FINDINGS if findings else EXIT_CLEAN
 
 

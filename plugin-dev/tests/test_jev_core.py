@@ -15,6 +15,7 @@ from packaging.version import Version
 from conftest import PLUGIN_ROOT, StubClient, StubJev, choice, noul, score
 from jevtools import core
 from jevtools.registry import BadInput
+from jevtools.unavailable import Unavailable
 from typesafe_sdk import Choice, Noul, TypeSafeAuthenticationError
 
 QUESTIONS = {"flag": Noul(instructions="Is `text` about tests?")}
@@ -53,7 +54,7 @@ def test_an_exported_key_and_the_keychain_are_never_read(tmp_path, monkeypatch, 
 
 def test_open_client_without_a_key_explains_how_to_set_one(monkeypatch):
     monkeypatch.delenv(core.OPTION_VAR, raising=False)
-    with pytest.raises(core.Unavailable, match="/plugin configure compost") as raised:
+    with pytest.raises(Unavailable, match="/plugin configure compost") as raised:
         core.open_client()
     assert "TYPESAFE_API_KEY" not in str(raised.value) and "Keychain" not in str(raised.value)
 
@@ -87,7 +88,7 @@ def test_a_client_that_cannot_start_is_unavailable(monkeypatch, key, proxy, reas
             monkeypatch.setenv(name, proxy)
         else:
             monkeypatch.delenv(name, raising=False)
-    with pytest.raises(core.Unavailable, match=f"TypeSafe client could not start: .*{reason}"):
+    with pytest.raises(Unavailable, match=f"TypeSafe client could not start: .*{reason}"):
         core.open_client()
 
 
@@ -220,7 +221,7 @@ def test_cache_key_depends_on_the_model_and_server(monkeypatch, variable, value)
 
 def test_api_failures_become_unavailable(tmp_path):
     jev = core.Jev(StubClient(error=OSError("ssl")), core.Cache(tmp_path / "c.json"))
-    with pytest.raises(core.Unavailable, match="Jev request failed"):
+    with pytest.raises(Unavailable, match="Jev request failed"):
         asyncio.run(jev.ask("t", {"text": "a"}, QUESTIONS))
 
 
@@ -232,7 +233,7 @@ def test_a_refused_placeholder_says_how_to_send_a_key(tmp_path, monkeypatch, url
     monkeypatch.setenv(core.BASE_URL_VAR, url)
     refused = TypeSafeAuthenticationError(401, {"error": "unauthorized"}, {})
     jev = core.Jev(StubClient(error=refused), core.Cache(tmp_path / "c.json"))
-    with pytest.raises(core.Unavailable) as raised:
+    with pytest.raises(Unavailable) as raised:
         asyncio.run(jev.ask("t", {"text": "a"}, QUESTIONS))
     assert ("tunnel it to localhost" in str(raised.value)) is explained
 
@@ -240,7 +241,7 @@ def test_a_refused_placeholder_says_how_to_send_a_key(tmp_path, monkeypatch, url
 def test_a_dropped_answer_is_unavailable_and_nothing_is_cached(tmp_path):
     questions = {**QUESTIONS, "other": Noul(instructions="Is `text` long?")}
     jev = core.Jev(StubClient(lambda state, asked: {"flag": noul(0.7)}), core.Cache(tmp_path / "c.json"))
-    with pytest.raises(core.Unavailable, match="Jev returned no answer for other"):
+    with pytest.raises(Unavailable, match="Jev returned no answer for other"):
         asyncio.run(jev.ask("t", {"text": "a"}, questions))
     assert jev.cache.entries == {}
 

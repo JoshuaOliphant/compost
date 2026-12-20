@@ -2,11 +2,22 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.84.2] - 2026-12-19
+## [0.85.1] - 2026-12-19
 
 ### Changed
 
 - `/compost:review-changes` reads the spec through one `readSpec(text)` in the workflow script (OLI-569). It lists the AC-N, says which criteria a piece of text names, settles the reviewer's elsewhere entries against the repo under review, and lists the criteria nothing mapped. Reviews behave as before: every status string, refusal reason and skeptic prompt is unchanged. The placement, fence and heading rules are now tested directly on spec text, not through a whole workflow run.
+
+## [0.85.0] - 2026-12-19
+
+### Changed
+
+- `jev_lint.py` exit codes now mean what they mean in `jev.py`: 2 is bad input (bad flags, a missing path, a git diff failure, or nothing to lint) and 3 is Jev unavailable. A partial run, where Jev failed on some units or files could not be read, is now 4. Before, 2 meant "Jev failed" and bad flags at once, and 4 meant bad input.
+- Every Jev script reports "jev unavailable" through `jevtools/unavailable.py`: one line on stderr ending "Make this call yourself.", and exit 3. `jev_lint.py` no longer prints `skipped: ...` on stdout when no key is set.
+
+### Fixed
+
+- `jev_lint.py` exits 3 when the TypeSafe client cannot start or Jev answers no unit, as `jev.py` already did. Before, it exited 2, which verify read as an incomplete lint, and the manual comment pass was skipped.
 
 ## [0.84.1] - 2026-12-19
 
