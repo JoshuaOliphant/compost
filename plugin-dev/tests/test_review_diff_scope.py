@@ -240,4 +240,6 @@ def test_guide_keeps_a_section_review_md_states_empty(repo):
     change(repo)
     guide = scope.facts(repo, "HEAD~1", "HEAD")["guide"]
     assert guide["skip"] == "", "an empty Skip skips nothing; it is not the starter's Skip"
-    assert guide["evidence"].startswith("Every behaviour claim"), "a section REVIEW.md leaves out still comes from the starter"
+    assert guide["evidence"].startswith("Every behaviour claim"), (
+        "a section REVIEW.md leaves out still comes from the starter"
+    )
