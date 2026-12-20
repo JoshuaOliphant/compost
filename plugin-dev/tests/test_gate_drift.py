@@ -301,6 +301,76 @@ def test_main_needs_a_base_and_head_without_history(capsys):
     assert "give <base> <head>, or --history" in capsys.readouterr().err
 
 
+CONDITIONAL_RULES = """[tool.coverage.coverage_conditional_plugin.rules]
+linux-only = "sys_platform != 'linux'"
+"""
+
+
+@pytest.mark.parametrize(
+    ("config", "text", "line"),
+    [
+        pytest.param("plugin-dev/pyproject.toml", CONDITIONAL_RULES, "def f():  # pragma: linux-only", id="toml-rule"),
+        pytest.param(
+            "pyproject.toml",
+            '[tool.coverage.coverage_conditional_plugin]\nrules = """\n"sys_version_info < (3, 12)": py-lt-312\n"""\n',
+            "import tomli  # pragma: py-lt-312",
+            id="toml-rule-in-ini-form",
+        ),
+        pytest.param(
+            "pyproject.toml",
+            '[tool.coverage.report]\nexclude_also = ["if TYPE_CHECKING:"]\n',
+            "if TYPE_CHECKING:",
+            id="toml-exclude-also",
+        ),
+        pytest.param(
+            ".coveragerc", "[report]\nexclude_lines =\n    raise NotImplementedError\n", "    raise NotImplementedError()", id="coveragerc"
+        ),
+        pytest.param(
+            "setup.cfg", "[coverage:report]\nexclude_also =\n    def __repr__\n", "    def __repr__(self):", id="setup-cfg"
+        ),
+        pytest.param(
+            "tox.ini",
+            "[coverage:coverage_conditional_plugin]\nrules =\n    \"sys_platform != 'win32'\": win-only\n",
+            "    os.startfile(path)  # pragma: win-only",
+            id="ini-rule",
+        ),
+    ],
+)
+def test_a_line_the_repos_own_coverage_config_excludes_is_a_coverage_exclusion(repo, config, text, line):
+    commit(repo, {config: text}, "coverage config")
+
+    assert changed(repo, {"src/app.py": f"{line}\n"}) == [("coverage exclusion", "src/app.py", line.strip())]
+
+
+def test_a_marker_defined_on_the_branch_counts_but_not_on_its_config_line_or_in_prose(repo):
+    changes = changed(
+        repo,
+        {
+            "plugin-dev/pyproject.toml": CONDITIONAL_RULES,
+            "docs/agents/notes.md": "Lines marked `# pragma: linux-only` count only on Linux.\n",
+            "src/reaper.py": "def reap():  # pragma: linux-only\n",
+        },
+    )
+
+    assert changes == [
+        ("coverage exclusion", "src/reaper.py", "def reap():  # pragma: linux-only"),
+        ("lint/test config", "plugin-dev/pyproject.toml", "[tool.coverage.coverage_conditional_plugin.rules] changed"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("config", "text"),
+    [
+        pytest.param("pyproject.toml", '[tool.coverage.report\nexclude_also = ["if \\\\(x"]\n', id="bad-toml"),
+        pytest.param("pyproject.toml", '[tool.coverage.report]\nexclude_also = ["if (x"]\n', id="bad-regex"),
+        pytest.param("setup.cfg", "exclude_also = if \\(x\n", id="no-section-header"),
+    ],
+)
+def test_a_coverage_config_coverage_cannot_read_excludes_nothing(repo, config, text):
+    commit(repo, {config: text}, "config")
+
+    assert changed(repo, {"src/app.py": "if (x):\n"}) == []
+
 def merge_pr(repo, branch: str, files: dict[str, str], subject: str) -> str:
     run_git(repo, "switch", "-q", "-c", branch)
     commit(repo, files, branch)
