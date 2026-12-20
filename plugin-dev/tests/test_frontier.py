@@ -462,3 +462,57 @@ def test_cli_linear_reports_a_bad_snapshot_or_flags(snapshot, capsys, args, code
     args = [str(snapshot) if a == "SNAP" else a for a in args]
     assert frontier.main(["issues", *args], Forge({}), NOW) == code
     assert message in capsys.readouterr().err
+
+
+def plugin_root(tmp_path, manifest: str | None):
+    (tmp_path / ".claude-plugin").mkdir()
+    if manifest is not None:
+        (tmp_path / ".claude-plugin" / "plugin.json").write_text(manifest)
+    return tmp_path
+
+
+def test_version_prints_the_plugins_own_version_on_one_line(tmp_path, capsys):
+    root = plugin_root(tmp_path, '{"name": "compost", "version": "1.2.3"}')
+    assert frontier.main(["version"], root=root) == 0
+    assert capsys.readouterr().out == "1.2.3\n"
+
+
+def test_version_defaults_to_the_plugin_the_script_ships_in(capsys):
+    shipped = json.loads((frontier.PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text())["version"]
+    assert frontier.main(["version"]) == 0
+    assert capsys.readouterr().out == f"{shipped}\n"
+
+
+@pytest.mark.parametrize(
+    ("manifest", "message"),
+    [
+        (None, "cannot read"),
+        ("{not json", "cannot read"),
+        ('["0.1.0"]', "cannot read"),
+        ('{"name": "compost"}', "has no version"),
+        ('{"version": ""}', "has no version"),
+    ],
+    ids=["missing", "not-json", "not-an-object", "no-version-key", "empty-version"],
+)
+def test_version_exits_one_with_a_reason_when_the_manifest_cannot_say(tmp_path, capsys, manifest, message):
+    root = plugin_root(tmp_path, manifest)
+    assert frontier.main(["version"], root=root) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert message in captured.err and "plugin.json" in captured.err
+
+
+@pytest.mark.parametrize(
+    "trailer",
+    [
+        "compost-session: s-1a2b 2026-11-13T11:00:00Z",
+        "compost-version: 0.85.0\ncompost-session: s-1a2b 2026-11-13T11:00:00Z",
+    ],
+    ids=["session-only", "version-above-session"],
+)
+def test_a_version_line_above_the_session_tag_leaves_its_reading_unchanged(trailer):
+    comment = tracker._comment(f"Started 12-greet\n\n{trailer}", None)
+    assert comment.session == "s-1a2b"
+    assert comment.at == datetime(2026, 11, 13, 11, tzinfo=UTC)
+    tail = f"\nStarted 12-greet\n\n{trailer}\n\nReview round 1\n\n{trailer}\n"
+    assert [c.session for c in tracker._local_comments(tail)] == ["s-1a2b", "s-1a2b"]

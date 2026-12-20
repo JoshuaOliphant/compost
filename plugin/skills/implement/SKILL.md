@@ -40,7 +40,8 @@ records. Order the work so each step can be checked before the next builds on it
    (`docs/agents/issue-tracker.md` names it; local takes the `spec.md` path, linear `--snapshot <file>`)
    and act on the state it prints for each sub-issue; its definitions are the only ones.
    - **Session id:** `frontier.py session`, kept in the clone's git dir so it survives compaction.
-     End every comment the run posts, yours and workers', with `compost-session: <id>`. A second
+     End every comment the run posts, yours and workers', with `compost-session: <id>`, and put
+     `compost-version: <version>` on the line above it, the version from `frontier.py version`. A second
      session in the clone, a local tracker, and what done, blocked, taken and frontier mean are in
      [frontier states](references/frontier.md). A run that tags nothing for a day loses its
      claims, so a long lane posts progress.

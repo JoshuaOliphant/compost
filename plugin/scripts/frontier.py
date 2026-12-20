@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # ABOUTME: Computes compost:implement's issue states (done, blocked, taken, frontier) and map-decision claims from the
-# ABOUTME: tracker and git alone. CLI: `session`, `issues PARENT`, `claim DECISION`, reading the tracker through tracker.py.
+# ABOUTME: tracker and git alone. CLI: `session`, `version`, `issues PARENT`, `claim DECISION`, reading the tracker through tracker.py.
 import argparse
+import json
 import os
 import re
 import secrets
@@ -31,6 +32,7 @@ LEASE = timedelta(days=1)
 STARTED = re.compile(r"^Started\s+`?([^`\s]+)`?", re.MULTILINE)
 RESUMES = re.compile(r"^Resumes:\s*`?([^`\s]+)`?", re.MULTILINE)
 CLAIMED = re.compile(r"^Claimed(?: by|:)\s+`?([^`\s]+)`?(?:\s+(\S+))?", re.MULTILINE)
+PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 
 
 @dataclass
@@ -157,10 +159,25 @@ def session_id(run: Run) -> str:
     return path.read_text().strip()
 
 
-def main(argv: list[str] | None = None, run: Run = run_command, now: datetime | None = None) -> int:
+def plugin_version(root: Path) -> str:
+    """The version in the plugin's own manifest, which comments carry as `compost-version: <version>`."""
+    manifest = root / ".claude-plugin" / "plugin.json"
+    try:
+        version = json.loads(manifest.read_text()).get("version")
+    except (OSError, ValueError, AttributeError) as error:
+        raise TrackerError(f"cannot read {manifest}: {error}") from error
+    if not version:
+        raise TrackerError(f"{manifest} has no version")
+    return version
+
+
+def main(
+    argv: list[str] | None = None, run: Run = run_command, now: datetime | None = None, root: Path = PLUGIN_ROOT
+) -> int:
     parser = argparse.ArgumentParser(prog="frontier.py", description="compost issue states and map claims")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("session", help="print this worktree's compost session id, making it on first use")
+    commands.add_parser("version", help="print this plugin's version, for the compost-version line on comments")
     issues = commands.add_parser("issues", help="every sub-issue of PARENT with its state: done, blocked, taken, ...")
     claim = commands.add_parser("claim", help="the session holding map decision DECISION's earliest live claim")
     for command in (issues, claim):
@@ -175,6 +192,9 @@ def main(argv: list[str] | None = None, run: Run = run_command, now: datetime | 
     try:
         if args.command == "session":
             print(session_id(run))
+            return 0
+        if args.command == "version":
+            print(plugin_version(root))
             return 0
         tracker = open_tracker(args.tracker, run, args.snapshot)
         try:

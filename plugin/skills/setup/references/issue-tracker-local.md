@@ -60,6 +60,7 @@ Used by `compost:slice` for map issues.
   whose session has tagged nothing on the decision for a day has expired: take it over by
   rewriting the line.
 - **Comment tags:** a comment ends with `compost-session: <id> <time>`, the time from
-  `date -u +%Y-%m-%dT%H:%M:%SZ`; it is the only clock a file has, so never guess it.
+  `date -u +%Y-%m-%dT%H:%M:%SZ`; it is the only clock a file has, so never guess it. The line
+  above it is `compost-version: <version>`, from `frontier.py version`.
 - **Resolve:** append the answer under `## Answer`, set `Status: resolved`, then add the gist and
   link to the map's Decisions so far.

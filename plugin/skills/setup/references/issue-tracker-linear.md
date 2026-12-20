@@ -89,7 +89,7 @@ with `includeRelations: true` for `blockedBy`, and `list_comments` for each. Fil
    "description": "...", "children": ["OLI-11", "OLI-12"], "blockedBy": [], "comments": []},
   {"identifier": "OLI-12", "state": "Todo", "stateType": "unstarted", "labels": ["ready-for-agent"],
    "description": "...", "children": [], "blockedBy": ["OLI-11", "OLI-120"],
-   "comments": [{"body": "Started oli-12-slug\n\ncompost-session: s-1a2b", "createdAt": "2026-11-21T06:00:00Z"}]}
+   "comments": [{"body": "Started oli-12-slug\n\ncompost-version: 0.87.0\ncompost-session: s-1a2b", "createdAt": "2026-11-21T06:00:00Z"}]}
  ],
  "blockers": [
   {"identifier": "OLI-120", "state": "Done", "stateType": "completed"}

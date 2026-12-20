@@ -28,7 +28,7 @@ before any other work.
 Read this repo's instructions file (AGENTS.md or CLAUDE.md) before editing.
 End every comment you post on the tracker with the line `compost-session: <session id>` (on a
 local tracker, followed by the time from `date -u +%Y-%m-%dT%H:%M:%SZ`), so other sessions know
-this run is still alive.
+this run is still alive. Put `compost-version: <compost version>` on the line directly above it.
 
 ## Acceptance criteria (verbatim from the issue)
 <the user story and its AC-N scenarios in Given/When/Then>

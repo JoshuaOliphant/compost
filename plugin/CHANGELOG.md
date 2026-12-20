@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.87.0] - 2026-12-20
+
+### Added
+
+- Every comment a run posts names the compost release that posted it (OLI-517). A `compost-version: <version>` line goes directly above the `compost-session: <id>` line that already ends each comment, and `frontier.py version` prints the version from the plugin's own `plugin.json` (exit 1 with the reason when the manifest is missing or has no version). Reading the session tag is unchanged. The README's list of what compost writes says so.
+
 ## [0.86.3] - 2026-12-19
 
 ### Fixed
