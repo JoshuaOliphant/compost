@@ -9,28 +9,28 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from frontier import (
-    CLOSED_STATES,
-    SECTION,
-    FrontierError,
+from tracker import (
+    _CLOSED_STATES,
+    _CLOSED_TYPES,
+    _TRUSTED,
+    Key,
     Run,
-    blockers,
+    TrackerError,
+    _blockers,
+    _github_repo,
+    _linear_key,
+    _pages,
+    _stated_parent,
+    _ticks,
+    _unfenced,
     branch_for,
-    github_repo,
-    linear_number,
-    pages,
+    branches,
     parse_time,
-    remote_branches,
     run_command,
-    ticks,
 )
 
 BATCH_LABEL = "batch"
 HOLD_LABELS = "spec,map,decision,ready-for-human"
-CLOSED_TYPES = {"completed", "canceled"}
-TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
-PART_OF = re.compile(r"^\s*Part of #(\d+)", re.MULTILINE)
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 SUPPORTED = "sift.py reads Linear (from a snapshot) and GitHub"
 
 
@@ -101,7 +101,7 @@ def rows(findings: list[Finding], batch: str, hold: set[str]) -> list[str]:
 def filed_at(ident: str, text: str | None) -> datetime:
     moment = parse_time(text or "")
     if moment is None:
-        raise FrontierError(f"{ident} has no readable day it was filed, so the candidates cannot be put in order")
+        raise TrackerError(f"{ident} has no readable day it was filed, so the candidates cannot be put in order")
     return moment
 
 
@@ -120,13 +120,15 @@ def read_linear(path: Path, run: Run) -> list[Finding]:
         issues = {issue["identifier"]: issue for issue in snapshot["issues"]}
         known = {issue["identifier"]: issue for issue in snapshot.get("blockers") or []} | issues
     except (OSError, ValueError, KeyError, TypeError) as error:
-        raise FrontierError(f"cannot read the findings snapshot {path}: {error}") from error
+        raise TrackerError(f"cannot read the findings snapshot {path}: {error}") from error
 
     def closed(raw: dict) -> bool:
-        return (raw.get("stateType") or "").lower() in CLOSED_TYPES or (raw.get("state") or "").lower() in CLOSED_STATES
+        return (raw.get("stateType") or "").lower() in _CLOSED_TYPES or (
+            raw.get("state") or ""
+        ).lower() in _CLOSED_STATES
 
     parents = {raw.get("parent") for raw in issues.values()}
-    branches = remote_branches(run)
+    remote = branches(run)
     found = []
     for ident, raw in issues.items():
         if closed(raw):
@@ -137,7 +139,7 @@ def read_linear(path: Path, run: Run) -> list[Finding]:
         found.append(
             Finding(
                 ident,
-                linear_number(ident),
+                _linear_key(ident).number,
                 raw.get("title") or "",
                 filed_at(ident, raw.get("createdAt")),
                 list(raw.get("labels") or []),
@@ -145,36 +147,10 @@ def read_linear(path: Path, run: Run) -> list[Finding]:
                 has_children=bool(raw.get("children")) or ident in parents,
                 state=None if in_backlog else name or kind or "unknown",
                 blocked_by=[b if b in known else f"{b} (not in the snapshot)" for b in waits],
-                branch=branch_for(linear_number(ident), branches, ident.rsplit("-", 1)[0]),
+                branch=branch_for(_linear_key(ident), remote),
             )
         )
     return found
-
-
-def unfenced(body: str) -> str:
-    """The body without its fenced code blocks, as CommonMark reads it: a sample in a fence names no parent."""
-    kept, fence = [], ""
-    for line in body.splitlines():
-        marker = FENCE.match(line)
-        if not fence and marker:
-            fence = marker.group(1)
-        elif not fence:
-            kept.append(line)
-        elif marker and marker.group(1).startswith(fence) and line.strip() == marker.group(1):
-            fence = ""
-    return "\n".join(kept)
-
-
-def stated_parent(body: str) -> int | None:
-    """The parent a body names where native sub-issues are off: a `Part of #n` line, or a `## Parent` section."""
-    found = PART_OF.search(body)
-    if found:
-        return int(found.group(1))
-    sections = SECTION.split(body)
-    for title, text in zip(sections[1::2], sections[2::2], strict=True):
-        if title.strip().lower() == "parent" and (found := re.search(r"#(\d+)", text)):
-            return int(found.group(1))
-    return None
 
 
 def read_github(run: Run) -> list[Finding]:
@@ -185,23 +161,23 @@ def read_github(run: Run) -> list[Finding]:
     from GitHub's own sub-issue link, from a task list on another open issue, or from the body's own `Part of #n`
     line or `## Parent` section. Fenced code in a body is left out of all three.
     """
-    repo, note = github_repo(run)
+    repo, note = _github_repo(run)
     if note:
         print(f"sift.py: {note}", file=sys.stderr)
-    listed = pages(run(["gh", "api", "--paginate", f"repos/{repo}/issues?state=open&per_page=100"]))
+    listed = _pages(run(["gh", "api", "--paginate", f"repos/{repo}/issues?state=open&per_page=100"]))
     open_numbers = {raw["number"] for raw in listed}
     issues = [raw for raw in listed if "pull_request" not in raw]
-    bodies = {raw["number"]: unfenced(raw.get("body") or "") for raw in issues}
+    bodies = {raw["number"]: _unfenced(raw.get("body") or "") for raw in issues}
     listed_under: dict[int, int] = {}
     for raw in issues:
-        for child in ticks(bodies[raw["number"]]):
+        for child in _ticks(bodies[raw["number"]]):
             listed_under.setdefault(child, raw["number"])
-    branches = remote_branches(run)
+    remote = branches(run)
     found = []
     for raw in issues:
         number, body = raw["number"], bodies[raw["number"]]
         linked = re.search(r"/issues/(\d+)$", raw.get("parent_issue_url") or "")
-        parent = int(linked.group(1)) if linked else listed_under.get(number) or stated_parent(body)
+        parent = int(linked.group(1)) if linked else listed_under.get(number) or _stated_parent(body)
         association = raw.get("author_association") or "NONE"
         found.append(
             Finding(
@@ -210,11 +186,11 @@ def read_github(run: Run) -> list[Finding]:
                 raw.get("title") or "",
                 filed_at(f"#{number}", raw.get("created_at")),
                 [label["name"] for label in raw.get("labels") or []],
-                outsider=None if association in TRUSTED else association.lower(),
+                outsider=None if association in _TRUSTED else association.lower(),
                 parent=f"#{parent}" if parent else None,
-                has_children=bool((raw.get("sub_issues_summary") or {}).get("total")) or bool(ticks(body)),
-                blocked_by=[f"#{n}" for n in sorted(blockers(body) & open_numbers)],
-                branch=branch_for(number, branches),
+                has_children=bool((raw.get("sub_issues_summary") or {}).get("total")) or bool(_ticks(body)),
+                blocked_by=[f"#{n}" for n in sorted(_blockers(body) & open_numbers)],
+                branch=branch_for(Key(number), remote),
             )
         )
     return found
@@ -249,7 +225,7 @@ def main(argv: list[str] | None = None, run: Run = run_command) -> int:
     except UsageError as error:
         print(f"sift.py: {error}", file=sys.stderr)
         return 2
-    except FrontierError as error:
+    except TrackerError as error:
         print(f"sift.py: {error}", file=sys.stderr)
         return 1
     return 0

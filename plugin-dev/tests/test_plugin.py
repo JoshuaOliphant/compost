@@ -16,7 +16,7 @@ import pile
 import pytest
 import stamp
 import yaml
-from conftest import PLUGIN_ROOT, commit
+from conftest import PLUGIN_ROOT, Forge, commit
 from jevtools import core, meta
 
 LOCAL_ONLY = {"tests", ".venv", ".pytest_cache", "__pycache__"}
@@ -1188,20 +1188,29 @@ def test_ac10_a_batch_parent_has_specs_bounded_sections_and_implements_fixed_sto
     assert "is never a ruling and never input" in departures
 
 
-def test_a_filled_batch_parent_gives_the_frontier_one_row_per_finding_on_github():
-    """GitHub's frontier finds sub-issues from the parent's checklist alone, so the template has to carry one."""
+def test_a_filled_batch_parent_gives_the_frontier_one_row_per_finding_on_github(capsys):
+    """A batch parent lists its findings on a checklist, which GitHub's frontier reads alongside native sub-issues."""
     import frontier
 
     template = (PLUGIN_ROOT / "skills" / "sift" / "references" / "batch-parent.md").read_text()
     body = template.split("```markdown\n", 1)[1].split("\n```\n", 1)[0]
     line = "- [ ] #<n> <the finding's title>"
-    assert body.count(line) == 1 and frontier.ticks(body) == {}, "only the filled Findings lines are checklist rows"
+    assert body.count(line) == 1
+    now = frontier.parse_time("2026-12-18T00:00:00Z")
+    args = ["issues", "#20", "--tracker", "github", "--session", "s-me"]
+    assert frontier.main(args, Forge({20: {"body": body, "comments": []}}), now) == 0
+    assert capsys.readouterr().out == "", "only the filled Findings lines are checklist rows"
     filled = body.replace(line, "- [ ] #21 The stop guard logs twice\n- [x] #22 2 tests still fail")
-    assert frontier.ticks(filled) == {21: False, 22: True}
-    parent = frontier.Issue(20, filled, False, ["batch"], [])
-    issues = [frontier.Issue(21, "", False, ["ready-for-agent"], []), frontier.Issue(22, "", True, [], [])]
-    rows = frontier.states(parent, issues, [], "s-me", frontier.parse_time("2026-12-18T00:00:00Z"))
-    assert [(row.number, row.state) for row in rows] == [(21, "frontier"), (22, "done")]
+    issues = {
+        20: {"body": filled, "labels": ["batch"], "comments": []},
+        21: {"body": "", "labels": ["ready-for-agent"], "comments": []},
+        22: {"body": "", "state": "closed", "comments": []},
+    }
+    assert frontier.main(args, Forge(issues), now) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "#21 frontier: no branch yet: push one at the feature SHA and post Started",
+        "#22 done: closed",
+    ]
 
 
 @pytest.mark.parametrize(

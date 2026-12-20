@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-import frontier
+import tracker
 import pytest
 import sift
 
@@ -298,7 +298,7 @@ def test_a_failed_command_exits_one(capsys, monkeypatch):
     monkeypatch.delenv("GH_REPO", raising=False)
 
     def failing(args):
-        raise frontier.FrontierError("gh api repos failed: no network")
+        raise tracker.TrackerError("gh api repos failed: no network")
 
     assert sift.main(["candidates", "--tracker", "github"], failing) == 1
     assert capsys.readouterr().err == "sift.py: gh api repos failed: no network\n"

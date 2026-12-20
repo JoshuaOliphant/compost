@@ -62,15 +62,18 @@ and every sub-issue (`list_issues` with `parentId`, `get_issue` with `includeRel
 
 ```json
 {"issues": [
-  {"identifier": "OLI-10", "state": "In Progress", "labels": ["spec"], "description": "...",
-   "children": ["OLI-11", "OLI-12"], "blockedBy": [], "comments": []},
-  {"identifier": "OLI-12", "state": "Todo", "labels": ["ready-for-agent"], "description": "...",
-   "children": [], "blockedBy": ["OLI-11"],
+  {"identifier": "OLI-10", "state": "In Progress", "stateType": "started", "labels": ["spec"],
+   "description": "...", "children": ["OLI-11", "OLI-12"], "blockedBy": [], "comments": []},
+  {"identifier": "OLI-12", "state": "Todo", "stateType": "unstarted", "labels": ["ready-for-agent"],
+   "description": "...", "children": [], "blockedBy": ["OLI-11"],
    "comments": [{"body": "Started oli-12-slug\n\ncompost-session: s-1a2b", "createdAt": "2026-11-21T06:00:00Z"}]}
 ]}
 ```
 
-Include any blocker that is not itself a sub-issue, so a Done one counts. Then run
+Give `stateType` when the connector does: `completed` and `canceled` count as closed whatever
+the state is named. Keep the parent's `description` as the connector returns it, since a
+sub-issue ticked on its checklist counts as done. Include any blocker that is not itself a
+sub-issue, so a Done one counts. Then run
 `frontier.py issues OLI-10 --tracker linear --snapshot <file>`. A snapshot is a moment in time:
 write it fresh before each run. A branch named `oli-12-slug` or `user/oli-12-slug` (Linear's
 `gitBranchName`) counts as issue 12's branch.

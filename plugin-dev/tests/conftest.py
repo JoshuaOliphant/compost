@@ -1,5 +1,5 @@
 # ABOUTME: Fixtures for compost's tooling: a real upstream git repo served as github.com/acme/skills, a pinned
-# ABOUTME: pile.toml, and Jev stand-ins that answer with the SDK's own response models. Scripts import as modules.
+# ABOUTME: pile.toml, Jev stand-ins on the SDK's own models, and a forge for the trackers. Scripts import as modules.
 import json
 import os
 import re
@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugin" / "scripts
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugin" / "scripts" / "review_diff"))
 
 import pile
+import tracker
 from casetools import sandbox
 from jevtools import core
 
@@ -607,3 +608,49 @@ def plugin_checkout(tmp_path):
         return folder
 
     return make
+
+
+class Forge:
+    """Answers the gh, glab, and git commands the trackers run, from canned issues, the way the real CLIs print them."""
+
+    def __init__(self, issues: dict[int, dict], branches=(), session="s-me", remotes=""):
+        self.issues, self.branches, self.session, self.remotes, self.calls = issues, branches, session, remotes, []
+
+    def __call__(self, args: list[str]) -> str:
+        self.calls.append(args)
+        if args[:2] == ["git", "remote"]:
+            return self.remotes
+        if args[:2] == ["git", "ls-remote"]:
+            return "".join(f"abc123\trefs/heads/{name}\n" for name in self.branches)
+        if args[:2] == ["git", "rev-parse"]:
+            raise tracker.TrackerError("no session file in this stub")
+        number = int(next(part for part in args if "/issues/" in part).split("/issues/")[1].split("/")[0].split("?")[0])
+        found = self.issues[number]
+        if args[0] == "gh":
+            if args[-1].startswith(".[]"):
+                return "".join(json.dumps({"body": b, "created_at": t}) + "\n" for b, t in found["comments"])
+            if args[-1].endswith("/sub_issues"):
+                return json.dumps([self.github_issue(n) for n in found.get("sub_issues", [])])
+            return json.dumps(self.github_issue(number))
+        if args[-1].startswith("projects") and "/notes" in args[-1]:
+            notes = [{"body": b, "created_at": t, "system": False} for b, t in found["comments"]]
+            system = {"body": "added label", "created_at": "2026-11-13T11:59:00Z", "system": True}
+            return json.dumps(notes[:1]) + "\n" + json.dumps([*notes[1:], system]) + "\n"
+        return json.dumps(
+            {"description": found["body"], "state": found.get("state", "opened"), "labels": found.get("labels", [])}
+        )
+
+    def github_issue(self, number: int) -> dict:
+        """GitHub's issue object as `repos/{repo}/issues/<n>` and `.../sub_issues` give it, with the fields read."""
+        found = self.issues[number]
+        total = len(found.get("sub_issues", []))
+        return {
+            "number": number,
+            "title": f"Issue {number}",
+            "body": found["body"],
+            "state": found.get("state", "open"),
+            "labels": [{"name": n} for n in found.get("labels", [])],
+            "created_at": "2026-11-01T08:00:00Z",
+            "author_association": "OWNER",
+            "sub_issues_summary": {"total": total, "completed": 0, "percent_completed": 0},
+        }

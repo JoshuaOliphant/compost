@@ -139,3 +139,15 @@ batch label, built by `compost:implement` to one draft pull request. One is open
 later pass resumes one left unfinished.
 In code: `sift.py`'s `batch` rows.
 _Avoid_: sweep, sprint.
+
+**Tracker**: the issue tracker a repo records in `docs/agents/issue-tracker.md`: GitHub, GitLab,
+Linear, or local files. Scripts read it through one adapter per tracker, each deciding what closed,
+sub-issue, blocker, and parent mean there, so `frontier.py` and `sift.py` never parse an issue body.
+In code: `tracker.py`, its `open_tracker` and `TRACKERS`.
+_Avoid_: forge (a tracker that is not a forge exists), backend, provider.
+
+**Snapshot**: the JSON a session writes from the Linear connector's answers so a script can read
+Linear, which only MCP reaches. A moment in time: written fresh before each run. Its shape is in
+`compost:setup`'s Linear reference.
+In code: `tracker.py`'s Linear adapter.
+_Avoid_: export, dump, cache.

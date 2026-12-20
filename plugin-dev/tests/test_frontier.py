@@ -1,40 +1,45 @@
 # ABOUTME: Tests frontier.py: implement's issue states (done, blocked, taken, frontier, ready-for-human), claim liveness
-# ABOUTME: keyed to the claimant, map-decision claims, and the GitHub, GitLab, and local readers behind its CLI.
+# ABOUTME: keyed to the claimant, map-decision claims, and its CLI over the GitHub, GitLab, Linear, and local trackers.
 import json
 import subprocess
 from datetime import UTC, datetime, timedelta
 
 import frontier
 import pytest
-from frontier import Comment, Issue
+import tracker
+from conftest import Forge
+from tracker import Comment, Family, Issue, Key, Stage, State, SubIssue, Thread
 
 NOW = datetime(2026, 11, 13, 12, 0, tzinfo=UTC)
 FRESH = NOW - timedelta(hours=2)
 STALE = NOW - timedelta(days=2)
-PARENT = "## Slices\n- [x] #10 Greet\n- [ ] #11 Greet all\n- [ ] #12 Farewell\n- [ ] #13 Docs\n"
+PARENT = ((10, True), (11, False), (12, False), (13, False))
 
 
 def said(body: str, session: str | None = None, at: datetime = FRESH) -> Comment:
-    return Comment(body + (f"\n\ncompost-session: {session}" if session else ""), at)
+    return Comment(body + (f"\n\ncompost-session: {session}" if session else ""), at, session)
 
 
-def issue(number: int, body: str = "", *comments: Comment, closed: bool = False, labels=()) -> Issue:
-    return Issue(number, body, closed, list(labels), list(comments))
+def issue(number: int, *comments: Comment, blocked_by=(), closed=False, labels=(), sub_issues=()) -> Thread:
+    state = State(Stage.CLOSED, "closed") if closed else State(Stage.BACKLOG, "open")
+    listed = tuple(SubIssue(Key(n), ticked) for n, ticked in sub_issues)
+    blockers = frozenset(Key(n) for n in blocked_by)
+    return Thread(Issue(Key(number), "", state, tuple(labels), None, None, None, listed, blockers), comments)
 
 
 def rows(subs, branches=(), parent_comments=(), me="s-me", parent=PARENT):
-    top = Issue(1, parent, False, [], list(parent_comments))
-    return {row.number: row for row in frontier.states(top, subs, list(branches), me, NOW)}
+    family = Family(issue(1, *parent_comments, sub_issues=parent), {sub.issue.key: sub for sub in subs})
+    return {row.number: row for row in frontier.states(family, list(branches), me, NOW)}
 
 
 def test_ticked_or_closed_is_done_and_unblocks_what_waits_on_it():
-    got = rows([issue(10), issue(11, "Blocked by #10"), issue(12, "Blocked by #13"), issue(13, closed=True)])
+    got = rows([issue(10), issue(11, blocked_by=[10]), issue(12, blocked_by=[13]), issue(13, closed=True)])
     assert [(n, r.state) for n, r in got.items()] == [(10, "done"), (11, "frontier"), (12, "frontier"), (13, "done")]
     assert got[10].why == "ticked on the parent" and got[13].why == "closed"
 
 
 def test_an_open_unticked_blocker_blocks_and_ready_for_human_is_left_out():
-    got = rows([issue(10), issue(11, "Blocked by #12"), issue(12), issue(13, labels=["ready-for-human"])])
+    got = rows([issue(10), issue(11, blocked_by=[12]), issue(12), issue(13, labels=["ready-for-human"])])
     assert (got[11].state, got[11].why) == ("blocked", "waits on #12")
     assert got[13].state == "ready-for-human"
 
@@ -82,7 +87,7 @@ OTHER_STARTED = said("Started 11-greet-all", "s-other")
 def test_a_branch_is_taken_only_while_the_session_that_started_it_is_live(
     branches, comments, parent_comments, state, why
 ):
-    got = rows([issue(10), issue(11, "", *comments), issue(12), issue(13)], branches, parent_comments)[11]
+    got = rows([issue(10), issue(11, *comments), issue(12), issue(13)], branches, parent_comments)[11]
     assert got.state == state
     assert why in got.why
 
@@ -90,7 +95,7 @@ def test_a_branch_is_taken_only_while_the_session_that_started_it_is_live(
 def test_the_earliest_live_start_holds_so_a_late_starter_backs_off_on_its_recheck():
     first = said("Started 11-x", "s-a", FRESH - timedelta(minutes=5))
     late = said("Started 11-y", "s-b", FRESH)
-    subs = [issue(10), issue(11, "", first, late), issue(12), issue(13)]
+    subs = [issue(10), issue(11, first, late), issue(12), issue(13)]
     as_b = rows(subs, ["11-x", "11-y"], me="s-b")[11]
     assert (as_b.state, as_b.branch) == ("taken", "11-x")
     assert rows(subs, ["11-x", "11-y"], me="s-a")[11].why.startswith("your branch (claimed by s-a)")
@@ -100,53 +105,32 @@ def test_a_start_after_the_holder_went_silent_a_day_takes_over_for_good():
     dead = said("Started 11-x", "s-a", STALE)
     taken_over = said("Started 11-y", "s-b", FRESH - timedelta(hours=1))
     back = said("Ruling: I'm back", "s-a", FRESH)
-    got = rows([issue(10), issue(11, "", dead, taken_over, back), issue(12), issue(13)], ["11-x", "11-y"])[11]
+    got = rows([issue(10), issue(11, dead, taken_over, back), issue(12), issue(13)], ["11-x", "11-y"])[11]
     assert (got.state, got.branch, got.why) == ("taken", "11-y", "s-b is live (last comment 2026-11-13 09:00Z)")
 
 
 def test_a_holder_that_restarts_on_a_new_slug_moves_its_claim_to_the_new_branch():
     first = said("Started 11-x", "s-a", FRESH - timedelta(hours=1))
     again = said("Started 11-x-v2", "s-a", FRESH)
-    got = rows([issue(10), issue(11, "", first, again), issue(12), issue(13)], ["11-x", "11-x-v2"])[11]
+    got = rows([issue(10), issue(11, first, again), issue(12), issue(13)], ["11-x", "11-x-v2"])[11]
     assert (got.state, got.branch) == ("taken", "11-x-v2")
 
 
 def test_the_branch_shown_is_the_one_the_claimant_started_when_slugs_differ():
-    subs = [issue(10), issue(11, "", said("Started 11-b", "s-other")), issue(12), issue(13)]
+    subs = [issue(10), issue(11, said("Started 11-b", "s-other")), issue(12), issue(13)]
     assert rows(subs, ["11-a", "11-b"])[11].branch == "11-b"
 
 
 def test_a_session_this_one_resumed_counts_as_this_one_and_so_does_its_own_resume():
     resumed = said("Resumed from the status comment.\nResumes: s-old", "s-mid")
     again = said("Resumed again.\nResumes: s-mid", "s-me")
-    subs = [issue(10), issue(11, "", said("Started 11-a", "s-old")), issue(12), issue(13)]
+    subs = [issue(10), issue(11, said("Started 11-a", "s-old")), issue(12), issue(13)]
     assert rows(subs, ["11-a"], [resumed, again])[11].why.startswith("your branch (claimed by s-old)")
 
 
 def test_an_issue_on_the_checklist_that_could_not_be_read_is_an_error():
-    with pytest.raises(frontier.FrontierError, match="#11 is on the parent's checklist"):
+    with pytest.raises(tracker.TrackerError, match="#11 is on the parent's checklist"):
         rows([issue(10)])
-
-
-@pytest.mark.parametrize(
-    ("body", "expected"),
-    [
-        ("Blocked by #3, #5", {3, 5}),
-        ("**Blocked by:** #41: refunds for 2 orders", {41}),
-        ("Status: ready-for-agent\nBlocked by: 01, 03", {1, 3}),
-        ("## Blocked by\n\n- #41: Refunds can be issued\n- #42: Orders\n\n## Files\n- 7 files", {41, 42}),
-        ("## Blocked by\n\nNone (can start immediately)\n", set()),
-        ("Blocked by: none", set()),
-    ],
-    ids=["inline forge", "bold with a title", "local file numbers", "section bullets", "section saying none", "none"],
-)
-def test_blockers_read_every_form_slice_writes(body, expected):
-    assert frontier.blockers(body) == expected
-
-
-def test_the_parent_checklist_lists_slices_and_skips_acceptance_criteria_boxes():
-    body = "- [ ] **AC-1: greets**\n- [x] #13 Greet\n- [ ] [14-greet-all](issues/14-greet-all.md)\n* [X] 02 Local\n"
-    assert frontier.ticks(body) == {13: True, 14: False, 2: True}
 
 
 @pytest.mark.parametrize(
@@ -165,9 +149,9 @@ def test_the_parent_checklist_lists_slices_and_skips_acceptance_criteria_boxes()
         ),
         ([said("Claimed by s-a", at=STALE)], None),
         ([said("A question for whoever picks this up")], None),
-        ([Comment("Status: claimed\nClaimed: s-l 2026-11-13T11:00:00Z", None)], "s-l"),
-        ([Comment("Claimed: s-l 2026-11-10T11:00:00Z", None)], None),
-        ([Comment("Claimed by s-x", None)], None),
+        ([Comment("Status: claimed\nClaimed: s-l 2026-11-13T11:00:00Z", None, None)], "s-l"),
+        ([Comment("Claimed: s-l 2026-11-10T11:00:00Z", None, None)], None),
+        ([Comment("Claimed by s-x", None, None)], None),
     ],
     ids=[
         "earliest live claim wins",
@@ -183,54 +167,6 @@ def test_the_parent_checklist_lists_slices_and_skips_acceptance_criteria_boxes()
 )
 def test_the_earliest_claim_whose_claimant_is_live_wins(comments, winner):
     assert frontier.claim_winner(comments, NOW) == winner
-
-
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("2026-11-13T11:00:00Z", datetime(2026, 11, 13, 11, tzinfo=UTC)),
-        ("2026-11-13T11:00", datetime(2026, 11, 13, 11, tzinfo=UTC)),
-        ("soon", None),
-    ],
-    ids=["zulu", "naive is UTC", "garbage"],
-)
-def test_parse_time(text, expected):
-    assert frontier.parse_time(text) == expected
-
-
-class Forge:
-    """Answers the gh/glab/git commands frontier.py runs, from canned issues, the way the real CLIs print them."""
-
-    def __init__(self, issues: dict[int, dict], branches=(), session="s-me", remotes=""):
-        self.issues, self.branches, self.session, self.remotes, self.calls = issues, branches, session, remotes, []
-
-    def __call__(self, args: list[str]) -> str:
-        self.calls.append(args)
-        if args[:2] == ["git", "remote"]:
-            return self.remotes
-        if args[:2] == ["git", "ls-remote"]:
-            return "".join(f"abc123\trefs/heads/{name}\n" for name in self.branches)
-        if args[:2] == ["git", "rev-parse"]:
-            raise frontier.FrontierError("no session file in this stub")
-        number = int(next(part for part in args if "/issues/" in part).split("/issues/")[1].split("/")[0].split("?")[0])
-        found = self.issues[number]
-        if args[0] == "gh":
-            if args[-1].startswith(".[]"):
-                return "".join(json.dumps({"body": b, "created_at": t}) + "\n" for b, t in found["comments"])
-            return json.dumps(
-                {
-                    "body": found["body"],
-                    "state": found.get("state", "open"),
-                    "labels": [{"name": n} for n in found.get("labels", [])],
-                }
-            )
-        if args[-1].startswith("projects") and "/notes" in args[-1]:
-            notes = [{"body": b, "created_at": t, "system": False} for b, t in found["comments"]]
-            system = {"body": "added label", "created_at": "2026-11-13T11:59:00Z", "system": True}
-            return json.dumps(notes[:1]) + "\n" + json.dumps([*notes[1:], system]) + "\n"
-        return json.dumps(
-            {"description": found["body"], "state": found.get("state", "opened"), "labels": found.get("labels", [])}
-        )
 
 
 ISSUES = {
@@ -258,6 +194,32 @@ def test_cli_issues_reads_the_forge_and_prints_each_state(tracker, capsys):
     assert frontier.main(["issues", "#1", "--tracker", tracker, "--session", "s-me"], forge, NOW) == 0
     assert capsys.readouterr().out.splitlines() == EXPECTED
     assert {call[0] for call in forge.calls} == {"git", "gh" if tracker == "github" else "glab"}
+
+
+@pytest.mark.parametrize("tracker", ["github", "gitlab"])
+def test_cli_issues_ignores_a_blocker_quoted_in_fenced_code(tracker, capsys):
+    fenced = {
+        1: {"body": "- [ ] #11 a", "comments": []},
+        11: {"body": "A sample sub-issue, quoted:\n\n```md\nBlocked by #12\n```\n", "comments": []},
+        12: {"body": "", "comments": []},
+    }
+    assert frontier.main(["issues", "#1", "--tracker", tracker, "--session", "s-me"], Forge(fenced), NOW) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "#11 frontier: no branch yet: push one at the feature SHA and post Started"
+    ]
+
+
+def test_cli_issues_on_github_lists_native_sub_issues_after_the_checklist(capsys):
+    native = {
+        1: {"body": "- [x] #10 a", "sub_issues": [10, 11], "comments": []},
+        10: {"body": "", "comments": []},
+        11: {"body": "", "comments": []},
+    }
+    assert frontier.main(["issues", "#1", "--tracker", "github", "--session", "s-me"], Forge(native), NOW) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "#10 done: ticked on the parent",
+        "#11 frontier: no branch yet: push one at the feature SHA and post Started",
+    ]
 
 
 FORK = "origin\tgit@github.com:me/proj.git (fetch)\norigin\tgit@github.com:me/proj.git (push)\n"
@@ -355,14 +317,6 @@ def test_cli_reports_a_failed_command_and_exits_one(local, capsys):
     assert capsys.readouterr().err == "frontier.py: no session file in this stub\n"
 
 
-def test_run_command_turns_a_failure_into_a_frontier_error():
-    assert frontier.run_command(["echo", "hi"]) == "hi\n"
-    with pytest.raises(frontier.FrontierError, match="git rev-parse --verify failed: fatal"):
-        frontier.run_command(["git", "rev-parse", "--verify", "no-such-ref-anywhere"])
-    with pytest.raises(frontier.FrontierError, match="no-such-binary-xyz failed"):
-        frontier.run_command(["no-such-binary-xyz"])
-
-
 def test_session_is_made_once_per_clone_and_reads_the_same_from_its_worktrees(tmp_path, monkeypatch, capsys):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     git = ["git", "-C", str(tmp_path), "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
@@ -383,18 +337,7 @@ def test_session_is_made_once_per_clone_and_reads_the_same_from_its_worktrees(tm
     assert capsys.readouterr().out.strip() == "s-second-window"
 
 
-def test_remote_branches_reads_origin_heads_from_real_git(tmp_path, monkeypatch):
-    origin, clone = tmp_path / "origin.git", tmp_path / "clone"
-    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
-    subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True, capture_output=True)
-    git = ["git", "-C", str(clone), "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
-    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
-    subprocess.run([*git, "push", "-q", "origin", "HEAD:refs/heads/14-export", "HEAD:refs/heads/main"], check=True)
-    monkeypatch.chdir(clone)
-    assert sorted(frontier.remote_branches(frontier.run_command)) == ["14-export", "main"]
-
-
-def issue_json(identifier, state="Todo", children=(), blocked_by=(), labels=(), comments=()):
+def issue_json(identifier, state="Todo", children=(), blocked_by=(), labels=(), comments=(), **fields):
     return {
         "identifier": identifier,
         "state": state,
@@ -402,21 +345,40 @@ def issue_json(identifier, state="Todo", children=(), blocked_by=(), labels=(), 
         "children": list(children),
         "blockedBy": list(blocked_by),
         "comments": list(comments),
+        **fields,
     }
+
+
+# The parent's checklist as Linear stores it: a written `- [x] OLI-17` comes back as an <issue> tag.
+LINEAR_CHECKLIST = (
+    "## Slices\n\n"
+    '- [x] <issue id="639190d9-b52d-428b-ac98-78e23846d450" label="OLI-17" '
+    'href="https://linear.app/oliphant/issue/OLI-17/landed-and-reviewed" /> landed and reviewed\n'
+    "- [x] #20 ticked the forge way\n"
+    "- [x] OLI-21 ticked as written\n"
+    "- [ ] OLI-19 waits on the rest\n\n"
+    "```md\n- [x] OLI-19 quoted, not ticked\n```\n"
+)
 
 
 @pytest.fixture
 def snapshot(tmp_path):
     started = {"body": "Started oli-12-farewell\n\ncompost-session: s-other", "createdAt": "2026-11-13T11:30:00Z"}
+    children = ["OLI-11", "OLI-12", "OLI-13", "OLI-14", "OLI-99", "OLI-17", "OLI-18", "OLI-19", "OLI-20", "OLI-21"]
     data = {
         "issues": [
-            issue_json("OLI-10", children=["OLI-11", "OLI-12", "OLI-13", "OLI-14", "OLI-99"]),
+            issue_json("OLI-10", children=children, description=LINEAR_CHECKLIST),
             issue_json("OLI-11", state="Done"),
             issue_json("OLI-12", comments=[started]),
             issue_json("OLI-13", blocked_by=["OLI-15"]),
             issue_json("OLI-14", labels=["ready-for-human"], blocked_by=["OLI-11"]),
             issue_json("OLI-15", state="Canceled"),
             issue_json("OLI-16", comments=[{"body": "Claimed by s-l", "createdAt": "2026-11-13T11:00:00Z"}]),
+            issue_json("OLI-17", state="In Review", stateType="started"),
+            issue_json("OLI-18", state="Shipped", stateType="completed"),
+            issue_json("OLI-19", blocked_by=["OLI-17", "OLI-18", "OLI-20", "OLI-21"]),
+            issue_json("OLI-20"),
+            issue_json("OLI-21"),
         ]
     }
     path = tmp_path / "linear.json"
@@ -433,6 +395,11 @@ def test_cli_issues_on_linear_reads_the_snapshot_and_matches_linear_branch_names
         "#12 taken [josh/oli-12-farewell]: s-other is live (last comment 2026-11-13 11:30Z)",
         "#13 frontier: no branch yet: push one at the feature SHA and post Started",
         "#14 ready-for-human: needs a person; list it under Risk",
+        "#17 done: ticked on the parent",
+        "#18 done: closed",
+        "#19 frontier: no branch yet: push one at the feature SHA and post Started",
+        "#20 done: ticked on the parent",
+        "#21 done: ticked on the parent",
     ]
 
 
@@ -443,22 +410,16 @@ def test_cli_claim_on_linear_reads_the_decision_comments(snapshot, capsys):
 
 
 @pytest.mark.parametrize(
-    ("args", "message"),
+    ("args", "code", "message"),
     [
-        (["OLI-77", "--tracker", "linear", "--snapshot", "SNAP"], "OLI-77 is not in the Linear snapshot"),
-        (["OLI-10", "--tracker", "linear"], "--snapshot goes with --tracker linear"),
-        (["10", "--tracker", "local", "--snapshot", "SNAP"], "--snapshot goes with --tracker linear"),
-        (["OLI-10", "--tracker", "linear", "--snapshot", "missing.json"], "cannot read the Linear snapshot"),
+        (["OLI-77", "--tracker", "linear", "--snapshot", "SNAP"], 1, "OLI-77 is not in the Linear snapshot"),
+        (["OLI-10", "--tracker", "linear"], 2, "--snapshot goes with --tracker linear"),
+        (["10", "--tracker", "local", "--snapshot", "SNAP"], 2, "--snapshot goes with --tracker linear"),
+        (["OLI-10", "--tracker", "linear", "--snapshot", "missing.json"], 1, "cannot read the Linear snapshot"),
     ],
+    ids=["not in the snapshot", "linear with no snapshot", "a snapshot for local", "an unreadable snapshot"],
 )
-def test_cli_linear_reports_a_bad_snapshot_or_flags(snapshot, capsys, args, message):
+def test_cli_linear_reports_a_bad_snapshot_or_flags(snapshot, capsys, args, code, message):
     args = [str(snapshot) if a == "SNAP" else a for a in args]
-    assert frontier.main(["issues", *args], Forge({}), NOW) == 1
+    assert frontier.main(["issues", *args], Forge({}), NOW) == code
     assert message in capsys.readouterr().err
-
-
-def test_linear_number_needs_an_identifier_and_a_bare_branch_still_matches():
-    with pytest.raises(frontier.FrontierError, match="not a Linear identifier"):
-        frontier.linear_number("seventeen")
-    assert frontier.branch_for(17, ["17-slug", "x/oli-17-slug", "oli-171-slug"], "OLI") == "17-slug"
-    assert frontier.branch_for(17, ["x/oli-17-slug"], None) is None
