@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from types import SimpleNamespace
 
 import needs_uv
@@ -97,10 +98,10 @@ def test_without_a_way_to_install_the_sdk_it_exits_3_in_one_line(environ, sync_c
     err = capsys.readouterr().err
     assert err.count("\n") == 1
     assert err.startswith(f"jev unavailable: {MISSING} is not installed for ")
-    assert err.endswith(f" and {cause}. Run it as `uv run scripts/jev.py`, or make this call yourself.\n")
+    assert err.endswith(f" and {cause}; run it as `uv run scripts/jev.py`. Make this call yourself.\n")
 
 
-def bare_python(*args, path, stdin=None, home=None):
+def bare_python(*args, path, stdin=None, home=None, python=sys.executable):
     """Runs a script with -S, so the dev environment's typesafe-sdk is out of sight, as for a plain python3. A
     `home` keeps this run's uv cache, so uv reuses what it installed rather than downloading the SDK again."""
     env = {key: value for key, value in os.environ.items() if key != "COMPOST_UV_REEXEC"}
@@ -113,7 +114,7 @@ def bare_python(*args, path, stdin=None, home=None):
             )
         env["HOME"] = str(home)
     return subprocess.run(
-        [sys.executable, "-S", *args], input=stdin, capture_output=True, text=True, env=env, timeout=120, check=False
+        [python, "-S", *args], input=stdin, capture_output=True, text=True, env=env, timeout=120, check=False
     )
 
 
@@ -123,12 +124,27 @@ def test_the_scripts_that_need_typesafe_sdk_are_the_ones_found():
     assert JEV_SCRIPTS == ["jev.py", "lint/jev_lint.py", "lint/run_eval.py"]
 
 
+# The macOS system python3 is 3.9: what runs before the SDK loads must not use newer syntax at runtime.
+SYSTEM_PYTHON = Path("/usr/bin/python3")
+
+
+@pytest.mark.parametrize(
+    "python",
+    [
+        pytest.param(sys.executable, id="this-python"),
+        pytest.param(
+            str(SYSTEM_PYTHON),
+            id="system-python",
+            marks=pytest.mark.skipif(not SYSTEM_PYTHON.exists(), reason="no /usr/bin/python3"),
+        ),
+    ],
+)
 @pytest.mark.parametrize("script", JEV_SCRIPTS)
-def test_each_jev_script_under_bare_python_without_uv_exits_3_without_a_traceback(script, tmp_path):
-    ran = bare_python(str(SCRIPTS / script), path=str(tmp_path))
+def test_each_jev_script_under_bare_python_without_uv_exits_3_without_a_traceback(script, python, tmp_path):
+    ran = bare_python(str(SCRIPTS / script), path=str(tmp_path), python=python)
     assert ran.returncode == 3, ran.stderr
     assert "Traceback" not in ran.stderr
-    assert f"Run it as `uv run {SCRIPTS / script}`" in ran.stderr
+    assert f"run it as `uv run {SCRIPTS / script}`" in ran.stderr
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv on PATH")
