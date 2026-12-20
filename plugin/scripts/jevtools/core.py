@@ -5,9 +5,12 @@ import hashlib
 import ipaddress
 import json
 import os
+import re
+import socket
 import tempfile
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -17,7 +20,7 @@ from jevtools.registry import BadInput
 
 # The SDK's own env vars pick the server and model, so an Ollaya install (a local server with TypeSafe's wire format)
 # works the way its docs say: TYPESAFE_BASE_URL=http://localhost:11435, TYPESAFE_DEFAULT_MODEL=<open model>.
-# hooks/skill-drift.ts repeats these constants and the key rule in TypeScript; test_skill_drift_mod.py holds them equal.
+# hooks/skill-drift.ts repeats this server, model and key rule in TypeScript; tests/jev-servers.ts holds the cases both meet.
 DEFAULT_MODEL = "jev-latest"
 MODEL_VAR = "TYPESAFE_DEFAULT_MODEL"
 TYPESAFE_URL = "https://api.typesafe.ai"
@@ -29,6 +32,8 @@ LOCAL_KEY = "local"
 # key: the plugin directory refuses a plugin that sends a credential it found on the user's machine.
 OPTION = "typesafe_api_key"
 OPTION_VAR = f"CLAUDE_PLUGIN_OPTION_{OPTION.upper()}"
+IPV4_LOOPBACK = ipaddress.IPv4Network("127.0.0.0/8")
+IPV6_LOOPBACK = ipaddress.IPv6Address("::1")
 CACHE = Path.home() / ".cache" / "compost" / "jev-cache.json"
 # The most options one Choice may carry. typesafe-sdk 0.7.1 does not encode the API's cap, so this is the
 # lower of the two values compost has used (250 and 254); see the ruling on issue #105.
@@ -50,14 +55,32 @@ def base_url() -> str:
 
 
 def carries_key(url: str) -> bool:
-    """Whether an exported key may go to `url`: over HTTPS, or to this machine. Plain HTTP elsewhere would expose it."""
-    parsed = urlsplit(url)
+    """Whether the option's key may go to `url`: over HTTPS, or to this machine. Plain HTTP elsewhere would expose it."""
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return False
     if parsed.scheme == "https":
         return True
     host = parsed.hostname or ""
+    return host == "localhost" or is_this_machine(host)
+
+
+def is_this_machine(host: str) -> bool:
+    """Whether `host` is ::1 or in 127.0.0.0/8, read as a URL parser reads it: the hook only sees Node's normalised
+    host, where 127.1, 0x7f.1 and 2130706433 are 127.0.0.1. Only urlsplit's checked IPv6 hosts hold a colon. An
+    IPv4-mapped or zoned address is not this machine on either side.
+    """
+    if ":" in host:
+        return ipaddress.IPv6Address(host) == IPV6_LOOPBACK
+    # inet_aton reads the short, hex and octal forms URL parsers accept; glibc's also stops at a space, so only
+    # characters an IPv4 host can hold reach it. A URL parser drops one trailing dot from an IPv4 host.
+    number = host.removesuffix(".")
+    if not re.fullmatch(r"[0-9a-fx.]+", number):
+        return False
     try:
-        return host == "localhost" or ipaddress.ip_address(host).is_loopback
-    except ValueError:
+        return ipaddress.IPv4Address(socket.inet_aton(number)) in IPV4_LOOPBACK
+    except OSError:
         return False
 
 
@@ -72,11 +95,29 @@ def refused_placeholder(error: Exception) -> str:
     )
 
 
-def resolve_key() -> str | None:
-    key = os.environ.get(OPTION_VAR) or None
-    if base_url() != TYPESAFE_URL:
-        return key if key and carries_key(base_url()) else LOCAL_KEY
-    return key
+@dataclass(frozen=True)
+class Server:
+    """Where a Jev request goes, the model it names, and the key it carries."""
+
+    url: str
+    model: str
+    key: str
+
+
+def server_for(base: str | None, chosen: str | None, key: str | None) -> Server | None:
+    """The server the SDK variables `base` and `chosen` name, with the option's `key` or the placeholder.
+
+    None is TypeSafe without a key, which would refuse the request. serverFor in hooks/skill-drift.ts decides the same.
+    """
+    url = (base or TYPESAFE_URL).rstrip("/")
+    model = chosen or DEFAULT_MODEL
+    if url == TYPESAFE_URL:
+        return Server(url, model, key) if key else None
+    return Server(url, model, key if key and carries_key(url) else LOCAL_KEY)
+
+
+def configured_server() -> Server | None:
+    return server_for(os.environ.get(BASE_URL_VAR), os.environ.get(MODEL_VAR), os.environ.get(OPTION_VAR))
 
 
 def cache_key(tool: str, state: dict, questions: dict) -> str:
@@ -172,11 +213,11 @@ MISSING_KEY = (
 
 
 def open_client() -> AsyncTypeSafeClient:
-    key = resolve_key()
-    if key is None:
+    server = configured_server()
+    if server is None:
         raise Unavailable(MISSING_KEY)
     try:
-        return AsyncTypeSafeClient(api_key=key, base_url=base_url(), model=model())
+        return AsyncTypeSafeClient(api_key=server.key, base_url=server.url, model=server.model)
     except (TypeSafeError, ValueError, ImportError) as error:
         # A malformed key, or a proxy setting the HTTP client cannot use (unknown scheme, SOCKS without socksio).
         raise Unavailable(f"TypeSafe client could not start: {error}") from error

@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import needs_uv  # noqa: F401  (re-execs under uv when typesafe-sdk is missing)
 from extract import Unit, extract_hunks, extract_source_units
-from jevtools.core import MISSING_KEY, Cache, Jev, Unavailable, open_client, resolve_key, session
+from jevtools.core import MISSING_KEY, Cache, Jev, Unavailable, configured_server, open_client, session
 from rules import RULES, Rule
 
 EXIT_CLEAN = 0
@@ -205,7 +205,7 @@ def main(argv: list[str] | None = None, client_factory=open_client) -> int:
         for path in missing:
             print(f"no such path: {path}", file=sys.stderr)
         return EXIT_BAD_INPUT
-    if resolve_key() is None:
+    if configured_server() is None:
         print(f"skipped: {MISSING_KEY}")
         return EXIT_NO_KEY
 

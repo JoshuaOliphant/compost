@@ -81,6 +81,11 @@ def skill_drift_hit() -> dict:
     return ts_default(PLUGIN_ROOT / "tests" / "skill-drift-hit.ts")
 
 
+def jev_servers() -> dict:
+    """The server cases and the request that jevtools.core and the skill-drift hook must both meet."""
+    return ts_default(PLUGIN_ROOT / "tests" / "jev-servers.ts")
+
+
 @pytest.fixture(autouse=True)
 def private_jev_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(core, "CACHE", tmp_path / "jev-cache.json")

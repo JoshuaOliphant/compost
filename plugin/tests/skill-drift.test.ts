@@ -3,7 +3,8 @@
 import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { keyFrom, serverFor } from '../hooks/skill-drift'
+import { keyFrom, nouls, serverFor } from '../hooks/skill-drift'
+import jevServers from './jev-servers'
 import writtenHit from './skill-drift-hit'
 
 // The engine runs tests on a runtime with timers; the validator's type check knows none.
@@ -165,26 +166,27 @@ test('a stepped skill whose every step scores under the threshold logs nothing',
   expect(logged(world)).toEqual([])
 })
 
-test('the typesafe_api_key option is the key, sent to TypeSafe for jev-latest', () => {
-  expect(serverFor(undefined, undefined, 'option-key')).toEqual({ url: 'https://api.typesafe.ai', model: 'jev-latest', key: 'option-key' })
-})
-
-test('without the option, TypeSafe is not asked', () => {
-  expect(serverFor(undefined, undefined, undefined)).toBeUndefined()
-  expect(serverFor('https://api.typesafe.ai/', 'jev-latest', '')).toBeUndefined()
-})
-
-const CARRIES: [string, string, string | undefined, string][] = [
-  ['a plain-HTTP server elsewhere gets the placeholder, not the option', 'http://192.168.1.20:11435', 'option-key', 'local'],
-  ['an HTTPS server gets the option', 'https://decisions.example.com', 'option-key', 'option-key'],
-  ['this machine gets the option', 'http://127.0.0.1:11435', 'option-key', 'option-key'],
-  ['this machine without the option gets the placeholder', 'http://localhost:11435/', undefined, 'local'],
-]
-for (const [name, base, key, sent] of CARRIES) {
+// jevtools/core.py's server_for meets the same rows in test_jev_core.py.
+for (const { name, base, model, key, server } of jevServers.servers) {
   test(name, () => {
-    expect(serverFor(base, 'laya', key)?.key).toBe(sent)
+    expect(serverFor(base ?? undefined, model ?? undefined, key ?? undefined)).toEqual(server ?? undefined)
   })
 }
+
+test('the hook sends the request the pinned typesafe-sdk sends, and reads the same response', async () => {
+  const { model, question, sent, response } = jevServers.request
+  const seen: { path: string; authorization: string; body: unknown }[] = []
+  const http = {
+    fetch: async (url: string, init: { body: string; headers: Record<string, string> }) => {
+      seen.push({ path: new URL(url).pathname, authorization: init.headers.Authorization!, body: JSON.parse(init.body) })
+      return { status: 200, ok: true, headers: {}, text: JSON.stringify(response) }
+    },
+  }
+  const engineWithHttp = { http } as unknown as Parameters<typeof nouls>[0]
+  const answers = await nouls(engineWithHttp, serverFor(LOCAL_SERVER, model, undefined)!, sent.body.state, { flag: question })
+  expect(answers).toEqual({ flag: response.answers.flag.noul })
+  expect(seen).toEqual([sent])
+})
 
 test('the key is the typesafe_api_key option the plugin registers with, and nothing else', () => {
   expect(keyFrom({ typesafe_api_key: 'option-key' })).toBe('option-key')

@@ -181,7 +181,7 @@ def test_git_diff_error_falls_back_to_exit_status_when_git_is_silent(monkeypatch
 @pytest.fixture
 def cli(tmp_path, monkeypatch):
     """Runs jev_lint.main in a directory holding SOURCE as m.py, with `client` at the network edge."""
-    monkeypatch.setattr(jev_lint, "resolve_key", lambda: "test-key")
+    monkeypatch.setenv(core.OPTION_VAR, "test-key")
     monkeypatch.chdir(tmp_path)
     (tmp_path / "m.py").write_text(SOURCE)
 
@@ -248,13 +248,13 @@ def test_main_with_only_a_diff_judges_hunks_alone(cli, monkeypatch, capsys):
 
 
 def test_main_skips_without_api_key(cli, monkeypatch, capsys):
-    monkeypatch.setattr(jev_lint, "resolve_key", lambda: None)
+    monkeypatch.delenv(core.OPTION_VAR)
     assert cli([]) == 3
     assert capsys.readouterr().out == f"skipped: {jev_lint.MISSING_KEY}\n"
 
 
 def test_main_rejects_unknown_rule_even_without_a_key(cli, monkeypatch, capsys):
-    monkeypatch.setattr(jev_lint, "resolve_key", lambda: None)
+    monkeypatch.delenv(core.OPTION_VAR)
     with pytest.raises(SystemExit) as exit_info:
         cli(["--rules", "nope"])
     assert exit_info.value.code == 2
