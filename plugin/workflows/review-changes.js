@@ -641,7 +641,6 @@ const light = !forceFull
 const FILE_LINE = /[\w./-]+(:|#L)\d+/
 const specReading = readSpec(specDoc.text)
 
-// A spec's acceptance criteria, and the repository it places each in, read from its markdown.
 function readSpec(text) {
   const lines = String(text || '').split('\n')
   const criteria = [...new Set(String(text || '').match(/\bAC-\d+\b/g) || [])]
