@@ -8,6 +8,7 @@ import pytest
 from conftest import StubClient, noul
 from extract import Unit
 from jevtools import core
+from jevtools.unavailable import Unavailable
 from rules import COMMENT_KIND, IO_MIXED_WITH_LOGIC, NAME_HIDES_SIDE_EFFECTS, SILENT_FAILURE
 from typesafe_sdk import TypeSafeAPIConnectionError
 
@@ -181,7 +182,6 @@ def test_git_diff_error_falls_back_to_exit_status_when_git_is_silent(monkeypatch
 @pytest.fixture
 def cli(tmp_path, monkeypatch):
     """Runs jev_lint.main in a directory holding SOURCE as m.py, with `client` at the network edge."""
-    monkeypatch.setattr(jev_lint, "resolve_key", lambda: "test-key")
     monkeypatch.chdir(tmp_path)
     (tmp_path / "m.py").write_text(SOURCE)
 
@@ -221,6 +221,15 @@ def test_main_exits_zero_below_every_threshold(cli, capsys):
     assert capsys.readouterr().out == "0 findings from 2 judgments over 4 units\n"
 
 
+def test_main_exits_zero_when_no_rule_applies_without_asking_jev(cli, tmp_path, capsys):
+    (tmp_path / "plain.py").write_text("def add(a, b):\n    return a + b\n")
+    client = StubClient(error=TypeSafeAPIConnectionError("must not be asked"))
+
+    assert cli(["plain.py", "--rules", "silent-failure"], client) == 0
+    assert client.calls == []
+    assert capsys.readouterr().out == "0 findings from 0 judgments over 1 units\n"
+
+
 def test_main_json_prints_every_judgment_and_still_exits_on_findings(cli, capsys):
     assert cli(["--rules", "silent-failure", "--json"], by_handler({"pass": 0.9, "return 0": 0.1})) == 1
     judgments = json.loads(capsys.readouterr().out)
@@ -247,14 +256,16 @@ def test_main_with_only_a_diff_judges_hunks_alone(cli, monkeypatch, capsys):
     assert capsys.readouterr().out == "0 findings from 1 judgments over 1 units\n"
 
 
-def test_main_skips_without_api_key(cli, monkeypatch, capsys):
-    monkeypatch.setattr(jev_lint, "resolve_key", lambda: None)
-    assert cli([]) == 3
-    assert capsys.readouterr().out == f"skipped: {jev_lint.MISSING_KEY}\n"
+def test_main_without_a_key_exits_3_saying_how_to_set_one(cli, monkeypatch, capsys):
+    for name in ("CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY", "TYPESAFE_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    assert jev_lint.main([]) == 3
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == f"jev unavailable: {core.MISSING_KEY}. Make this call yourself.\n"
 
 
-def test_main_rejects_unknown_rule_even_without_a_key(cli, monkeypatch, capsys):
-    monkeypatch.setattr(jev_lint, "resolve_key", lambda: None)
+def test_main_rejects_unknown_rule_as_bad_input(cli, capsys):
     with pytest.raises(SystemExit) as exit_info:
         cli(["--rules", "nope"])
     assert exit_info.value.code == 2
@@ -262,13 +273,13 @@ def test_main_rejects_unknown_rule_even_without_a_key(cli, monkeypatch, capsys):
 
 
 def test_main_rejects_missing_paths(cli, capsys):
-    assert cli(["m.py", "does/not/exist"]) == 4
+    assert cli(["m.py", "does/not/exist"]) == 2
     assert capsys.readouterr().err == "no such path: does/not/exist\n"
 
 
 def test_main_refuses_to_report_clean_when_nothing_was_linted(cli, tmp_path, capsys):
     (tmp_path / "empty").mkdir()
-    assert cli(["empty"]) == 4
+    assert cli(["empty"]) == 2
     assert capsys.readouterr().err == "nothing to lint: no Python units found\n"
 
 
@@ -277,7 +288,7 @@ def test_main_reports_git_diff_failure(cli, monkeypatch, capsys):
         raise jev_lint.GitDiffError("fatal: bad revision 'nope'")
 
     monkeypatch.setattr(jev_lint, "git_diff", failing_diff)
-    assert cli(["--diff", "nope"]) == 4
+    assert cli(["--diff", "nope"]) == 2
     assert capsys.readouterr().err == "git diff failed: fatal: bad revision 'nope'\n"
 
 
@@ -296,15 +307,28 @@ def test_main_reports_units_jev_failed_on(cli, capsys):
             raise TypeSafeAPIConnectionError("connection reset")
         return {"silent-failure": noul(0.1)}
 
-    assert cli(["--rules", "silent-failure"], StubClient(answer)) == 2
+    assert cli(["--rules", "silent-failure"], StubClient(answer)) == 4
     output = capsys.readouterr()
     assert output.out == "0 findings from 1 judgments over 4 units; 1 units failed\n"
     assert output.err == "jev failed on m.py:5 (Exception): Jev request failed: connection reset\n"
 
 
-def test_main_reports_jev_unavailable(cli, capsys):
+def test_main_exits_3_when_the_client_cannot_start(cli, capsys):
     def unavailable():
-        raise core.Unavailable("no client")
+        raise Unavailable("no client")
 
-    assert jev_lint.main(["--rules", "silent-failure"], client_factory=unavailable) == 2
-    assert capsys.readouterr().err == "jev unavailable: no client\n"
+    assert jev_lint.main(["--rules", "silent-failure"], client_factory=unavailable) == 3
+    assert capsys.readouterr().err == "jev unavailable: no client. Make this call yourself.\n"
+
+
+def test_main_exits_3_when_jev_answered_no_unit(cli, capsys):
+    failing = StubClient(error=TypeSafeAPIConnectionError("connection reset"))
+
+    assert cli(["--rules", "silent-failure"], failing) == 3
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err.splitlines() == [
+        "jev failed on m.py:5 (Exception): Jev request failed: connection reset",
+        "jev failed on m.py:12 (ValueError): Jev request failed: connection reset",
+        "jev unavailable: Jev answered none of the 2 units it was asked about. Make this call yourself.",
+    ]
