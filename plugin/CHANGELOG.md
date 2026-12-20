@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.85.2] - 2026-12-19
+
+### Fixed
+
+- `scripts/gate_drift.py` reports an added line that the repo's own coverage config excludes as a coverage exclusion, as it already did for `pragma: no cover` (OLI-580). It reads every tracked `pyproject.toml`, `.coveragerc`, `setup.cfg` and `tox.ini` at the branch head for `exclude_lines`, `exclude_also`, and the pragma names `coverage-conditional-plugin` rules define. Before, a branch could mark more lines `# pragma: linux-only` and verify's gate-drift check listed nothing. A config coverage.py can't parse adds no patterns.
+
 ## [0.85.1] - 2026-12-19
 
 ### Changed
