@@ -318,4 +318,8 @@ def test_main_exits_3_when_jev_answered_no_unit(cli, capsys):
     assert cli(["--rules", "silent-failure"], failing) == 3
     output = capsys.readouterr()
     assert output.out == ""
-    assert output.err == "jev unavailable: Jev request failed: connection reset. Make this call yourself.\n"
+    assert output.err.splitlines() == [
+        "jev failed on m.py:5 (Exception): Jev request failed: connection reset",
+        "jev failed on m.py:12 (ValueError): Jev request failed: connection reset",
+        "jev unavailable: Jev answered none of the 2 units it was asked about. Make this call yourself.",
+    ]

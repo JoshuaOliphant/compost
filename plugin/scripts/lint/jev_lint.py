@@ -221,8 +221,13 @@ def main(argv: list[str] | None = None, client_factory=open_client) -> int:
         judgments, failures = asyncio.run(run(units, rules, args.concurrency, client_factory))
     except Unavailable as error:
         return unavailable.report(error)
+    for entry in skipped:
+        print(f"skipped {entry}", file=sys.stderr)
+    for failure in failures:
+        unit = failure.unit
+        print(f"jev failed on {unit.path}:{unit.line} ({unit.name}): {failure.error}", file=sys.stderr)
     if failures and not judgments:
-        return unavailable.report(failures[0].error)
+        return unavailable.report(f"Jev answered none of the {len(failures)} units it was asked about")
 
     findings = findings_above_threshold(judgments, rules, args.threshold)
     if args.json:
@@ -233,11 +238,6 @@ def main(argv: list[str] | None = None, client_factory=open_client) -> int:
         for line in static_rule_summary(findings):
             print(line)
         print(summary_line(findings, judgments, units, skipped, failures))
-    for entry in skipped:
-        print(f"skipped {entry}", file=sys.stderr)
-    for failure in failures:
-        unit = failure.unit
-        print(f"jev failed on {unit.path}:{unit.line} ({unit.name}): {failure.error}", file=sys.stderr)
 
     if failures or skipped:
         return EXIT_INCOMPLETE

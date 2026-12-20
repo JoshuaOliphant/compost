@@ -7,7 +7,7 @@ import httpx2
 import jev
 import pytest
 from conftest import StubClient, choice, noul
-from jevtools import core
+from jevtools import core, unavailable
 from typesafe_sdk import AsyncTypeSafeClient, RetryPolicy, TypeSafeAPIConnectionError
 
 
@@ -47,7 +47,7 @@ def test_status_against_a_local_server_needs_no_key(monkeypatch, capsys):
 def test_status_without_a_key_exits_3_and_says_how_to_set_one(monkeypatch, capsys):
     monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY", raising=False)
     monkeypatch.setenv("PATH", "")
-    assert jev.main(["status"]) == jev.EXIT_UNAVAILABLE
+    assert jev.main(["status"]) == unavailable.EXIT
     assert "/plugin configure compost" in capsys.readouterr().err
 
 
@@ -55,7 +55,7 @@ def test_status_exits_3_when_the_client_cannot_start(monkeypatch, capsys):
     monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY", "k")
     for name in ("HTTPS_PROXY", "https_proxy"):
         monkeypatch.setenv(name, "ftp://127.0.0.1:1")
-    assert jev.main(["status"]) == jev.EXIT_UNAVAILABLE
+    assert jev.main(["status"]) == unavailable.EXIT
     [line] = capsys.readouterr().err.splitlines()
     assert line.startswith("jev unavailable: TypeSafe client could not start")
 
@@ -161,7 +161,7 @@ def test_unavailable_jev_exits_3_with_one_line_saying_to_judge_yourself(cache_di
     for name in ("HTTPS_PROXY", "https_proxy"):
         monkeypatch.setenv(name, "ftp://127.0.0.1:1")
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"repo": str(repo), "criterion": "c"})))
-    assert jev.main(["find-test"], client_factory=factory) == jev.EXIT_UNAVAILABLE
+    assert jev.main(["find-test"], client_factory=factory) == unavailable.EXIT
     [line] = capsys.readouterr().err.splitlines()
     assert line.startswith("jev unavailable: ")
     assert line.endswith("Make this call yourself.")
