@@ -78,6 +78,22 @@ def test_ac1_linear_candidates_are_listed_oldest_first_with_the_day_filed(tmp_pa
         ({"blockedBy": ["OLI-50", "OLI-51"]}, [], "blocked by OLI-50"),
         ({"blockedBy": ["OLI-77"]}, [], "blocked by OLI-77 (not in the snapshot)"),
         ({"description": "Blocked by #50\n\n```\nBlocked by #52\n```"}, [], "blocked by OLI-50"),
+        ({"description": "Blocked by OLI-50\n\n```\nBlocked by OLI-52\n```"}, [], "blocked by OLI-50"),
+        (
+            {
+                "description": '## Blocked by\n\n- ENG-5: the export\n- <issue id="e6" label="ENG-6" href="https://x" />\n'
+            },
+            [],
+            "blocked by ENG-5 (not in the snapshot), ENG-6 (not in the snapshot)",
+        ),
+        (
+            {
+                "description": 'Blocked by <issue id="d2" label="OLI-50" '
+                'href="https://linear.app/oliphant/issue/OLI-50/store-the-findings" />'
+            },
+            [],
+            "blocked by OLI-50",
+        ),
         ({}, ["josh/oli-40-fix-it"], "has a branch josh/oli-40-fix-it"),
     ],
     ids=[
@@ -95,6 +111,9 @@ def test_ac1_linear_candidates_are_listed_oldest_first_with_the_day_filed(tmp_pa
         "an open blocker, a closed one dropped",
         "a blocker the snapshot leaves out",
         "a blocker its description names",
+        "a blocker its description names by identifier",
+        "another team's blocker in a description section",
+        "a blocker Linear's own mention names",
         "a remote branch",
     ],
 )
