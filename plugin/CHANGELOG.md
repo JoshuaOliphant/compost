@@ -2,6 +2,16 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.85.0] - 2026-12-19
+
+### Changed
+
+- `/compost:review-changes` takes a re-review's changed lines and the review guide from `scripts/review_diff/scope.py`, not from the scope agent (OLI-558). `scope.py --since <ref>` prints the delta: the line ranges changed since the last round, or why they can't be used (the ref does not resolve, or the branch was rebased past it). `scope.py --starter <path>` prints the guide: the base's `REVIEW.md`, with each section it leaves out taken from the starter `compost:setup` offers, and a Minor cap that is not a whole number reported as a problem. Reviewers now see the starter's Evidence line whether or not the repo has a `REVIEW.md`.
+
+### Removed
+
+- The scope agent's fallback of reading hunk headers and the default guide by hand. When `scope.py` fails, or the scope result has no guide, the review stops and returns the problem.
+
 ## [0.84.0] - 2026-12-18
 
 ### Added
