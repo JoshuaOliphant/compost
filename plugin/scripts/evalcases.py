@@ -116,7 +116,7 @@ def attempt(
     it stopped before every planned trial ran: "budget", or "agent" when `strict` and a trial's session broke."""
     for case in chosen:
         for _ in range(args.n):
-            if not release.affordable([trial.cost_usd for trial in trials], budget):
+            if not release.affordable([trial.session.cost_usd for trial in trials], budget):
                 return "budget"
             trials.append(run_trial(args.repo, case, command, args.timeout, transcripts))
             if strict and trials[-1].broke:
@@ -260,7 +260,7 @@ def release_command(args: argparse.Namespace, out: TextIO) -> int:
     store.save_run(folder, results)
     planned = len(chosen) * args.n
     if stop == "budget":
-        print(release.budget_stop([trial.cost_usd for trial in trials], args.budget, planned), file=out)
+        print(release.budget_stop([trial.session.cost_usd for trial in trials], args.budget, planned), file=out)
         return INCOMPLETE
     if stop == "agent":
         last = trials[-1]

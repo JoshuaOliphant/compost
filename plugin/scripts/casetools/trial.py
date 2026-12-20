@@ -46,10 +46,6 @@ class Trial:
     patch: bytes = b""
 
     @property
-    def cost_usd(self) -> float | None:
-        return self.session.cost_usd
-
-    @property
     def broke(self) -> str | None:
         """Why this trial measured an outage and not the plugin; None for a session that ran to an end of its own,
         whatever it solved, and for a trial stopped at its time limit, which printed no result because it was killed."""
