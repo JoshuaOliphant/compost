@@ -2,11 +2,17 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.86.1] - 2026-12-19
+## [0.86.2] - 2026-12-19
 
 ### Fixed
 
 - `scripts/gate_drift.py` reports an added line that the repo's own coverage config excludes as a coverage exclusion, as it already did for `pragma: no cover` (OLI-580). It reads every tracked `pyproject.toml`, `.coveragerc.toml`, `.coveragerc`, `setup.cfg` and `tox.ini` at the branch head, in coverage.py's own section order, for `exclude_lines`, `exclude_also`, and the pragma names `coverage-conditional-plugin` rules define. Before, a branch could mark more lines `# pragma: linux-only` and verify's gate-drift check listed nothing. A config coverage.py can't parse adds no patterns. A changed `.coveragerc.toml` is now a gate config change too.
+
+## [0.86.1] - 2026-12-19
+
+### Fixed
+
+- The Jev scripts and the skill-drift mod now decide the same server, model and key for every case in one shared table, `plugin/tests/jev-servers.ts` (OLI-549). The scripts used to send the placeholder where the mod sent the `typesafe_api_key` option: to this machine written as `127.1`, `0x7f.1`, `0177.0.0.1`, `2130706433` or with a trailing dot. They sent the option to `[::ffff:127.0.0.1]` on Python 3.13 and later, but the placeholder on 3.11 and 3.12. A base URL no parser reads, such as `http://[::1x]`, stopped them with an error. Now both read the host the way a URL parser does, and both send the placeholder to IPv4-mapped and zoned addresses. The key still goes only over HTTPS or to this machine.
 
 ## [0.86.0] - 2026-12-19
 
