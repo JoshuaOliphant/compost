@@ -2,8 +2,9 @@
 
 When the review workflow can't run and step 1 falls back to spawning `compost:skeptic` agents
 yourself, give each skeptic the task sheet the workflow would, and settle its verdict the way
-`judge` in `workflows/review-changes.js` does. Every rule the skeptic follows, the severity rubric
-included, is in its definition, `agents/skeptic.md`; the task carries only facts.
+`judge` in `workflows/review-changes.js` does. Every rule the skeptic follows is in its definition,
+`agents/skeptic.md`, which points it at the severity rubric in `agents/reviewer.md`; the task
+carries only facts.
 
 ## The task
 
