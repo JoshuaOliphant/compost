@@ -12,7 +12,7 @@ import pytest
 from casetools import instrument, release, report, store
 from casetools.capture import capture
 from casetools.sandbox import fix_patch
-from casetools.trial import Trial
+from casetools.trial import Session, Trial
 from conftest import PLUGIN_ROOT, PlannedAgent, commit
 
 OLDEST = {"version": "0.0.9", "commit": "c" * 40}
@@ -76,7 +76,7 @@ def seed(ready: Ready, of: dict, trials: dict[str, list[tuple[bool, float | None
             case_id,
             solved,
             "solved" if solved else "Suite",
-            cost_usd=cost,
+            session=Session(cost, None, None, "clean"),
             seconds=seconds,
             contaminated=False,
             transcript=None,

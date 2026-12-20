@@ -2,11 +2,17 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.85.2] - 2026-12-19
+## [0.85.3] - 2026-12-19
 
 ### Fixed
 
 - `scripts/gate_drift.py` reports an added line that the repo's own coverage config excludes as a coverage exclusion, as it already did for `pragma: no cover` (OLI-580). It reads every tracked `pyproject.toml`, `.coveragerc.toml`, `.coveragerc`, `setup.cfg` and `tox.ini` at the branch head, in coverage.py's own section order, for `exclude_lines`, `exclude_also`, and the pragma names `coverage-conditional-plugin` rules define. Before, a branch could mark more lines `# pragma: linux-only` and verify's gate-drift check listed nothing. A config coverage.py can't parse adds no patterns. A changed `.coveragerc.toml` is now a gate config change too.
+
+## [0.85.2] - 2026-12-19
+
+### Changed
+
+- An eval trial reads its agent's stream-json transcript once, into a session: its cost, model, Claude Code version, and whether it ended cleanly, ended in an error, or printed no result (OLI-555). The run, the release stop and the recorded instrument read that session instead of reading the transcript file again, so a trial run without a transcripts folder still reports its model and whether its session broke. A line that can't be read is skipped the same way for the cost as for everything else. The scorer digest changes with this release, so a release row recorded before it is not compared with one recorded after.
 
 ## [0.85.1] - 2026-12-19
 
