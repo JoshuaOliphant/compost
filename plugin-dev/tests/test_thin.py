@@ -1,5 +1,6 @@
 # ABOUTME: Tests thin.py: coverage candidates from per-test contexts, the kill matrix run by real cosmic-ray and real
 # ABOUTME: pytest in forked children on a toy project, the baseline guard, and the keep / redundant / kills-nothing verdict.
+import dataclasses
 import json
 import os
 import sys
@@ -26,6 +27,11 @@ TOY_TESTS = ["test_age.py::test_boundary", "test_age.py::test_grown_up", "test_a
 
 def NO_LOG(line: str) -> None:
     pass
+
+
+def matrix(report: dict, only: list[str] | None = None, workers: int = 2, **kwargs) -> dict:
+    """The kill matrix the CLI's `matrix` runs: planned from `report`, then run."""
+    return thin.kill_matrix(*thin.plan_matrix(report, only, True), PYTEST, 60, workers, log=NO_LOG, **kwargs)
 
 
 def make_toy(tmp_path):
@@ -61,7 +67,7 @@ def toy_matrix(tmp_path_factory):
     with pytest.MonkeyPatch.context() as patch:
         patch.chdir(root)
         report = make_toy(root)
-        return root, thin.kill_matrix(report, None, PYTEST, 60, 2, log=NO_LOG)
+        return root, matrix(report)
 
 
 def test_candidates_are_tests_whose_lines_equal_or_sit_inside_anothers():
@@ -287,7 +293,7 @@ def guards_matrix(tmp_path_factory):
     report = contexts({"guards.py": imported | {n: [f"{ids[t]}|run" for t in ts] for n, ts in runs.items()}})
     with pytest.MonkeyPatch.context() as patch:
         patch.chdir(root)
-        return thin.kill_matrix(report, None, PYTEST, 60, 4, log=NO_LOG)
+        return matrix(report, workers=4)
 
 
 @pytest.mark.parametrize(
@@ -356,30 +362,38 @@ GT_ROW = {"module": "age.py", "operator": "gt", "occurrence": 0, "line": 2, "mut
           "covering": TOY_TESTS}  # fmt: skip
 
 
-def one_mutant(monkeypatch, line: int = 2, mutated: str | None = "def adult(age):\n    return age > 18\n"):
-    """Swap cosmic-ray's mutant list for a single `>=` to `>` on `line`, made as `mutated`."""
-    mutant = {"module": "age.py", "operator": "gt", "args": {}, "occurrence": 0, "line": line}
-    monkeypatch.setattr(thin, "mutants", lambda module, own: [mutant])
-    monkeypatch.setattr(thin, "mutate", lambda source, m: mutated)
+GT = thin.Mutant("age.py", 2, "gt", 0, "return age > 18", tuple(TOY_TESTS), "def adult(age):\n    return age > 18\n")
+HANG, EXIT, BROKEN = "import time\ntime.sleep(30)\n", "import os\nos._exit(3)\n", "raise ImportError('boom')\n"
 
 
-def test_only_limits_mutation_to_the_selected_tests_lines(toy, monkeypatch):
+def test_only_limits_mutation_to_the_selected_tests_lines(toy):
     toy["files"]["other.py"] = {"contexts": {"1": ["test_age.py::test_elsewhere|run"]}}
     only = ["test_age.py::test_grown_up"]
-    one_mutant(monkeypatch)
-    assert thin.kill_matrix(toy, only, PYTEST, 60, 2, log=NO_LOG) == {
-        "selected": only,
-        "mutants": [GT_ROW | {"killers": ["test_age.py::test_boundary", "test_age.py::test_grown_up"]}],
-    }
-    one_mutant(monkeypatch, line=1)
-    assert thin.kill_matrix(toy, only, PYTEST, 60, 2, log=NO_LOG)["mutants"] == []
+    selected, planned = thin.plan_matrix(toy, only, True)
+    assert selected == only
+    assert planned and {(m.module, m.line, m.covering) for m in planned} == {("age.py", 2, tuple(TOY_TESTS))}
+
+
+@pytest.mark.parametrize("plan", ["matrix", "survivors"])
+def test_absolute_coverage_paths_plan_by_the_path_relative_to_the_working_directory(toy, tmp_path, plan):
+    (tmp_path / "age.py").write_text("def adult(age):\n    return age >= 18\nSCALE = 0.5\n")
+    lines = toy["files"].pop("age.py")["contexts"] | {"3": [""]}
+    toy["files"][str(tmp_path / "age.py")] = {"contexts": lines}
+    toy["files"][str(tmp_path / "other.py")] = {"contexts": {"1": ["test_other.py::test_other|run"]}}
+    if plan == "matrix":
+        planned = thin.plan_matrix(toy, TOY_TESTS, True)[1]
+        assert {m.operator for m in planned if m.line == 3} == {"thin/NudgeThreshold"}  # the import-time line too
+    else:
+        planned = thin.plan_survivors(toy, {"age.py": {2}}, True)
+    assert planned and {m.module for m in planned} == {"age.py"}
+    assert {m.covering for m in planned} == {tuple(TOY_TESTS)}  # not the whole suite: git's path met coverage's
 
 
 class Died(Exception):
     """A matrix run that stops partway, as one does when its container restarts."""
 
 
-def test_ac1_a_killed_matrix_resumes_with_only_the_remaining_mutants(toy, tmp_path, toy_matrix, monkeypatch):
+def test_ac1_a_killed_matrix_resumes_with_only_the_remaining_mutants(toy, tmp_path, toy_matrix):
     journal = tmp_path / "matrix.jsonl"
     finished = []
 
@@ -390,19 +404,16 @@ def test_ac1_a_killed_matrix_resumes_with_only_the_remaining_mutants(toy, tmp_pa
                 raise Died
 
     with pytest.raises(Died):
-        thin.kill_matrix(toy, None, PYTEST, 60, 1, log=dies_after_two, journal=journal)
+        thin.kill_matrix(*thin.plan_matrix(toy, None, True), PYTEST, 60, 1, log=dies_after_two, journal=journal)
     assert len(journal.read_text().splitlines()) == 2  # each row lands as its run ends, not when the matrix does
     with journal.open("a") as torn:  # a death mid-write leaves half a row
         torn.write('{"module": "age.py", "oper')
-    runs = []
-    fork_runs = thin.fork_runs
-    monkeypatch.setattr(thin, "fork_runs", lambda jobs, *args: runs.append(len(jobs)) or fork_runs(jobs, *args))
     uninterrupted, logged = toy_matrix[1], []
     rest = len(uninterrupted["mutants"]) - 2
-    resumed = thin.kill_matrix(toy, None, PYTEST, 60, 2, log=logged.append, journal=journal,
+    resumed = thin.kill_matrix(*thin.plan_matrix(toy, None, True), PYTEST, 60, 2, log=logged.append, journal=journal,
                                resume=thin.read_journal(journal))  # fmt: skip
     assert resumed == uninterrupted
-    assert runs == [1, rest]  # the baseline, then only the mutants not yet run
+    assert len([line for line in logged if "killed by" in line]) == rest  # only the mutants not yet run
     assert logged[0].startswith("2 of 2 journaled rows resumed")
     assert [line for line in logged if "mutants run" in line] == [f"{rest}/{rest} mutants run"]
     by_id = sorted(thin.read_journal(journal), key=thin.mutant_id)
@@ -424,12 +435,10 @@ CRASHED = GT_ROW | {"killers": TOY_TESTS, "crashed": True}
     ids=["AC-2 id no longer listed", "same id, another mutant", "same mutant, other covering tests",
          "a crash is trusted"],
 )  # fmt: skip
-def test_ac2_a_resumed_row_is_kept_only_while_the_source_still_makes_its_mutant(toy, tmp_path, monkeypatch,
-                                                                               journaled, kept):  # fmt: skip
-    one_mutant(monkeypatch)
+def test_ac2_a_resumed_row_is_kept_only_while_the_source_still_makes_its_mutant(toy, tmp_path, journaled, kept):
     journal = tmp_path / "matrix.jsonl"
-    matrix = thin.kill_matrix(toy, None, PYTEST, 60, 2, log=NO_LOG, journal=journal, resume=[journaled])
-    assert matrix["mutants"] == [kept]
+    result = thin.kill_matrix(TOY_TESTS, [GT], PYTEST, 60, 2, log=NO_LOG, journal=journal, resume=[journaled])
+    assert result["mutants"] == [kept]
     assert thin.read_journal(journal) == [kept]
 
 
@@ -438,22 +447,19 @@ def test_ac2_a_resumed_row_is_kept_only_while_the_source_still_makes_its_mutant(
     [(None, 0), ("test_age.py", 1), ("conftest.py", 1), ("unrelated.py", 0)],
     ids=["tests unchanged", "a covering test file changed", "a conftest above it changed", "another file changed"],
 )
-def test_a_resumed_row_runs_again_once_a_test_file_it_ran_changed_since(toy, tmp_path, monkeypatch, edit, rerun):
-    one_mutant(monkeypatch)
+def test_a_resumed_row_runs_again_once_a_test_file_it_ran_changed_since(toy, tmp_path, edit, rerun):
     journal = tmp_path / "matrix.jsonl"
     (tmp_path / "unrelated.py").write_text("x = 1\n")
     (tmp_path / "conftest.py").write_text("")
-    thin.kill_matrix(toy, None, PYTEST, 60, 2, log=NO_LOG, journal=journal)
+    thin.kill_matrix(TOY_TESTS, [GT], PYTEST, 60, 2, log=NO_LOG, journal=journal)
     assert set(json.loads(thin.stamp_path(journal).read_text())) == {"test_age.py", "conftest.py"}
     if edit:
         (tmp_path / edit).write_text((tmp_path / edit).read_text() + "# touched\n")
-    runs, logged = [], []
-    fork_runs = thin.fork_runs
-    monkeypatch.setattr(thin, "fork_runs", lambda jobs, *args: runs.append(len(jobs)) or fork_runs(jobs, *args))
-    matrix = thin.kill_matrix(toy, None, PYTEST, 60, 2, log=logged.append, journal=journal,
+    logged = []
+    result = thin.kill_matrix(TOY_TESTS, [GT], PYTEST, 60, 2, log=logged.append, journal=journal,
                               resume=thin.read_journal(journal))  # fmt: skip
-    assert matrix["mutants"] == [RAN]
-    assert runs == [1, rerun]  # the baseline, then the mutants left to run
+    assert result["mutants"] == [RAN]
+    assert len([line for line in logged if "killed by" in line]) == rerun
     assert any("tests changed since the journal" in line for line in logged) == bool(rerun)
 
 
@@ -463,7 +469,6 @@ def test_a_test_file_that_is_gone_stamps_empty_so_any_comeback_counts_as_a_chang
 
 
 def test_a_resume_killed_while_its_journal_is_rewritten_keeps_the_rows(toy, tmp_path, monkeypatch):
-    one_mutant(monkeypatch)
     journal = tmp_path / "matrix.jsonl"
     journal.write_text(json.dumps(CRASHED) + "\n" + json.dumps(GT_ROW | {"operator": "gone"}) + "\n")
     before = journal.read_text()
@@ -473,30 +478,50 @@ def test_a_resume_killed_while_its_journal_is_rewritten_keeps_the_rows(toy, tmp_
 
     monkeypatch.setattr(thin.os, "replace", killed)
     with pytest.raises(KeyboardInterrupt):
-        thin.kill_matrix(toy, None, PYTEST, 60, 2, log=NO_LOG, journal=journal, resume=thin.read_journal(journal))
+        thin.kill_matrix(TOY_TESTS, [GT], PYTEST, 60, 2, log=NO_LOG, journal=journal, resume=thin.read_journal(journal))
     assert journal.read_text() == before
 
 
 def test_a_mutant_cosmic_ray_cannot_make_is_left_out(toy, monkeypatch):
-    one_mutant(monkeypatch, mutated=None)
-    assert thin.kill_matrix(toy, None, PYTEST, 60, 2, log=NO_LOG)["mutants"] == []
+    def crash(*args):
+        raise AttributeError("'Name' object has no attribute 'value'")
+
+    monkeypatch.setattr("cosmic_ray.mutating.mutate_code", crash)
+    planned = thin.plan_matrix(toy, None, True)[1]
+    assert planned and all(m.operator.startswith(thin.OWN) for m in planned)
 
 
 @pytest.mark.parametrize(
-    "mutated", ["import os\nos._exit(3)\n", "raise ImportError('boom')\n"], ids=["no report", "collection error"]
-)
-def test_a_mutant_that_breaks_the_run_counts_as_killed_by_every_covering_test(toy, monkeypatch, mutated):
-    one_mutant(monkeypatch, mutated=mutated)
-    [row] = thin.kill_matrix(toy, None, PYTEST, 60, 2, log=NO_LOG)["mutants"]
+    ("source", "every_killer", "expected"),
+    [
+        (GT.source, True, thin.Outcome("killed", ("test_age.py::test_boundary", "test_age.py::test_grown_up"))),
+        (GT.source, False, thin.Outcome("killed", ("test_age.py::test_boundary",))),
+        ("def adult(age):\n    return 18 <= age\n", True, thin.Outcome("survived")),
+        (HANG, True, thin.Outcome("timed_out")),
+        (EXIT, True, thin.Outcome("crashed")),
+        (BROKEN, True, thin.Outcome("crashed")),
+    ],
+    ids=["killed by every failing test", "killed up to the first failure", "survived", "hang", "no report",
+         "collection error"],
+)  # fmt: skip
+def test_run_mutants_says_how_each_run_ended(toy, source, every_killer, expected):
+    told = []
+    [result] = thin.run_mutants([dataclasses.replace(GT, source=source)], PYTEST, 2, 1, every_killer=every_killer,
+                                on_outcome=lambda index, result: told.append((index, result)))  # fmt: skip
+    assert result == expected
+    assert told == [(0, expected)]
+
+
+@pytest.mark.parametrize("source", [EXIT, BROKEN], ids=["no report", "collection error"])
+def test_a_mutant_that_breaks_the_run_counts_as_killed_by_every_covering_test(toy, source):
+    [row] = thin.kill_matrix(TOY_TESTS, [dataclasses.replace(GT, source=source)], PYTEST, 60, 2, log=NO_LOG)["mutants"]
     assert row["crashed"] and row["killers"] == row["covering"] == TOY_TESTS
 
 
-def test_an_empty_selection_runs_nothing(toy, monkeypatch):
-    monkeypatch.setattr(thin, "fork_runs", lambda *args: pytest.fail("with no node ids pytest runs the whole suite"))
-    assert thin.kill_matrix(toy, ["test_age.py::test_not_in_contexts"], PYTEST, 60, 2, log=NO_LOG) == {
-        "selected": [],
-        "mutants": [],
-    }
+def test_an_empty_selection_runs_nothing(toy, tmp_path):
+    assert thin.plan_matrix(toy, ["test_age.py::test_not_in_contexts"], True) == ([], [])
+    (tmp_path / "test_red.py").write_text("def test_red():\n    assert False\n")  # a baseline that ran would fail
+    assert thin.kill_matrix([], [], PYTEST, 60, 2, log=NO_LOG) == {"selected": [], "mutants": []}
 
 
 def test_a_run_past_its_timeout_is_killed_and_reported_as_timed_out_not_crashed(toy, tmp_path):
@@ -613,10 +638,10 @@ def test_children_drop_compost_scripts_from_sys_path_so_its_modules_cannot_shado
 @pytest.mark.parametrize(
     "run",
     [
-        lambda toy, args: thin.kill_matrix(toy, None, args, 60, 2, log=NO_LOG),
-        lambda toy, args: thin.survivors(toy, {"age.py": {2}}, args, 60, 2, log=NO_LOG),
-        lambda toy, args: thin.kill_matrix(
-            toy, None, args, 60, 2, log=NO_LOG, journal=Path("matrix.jsonl"), resume=[GT_ROW | {"killers": []}]
+        lambda args: thin.kill_matrix(TOY_TESTS, [GT], args, 60, 2, log=NO_LOG),
+        lambda args: thin.survivors([GT], args, 60, 2, log=NO_LOG),
+        lambda args: thin.kill_matrix(
+            TOY_TESTS, [GT], args, 60, 2, log=NO_LOG, journal=Path("matrix.jsonl"), resume=[GT_ROW | {"killers": []}]
         ),
     ],
     ids=["matrix", "survivors", "matrix resumed"],
@@ -626,12 +651,11 @@ def test_mutation_refuses_to_run_on_a_baseline_that_is_not_green(toy, tmp_path, 
     (tmp_path / "test_age.py").write_text(source)
     (tmp_path / "matrix.jsonl").write_text("the rows so far\n")
     with pytest.raises(thin.BaselineError, match=message):
-        run(toy, pytest_args)
+        run(pytest_args)
     assert (tmp_path / "matrix.jsonl").read_text() == "the rows so far\n"  # kept for a resume once the code is fixed
 
 
-def test_main_runs_each_stage_and_prints_json(toy, tmp_path, capsys, monkeypatch):
-    one_mutant(monkeypatch)
+def test_main_runs_each_stage_and_prints_json(toy, tmp_path, capsys):
     (tmp_path / "ctx.json").write_text(json.dumps(toy))
     assert thin.main(["candidates", "ctx.json"]) == 0
     found = json.loads(capsys.readouterr().out)
@@ -640,8 +664,8 @@ def test_main_runs_each_stage_and_prints_json(toy, tmp_path, capsys, monkeypatch
     matrix = ["matrix", "ctx.json", "--only", "cands.json", "--pytest-args", " ".join(PYTEST)]
     assert thin.main(matrix) == 0
     out = capsys.readouterr()
-    assert "age.py:2 gt#0 killed by 2/3" in out.err
-    assert "1/1 mutants run" in out.err
+    assert "age.py:2 core/ReplaceComparisonOperator_GtE_Gt#0 killed by 2/3" in out.err
+    assert "9/9 mutants run" in out.err
     assert not (tmp_path / "matrix.jsonl").exists()  # a finished run's rows are in its output; only a killed one's stay
     killed = "".join(json.dumps(row) + "\n" for row in json.loads(out.out)["mutants"])
     (tmp_path / "matrix.jsonl").write_text(killed)
@@ -650,23 +674,20 @@ def test_main_runs_each_stage_and_prints_json(toy, tmp_path, capsys, monkeypatch
     assert thin.main([*matrix, "--resume", "matrix.jsonl"]) == 0
     resumed = capsys.readouterr()
     assert resumed.out == out.out
-    assert "1 of 1 journaled rows resumed" in resumed.err and "killed by" not in resumed.err
+    assert "9 of 9 journaled rows resumed" in resumed.err and "killed by" not in resumed.err
     (tmp_path / "matrix.json").write_text(out.out)
     assert thin.main(["verdict", "matrix.json"]) == 0
     assert json.loads(capsys.readouterr().out)["minimal"] == ["test_age.py::test_boundary"]
 
 
-def test_main_matrix_takes_node_ids_in_place_of_a_candidates_file(toy, tmp_path, capsys, monkeypatch):
-    one_mutant(monkeypatch)
-    asked = []
-    listed = thin.mutants
-    monkeypatch.setattr(thin, "mutants", lambda module, own: asked.append(own) or listed(module, own))
+def test_main_matrix_takes_node_ids_in_place_of_a_candidates_file(toy, tmp_path, capsys):
     (tmp_path / "ctx.json").write_text(json.dumps(toy))
-    args = ["matrix", "ctx.json", "--tests", "test_age.py::test_runs_only", "--workers", "1"]
-    assert thin.main([*args, "--pytest-args", " ".join(PYTEST)]) == 0
-    assert json.loads(capsys.readouterr().out)["selected"] == ["test_age.py::test_runs_only"]
-    assert thin.main([*args, "--pytest-args", " ".join(PYTEST), "--operators", "stock"]) == 0
-    assert asked == [True, False]
+    args = ["matrix", "ctx.json", "--tests", "test_age.py::test_runs_only", "--pytest-args", " ".join(PYTEST)]
+    for operators, own in (("all", True), ("stock", False)):
+        assert thin.main([*args, "--operators", operators]) == 0
+        result = json.loads(capsys.readouterr().out)
+        assert result["selected"] == ["test_age.py::test_runs_only"]
+        assert any(row["operator"].startswith(thin.OWN) for row in result["mutants"]) == own
 
 
 @pytest.mark.parametrize(
@@ -752,13 +773,13 @@ def test_changed_lines_are_the_diff_from_base_with_uncommitted_and_untracked_fil
 
 def test_survivors_runs_an_import_time_line_against_the_whole_suite(toy, tmp_path):
     (tmp_path / "age.py").write_text("LIMIT = 18\ndef adult(age):\n    return age >= LIMIT\n")
-    toy["files"]["age.py"]["contexts"] = {"1": [""], "2": [""], "3": [f"{t}|run" for t in TOY_TESTS]}
-    result = thin.survivors(toy, {"age.py": {1}}, PYTEST, 60, 2, log=NO_LOG)
-    assert result["mutants"] > 0 and result["killed"] == result["mutants"]
-    assert result["survivors"] == []
+    toy["files"]["age.py"]["contexts"] = {"1": [""], "2": [""], "3": [f"{t}|run" for t in TOY_TESTS[:1]]}
+    toy["files"]["other.py"] = {"contexts": {"1": ["test_other.py::test_other|run"]}}
+    planned = thin.plan_survivors(toy, {"age.py": {1}}, True)
+    assert planned and {m.covering for m in planned} == {(TOY_TESTS[0], "test_other.py::test_other")}
 
 
-def test_survivors_stops_each_mutant_at_its_first_failing_test(toy, tmp_path, monkeypatch):
+def test_survivors_stops_each_mutant_at_its_first_failing_test(toy, tmp_path):
     (tmp_path / "test_age.py").write_text(
         textwrap.dedent("""\
             from age import adult
@@ -771,26 +792,18 @@ def test_survivors_stops_each_mutant_at_its_first_failing_test(toy, tmp_path, mo
                     log.write("ran\\n")
             """)
     )
-    one_mutant(monkeypatch, mutated="def adult(age):\n    return True\n")
-    tests = ["test_age.py::test_boundary", "test_age.py::test_later"]
-    toy["files"]["age.py"]["contexts"]["2"] = [f"{t}|run" for t in tests]
-    result = thin.survivors(toy, {"age.py": {2}}, PYTEST, 60, 1, log=NO_LOG)
+    tests = ("test_age.py::test_boundary", "test_age.py::test_later")
+    mutant = dataclasses.replace(GT, covering=tests, source="def adult(age):\n    return True\n")
+    result = thin.survivors([mutant], PYTEST, 60, 1, log=NO_LOG)
     assert result["killed"] == 1
     assert (tmp_path / "ran.log").read_text() == "ran\n"  # the baseline's run only; the mutant's stopped first
 
 
 @pytest.mark.parametrize(
-    ("mutated", "timeout", "outcome"),
-    [
-        ("import time\ntime.sleep(30)\n", 2, "timeouts"),
-        ("import os\nos._exit(3)\n", 60, "crashed"),
-        ("raise ImportError('boom')\n", 60, "crashed"),
-    ],
-    ids=["hang", "no report", "collection error"],
+    ("source", "timeout", "outcome"), [(HANG, 2, "timeouts"), (EXIT, 60, "crashed")], ids=["hang", "crash"]
 )
-def test_survivors_counts_timeouts_and_crashes_apart_from_kills(toy, monkeypatch, mutated, timeout, outcome):
-    one_mutant(monkeypatch, mutated=mutated)
-    result = thin.survivors(toy, {"age.py": {2}}, PYTEST, timeout, 1, log=NO_LOG)
+def test_survivors_counts_timeouts_and_crashes_apart_from_kills(toy, source, timeout, outcome):
+    result = thin.survivors([dataclasses.replace(GT, source=source)], PYTEST, timeout, 1, log=NO_LOG)
     assert result[outcome] == 1 and result["killed"] == result["survived"] == 0
     assert result["score"] == (0.0 if outcome == "timeouts" else None)  # a crash is nobody's miss
 

@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.85.0] - 2026-12-19
+
+### Changed
+
+- `thin.py matrix` and `thin.py survivors` now plan their mutants with one shared planner and classify each run with one shared outcome rule (OLI-551). Each subcommand still decides for itself which lines to mutate and what runs a line no test covers. The coverage report's paths are made relative to the working directory once, for both subcommands, so a matrix row names its module by its relative path even when the report holds absolute ones. A journal written from absolute paths reruns those mutants instead of resuming them. Matrix's baseline now runs only the tests that some planned mutant runs, and a selection that plans no mutant returns before the baseline.
+
 ## [0.84.0] - 2026-12-18
 
 ### Added
