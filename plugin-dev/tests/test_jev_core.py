@@ -313,16 +313,23 @@ def test_answer_reads_finds_every_way_of_indexing_an_answer():
 TOOLS = [*sorted((SCRIPTS / "jevtools").glob("*.py")), SCRIPTS / "jev.py", *sorted((SCRIPTS / "lint").glob("*.py"))]
 
 
+SHARED = {"CHOICE_LIMIT": "core.py", "EXIT_BAD_INPUT": "registry.py", "EXIT": "unavailable.py"}
+
+
 @pytest.mark.parametrize("module", TOOLS, ids=lambda path: str(path.relative_to(SCRIPTS)))
-def test_tools_read_answers_only_through_the_view_and_core_owns_the_cap(module):
+def test_tools_read_answers_only_through_the_view_and_each_shared_constant_has_one_owner(module):
     source = module.read_text()
     assert answer_reads(source) == [] or module.name == "core.py"
-    owners = [
-        node.lineno
+    assigned = [
+        target.id
         for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Assign) and any(getattr(target, "id", "") == "CHOICE_LIMIT" for target in node.targets)
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
     ]
-    assert len(owners) == (module.name == "core.py")
+    assert {name: assigned.count(name) for name in SHARED} == {
+        name: int(module.name == owner) for name, owner in SHARED.items()
+    }
 
 
 def picking_group(label: str, *, exists: float | None = None):
