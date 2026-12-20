@@ -101,20 +101,20 @@ class Family:
 class Backlog:
     """Every open issue a tracker lists, when each was filed, and what is known of the blockers they name.
 
-    A complete backlog lists every open issue, so a blocker it lacks is closed; a snapshot's is not, so one it lacks is
-    unknown.
+    `held` is every issue the tracker's answer holds, rows or not. A complete backlog lists every open issue, so a
+    blocker it lacks is closed; a snapshot's is not, so one it lacks is unknown.
     """
 
     issues: tuple[Issue, ...]
     filed: Mapping[Key, datetime]
-    open: frozenset[Key]
+    held: frozenset[Key]
     closed: frozenset[Key]
     complete: bool
 
     def blocker(self, key: Key) -> Literal["open", "closed", "unknown"]:
         if key in self.closed:
             return "closed"
-        if key in self.open:
+        if key in self.held:
             return "open"
         return "closed" if self.complete else "unknown"
 
@@ -161,7 +161,7 @@ def branch_for(key: Key, branches: list[str]) -> str | None:
     return matches[0] if matches else None
 
 
-def _backlog(issues: list[Issue], still_open: frozenset[Key], closed: frozenset[Key], complete: bool) -> Backlog:
+def _backlog(issues: list[Issue], held: frozenset[Key], closed: frozenset[Key], complete: bool) -> Backlog:
     filed = {}
     for issue in issues:
         if issue.filed is None:
@@ -169,7 +169,7 @@ def _backlog(issues: list[Issue], still_open: frozenset[Key], closed: frozenset[
                 f"{issue.key} has no readable day it was filed, so the candidates cannot be put in order"
             )
         filed[issue.key] = issue.filed
-    return Backlog(tuple(issues), filed, still_open, closed, complete)
+    return Backlog(tuple(issues), filed, held, closed, complete)
 
 
 def _unsupported(name: str) -> UsageError:
@@ -468,9 +468,8 @@ class _Linear:
             children = dict.fromkeys([*(raw.get("children") or []), *naming])
             sub_issues = tuple(SubIssue(_linear_key(child), False) for child in children)
             issues.append(replace(self._read(identifier).issue, sub_issues=sub_issues))
-        keys = {identifier: _linear_key(identifier) for identifier in self.raw}
-        closed = frozenset(keys[identifier] for identifier, raw in self.raw.items() if _linear_closed(raw))
-        return _backlog(issues, frozenset(keys.values()) - closed, closed, complete=False)
+        closed = frozenset(_linear_key(identifier) for identifier, raw in self.raw.items() if _linear_closed(raw))
+        return _backlog(issues, frozenset(map(_linear_key, self.raw)), closed, complete=False)
 
     def _read(self, identifier: str) -> Thread:
         raw, key = self.raw[identifier], _linear_key(identifier)

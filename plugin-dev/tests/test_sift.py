@@ -119,9 +119,9 @@ def test_ac2_an_issue_that_is_not_a_single_finding_is_skipped_with_its_reason(
     tmp_path, capsys, fields, branches, reason
 ):
     issues = [
+        linear("OLI-51", state="Done", stateType="completed"),
         linear("OLI-40", **fields),
         linear("OLI-50", state="In Progress", stateType="started"),
-        linear("OLI-51", state="Done", stateType="completed"),
         linear("OLI-52", state="Duplicate", stateType=None),
     ]
     code, said = listing(tmp_path, issues, branches=branches, capsys=capsys)
