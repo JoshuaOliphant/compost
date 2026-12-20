@@ -1,9 +1,10 @@
 # ABOUTME: Tests sift.py: the candidate listing compost:sift reads, with its open-batch row, candidates oldest first,
 # ABOUTME: and skip reasons, from a Linear findings snapshot and from GitHub's issues endpoint behind its CLI.
+import ast
 import json
 from pathlib import Path
 
-import frontier
+import tracker
 import pytest
 import sift
 
@@ -13,12 +14,13 @@ ORIGIN = "origin\tgit@github.com:me/proj.git (fetch)\norigin\tgit@github.com:me/
 class Forge:
     """Answers the gh and git commands sift.py runs, from canned issues, the way the real CLIs print them."""
 
-    def __init__(self, issues=(), branches=(), remotes=ORIGIN, per_page=2):
-        self.issues, self.branches, self.remotes, self.per_page, self.calls = (
+    def __init__(self, issues=(), branches=(), remotes=ORIGIN, per_page=2, sub_issues=None):
+        self.issues, self.branches, self.remotes, self.per_page, self.sub_issues, self.calls = (
             list(issues),
             branches,
             remotes,
             per_page,
+            sub_issues or {},
             [],
         )
 
@@ -28,6 +30,8 @@ class Forge:
             return self.remotes
         if args[:2] == ["git", "ls-remote"]:
             return "".join(f"abc123\trefs/heads/{name}\n" for name in self.branches)
+        if args[-1].endswith("/sub_issues"):
+            return json.dumps(self.sub_issues[int(args[-1].split("/")[-2])])
         pages = [self.issues[at : at + self.per_page] for at in range(0, len(self.issues), self.per_page)]
         return "\n".join(json.dumps(page) for page in pages)
 
@@ -90,6 +94,7 @@ def test_ac1_linear_candidates_are_listed_oldest_first_with_the_day_filed(tmp_pa
         ({"state": None, "stateType": None}, [], "in state unknown"),
         ({"blockedBy": ["OLI-50", "OLI-51"]}, [], "blocked by OLI-50"),
         ({"blockedBy": ["OLI-77"]}, [], "blocked by OLI-77 (not in the snapshot)"),
+        ({"description": "Blocked by #50\n\n```\nBlocked by #52\n```"}, [], "blocked by OLI-50"),
         ({}, ["josh/oli-40-fix-it"], "has a branch josh/oli-40-fix-it"),
     ],
     ids=[
@@ -106,6 +111,7 @@ def test_ac1_linear_candidates_are_listed_oldest_first_with_the_day_filed(tmp_pa
         "no state at all",
         "an open blocker, a closed one dropped",
         "a blocker the snapshot leaves out",
+        "a blocker its description names",
         "a remote branch",
     ],
 )
@@ -113,9 +119,9 @@ def test_ac2_an_issue_that_is_not_a_single_finding_is_skipped_with_its_reason(
     tmp_path, capsys, fields, branches, reason
 ):
     issues = [
+        linear("OLI-51", state="Done", stateType="completed"),
         linear("OLI-40", **fields),
         linear("OLI-50", state="In Progress", stateType="started"),
-        linear("OLI-51", state="Done", stateType="completed"),
         linear("OLI-52", state="Duplicate", stateType=None),
     ]
     code, said = listing(tmp_path, issues, branches=branches, capsys=capsys)
@@ -177,9 +183,12 @@ def test_the_batch_and_hold_labels_can_be_named(tmp_path, capsys):
     ]
 
 
-def github(number, filed="2026-12-01", association="OWNER", **fields):
+def github(number, filed="2026-12-01", association="OWNER", repo="me/proj", **fields):
+    """An open issue as GitHub's issues endpoint lists it; `fields` override or add."""
     raw = {
         "number": number,
+        "repository_url": f"https://api.github.com/repos/{repo}",
+        "state": "open",
         "title": f"Finding {number}",
         "body": "",
         "labels": [],
@@ -221,6 +230,7 @@ def test_ac4_github_issues_are_listed_by_the_same_rules(capsys, monkeypatch):
             github(18, "2026-11-18", body=FENCED),
         ],
         branches=["main", "13-fix-it"],
+        sub_issues={10: [github(30), github(31)]},
     )
     assert sift.main(["candidates", "--tracker", "github"], forge) == 0
     said = capsys.readouterr()
@@ -245,6 +255,23 @@ def test_ac4_github_issues_are_listed_by_the_same_rules(capsys, monkeypatch):
     ]
     assert said.err == ""
     assert ["gh", "api", "--paginate", "repos/me/proj/issues?state=open&per_page=100"] in forge.calls
+
+
+def test_a_native_sub_issue_in_another_repo_is_noted_and_its_parent_still_has_sub_issues(capsys, monkeypatch):
+    monkeypatch.delenv("GH_REPO", raising=False)
+    summary = {"total": 1, "completed": 0, "percent_completed": 0}
+    forge = Forge([github(5, sub_issues_summary=summary)], sub_issues={5: [github(7, repo="me/other")]})
+    assert sift.main(["candidates", "--tracker", "github"], forge) == 0
+    said = capsys.readouterr()
+    assert said.out.splitlines() == ["#5 skip: has sub-issues"]
+    assert said.err == "sift.py: #5's sub-issue me/other#7 is in another repo; it is left out\n"
+
+
+def test_sift_reads_through_tracker_and_imports_nothing_from_frontier():
+    tree = ast.parse(Path(sift.__file__).read_text())
+    imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+    imported |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    assert "tracker" in imported and "frontier" not in imported
 
 
 def test_github_in_a_fork_says_which_repo_gh_would_read(capsys, monkeypatch):
@@ -280,7 +307,7 @@ def test_ac5_a_tracker_the_listing_cannot_read_is_a_usage_error_with_no_rows(tmp
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ("not json", "cannot read the findings snapshot"),
+        ("not json", "cannot read the Linear snapshot"),
         (json.dumps({"issues": [linear("OLI-20", createdAt=None)]}), "OLI-20 has no readable day it was filed"),
         (json.dumps({"issues": [linear("seventeen")]}), "not a Linear identifier"),
     ],
@@ -298,7 +325,7 @@ def test_a_failed_command_exits_one(capsys, monkeypatch):
     monkeypatch.delenv("GH_REPO", raising=False)
 
     def failing(args):
-        raise frontier.FrontierError("gh api repos failed: no network")
+        raise tracker.TrackerError("gh api repos failed: no network")
 
     assert sift.main(["candidates", "--tracker", "github"], failing) == 1
     assert capsys.readouterr().err == "sift.py: gh api repos failed: no network\n"
