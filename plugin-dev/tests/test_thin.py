@@ -367,8 +367,12 @@ HANG, EXIT, BROKEN = "import time\ntime.sleep(30)\n", "import os\nos._exit(3)\n"
 
 
 def test_only_limits_mutation_to_the_selected_tests_lines(toy, tmp_path):
-    (tmp_path / "other.py").write_text("LIMIT = 1 + 1\n")
-    toy["files"]["other.py"] = {"contexts": {"1": ["test_age.py::test_elsewhere|run"]}}
+    # Import-time lines: a string in a selected module isn't a threshold, and a threshold in an unselected module isn't
+    # the selection's.
+    (tmp_path / "age.py").write_text("def adult(age):\n    return age >= 18\nNAME = 'adult'\n")
+    toy["files"]["age.py"]["contexts"]["3"] = [""]
+    (tmp_path / "other.py").write_text("LIMIT = 1 + 1\nSCALE = 0.5\n")
+    toy["files"]["other.py"] = {"contexts": {"1": ["test_age.py::test_elsewhere|run"], "2": [""]}}
     only = ["test_age.py::test_grown_up"]
     selected, planned = thin.plan_matrix(toy, only, True)
     assert selected == only
