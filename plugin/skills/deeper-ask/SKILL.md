@@ -54,6 +54,11 @@ rewritten request, and keep the original word for word above it. Ask which parts
 lettered question with your recommendation; with nobody to answer, adopt your recommendation and
 mark it `(assumed)`. Do not start the work: hand back the rewritten request.
 
+## Called from another skill
+
+When a skill other than compost:spec loads this one, return the four answers to that skill and ask
+nothing: the caller owns the question to the user.
+
 ## Called from compost:spec
 
 [Spec](../spec/SKILL.md) runs this after it classifies a request. The answers go under Deeper ask in
