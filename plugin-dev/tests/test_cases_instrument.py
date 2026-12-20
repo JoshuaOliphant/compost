@@ -1,6 +1,7 @@
 # ABOUTME: Tests what a run records about its instrument (OLI-489): case and scorer digests, agent settings without the
 # ABOUTME: plugin path, the model the transcripts report, the plugin's version and commit, and the parts that differ.
 import json
+import shutil
 
 import pytest
 from casetools import instrument
@@ -29,15 +30,39 @@ def test_a_case_digest_follows_what_a_trial_meets(case_repo, case):
     assert len({before, edited, instrument.case_digest(case_repo.path, case)}) == 3
 
 
-def test_the_scorer_digest_follows_the_judging_commands_and_the_scoring_code(case_repo, case, monkeypatch):
+def test_the_scorer_digest_follows_each_cases_judging_commands(case_repo, case):
     before = instrument.scorer_digest(case_repo.path, [case])
     assert before == instrument.scorer_digest(case_repo.path, [case])
     other = capture(case_repo.path, case_repo.passes_at_start, "x", "pr-description")
     assert other is not None
     both = instrument.scorer_digest(case_repo.path, [case, other])
     assert both == instrument.scorer_digest(case_repo.path, [other, case]) != before
-    monkeypatch.setattr(instrument, "SCORER_MODULES", instrument.SCORER_MODULES[:-1])
-    assert instrument.scorer_digest(case_repo.path, [case]) != before
+
+
+def test_the_scorer_modules_are_the_judge_the_trial_and_every_casetools_module_they_import():
+    names = [module.name for module in instrument.scorer_modules(instrument.CASETOOLS)]
+    assert names == ["judge.py", "process.py", "rules.py", "sandbox.py", "store.py", "trial.py"]
+
+
+@pytest.mark.parametrize(("module", "counts"), [("process.py", True), ("store.py", True), ("health.py", False)])
+def test_oli552_ac6_the_scorer_digest_follows_the_source_of_what_the_judge_imports(
+    case_repo, case, tmp_path, monkeypatch, module, counts
+):
+    package = tmp_path / "casetools"
+    shutil.copytree(instrument.CASETOOLS, package, ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.setattr(instrument, "CASETOOLS", package)
+    before = instrument.scorer_digest(case_repo.path, [case])
+    with (package / module).open("a") as source:
+        source.write("\n# edited\n")
+    assert (instrument.scorer_digest(case_repo.path, [case]) != before) is counts
+
+
+def test_imports_of_casetools_are_read_in_every_form(tmp_path):
+    module = tmp_path / "entry.py"
+    module.write_text(
+        "import json\nimport casetools.alpha\nfrom casetools import beta\nfrom casetools.gamma import x\nfrom . import y\n"
+    )
+    assert instrument.imported(module) == ["alpha", "beta", "gamma"]
 
 
 def test_agent_settings_leave_out_the_plugin_path_so_two_checkouts_read_the_same():

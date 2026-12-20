@@ -2,6 +2,7 @@
 # ABOUTME: transcripts report and n, plus the plugin's version and commit. Names the parts that differ between two runs.
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import subprocess
@@ -12,8 +13,8 @@ from casetools.rules import Rules
 from casetools.sandbox import fixed_content
 from casetools.store import Case, git
 
-# The code that judges and runs a trial. A change to any of it starts a new series, even one that changes no verdict.
-SCORER_MODULES = ("judge.py", "process.py", "rules.py", "sandbox.py", "health.py", "trial.py", "capture.py")
+CASETOOLS = Path(__file__).parent
+SCORER_ENTRIES = ("judge.py", "trial.py")
 # The plugin this runner ships in: scripts/casetools/instrument.py, two directories below the plugin root.
 RUNNER = Path(__file__).resolve().parents[2]
 
@@ -48,13 +49,40 @@ def case_digest(repo: Path, case: Case) -> str:
     return digest(case.start, case.fix, case.request, *files)
 
 
+def scorer_modules(package: Path) -> list[Path]:
+    """The modules that judge and run a trial: judge.py, trial.py and every casetools module they import, directly or
+    through each other, found by reading their imports."""
+    found: set[Path] = set()
+    pending = [package / name for name in SCORER_ENTRIES]
+    while pending:
+        module = pending.pop()
+        if module in found:
+            continue
+        found.add(module)
+        pending.extend(package / f"{name}.py" for name in imported(module))
+    return sorted(found)
+
+
+def imported(module: Path) -> list[str]:
+    names = []
+    for node in ast.walk(ast.parse(module.read_text())):
+        if isinstance(node, ast.ImportFrom) and node.module == "casetools":
+            names.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("casetools."):
+            names.append(node.module.split(".")[1])
+        elif isinstance(node, ast.Import):
+            names.extend(alias.name.split(".")[1] for alias in node.names if alias.name.startswith("casetools."))
+    return names
+
+
 def scorer_digest(repo: Path, cases: list[Case]) -> str:
     """Each case's judging commands (setup, gates and the held-back test command, all read at its fix) and the source
-    of the modules that judge and run a trial."""
+    of the modules that judge and run a trial. A change to any of that source starts a new series, even one that
+    changes no verdict."""
     commands = []
     for case in sorted(cases, key=lambda found: found.id):
         commands.append([case.id, *Rules.read(repo, case.fix).fingerprint])
-    source = [(Path(__file__).parent / name).read_bytes() for name in SCORER_MODULES]
+    source = [module.read_bytes() for module in scorer_modules(CASETOOLS)]
     return digest(json.dumps(commands), *source)
 
 
