@@ -183,9 +183,12 @@ def entry_modules(trees: dict[Path, ast.Module]) -> set[Path]:
 
 
 def imported(path: Path, tree: ast.Module, trees: dict[Path, ast.Module]) -> set[Path]:
-    """The modules under scripts/ that `path` imports, found the way its sys.path inserts find them: beside it first."""
+    """The modules under scripts/ that `path` imports, `from package import module` included, found the way its
+    sys.path inserts find them: beside it first."""
     names = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
-    names += [node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            names += [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
     found = set()
     for name in names:
         for root in (path.parent, SCRIPTS):
