@@ -78,13 +78,6 @@ def test_ac7_an_attempt_that_fails_on_its_own_goes_to_review_with_no_test_blamed
     assert any(why in str(detail) for detail in noted)
 
 
-def test_held_back_files_not_named_like_tests_are_support(case_repo):
-    case = healthy(case_repo)
-    assert overspec.test_modules(case) == ["tests/test_calc.py", "tests/test_fmt.py"]
-    case.tests = ["tests/support.py"]
-    assert overspec.test_modules(case) == ["tests/support.py"]
-
-
 def in_review(case_repo, stub_agent):
     case = healthy(case_repo)
     overspec.flag_overspec(case_repo.path, case, [stub_agent(attempt(case_repo, case, ONE_PLACE))], 30)

@@ -4,17 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from casetools.gates import gate_commands, held_back_command
+from casetools.rules import Rules
 from casetools.sandbox import apply_patch, clone_at, fix_patch
 from casetools.score import Score, score
 from casetools.store import Case
 
 
-def scored(repo: Path, case: Case, at: str, patch: bytes = b"", **options) -> Score:
-    gates = gate_commands(repo, case.fix)
+def scored(repo: Path, case: Case, rules: Rules, at: str, patch: bytes = b"", **options) -> Score:
     with clone_at(repo, at) as clone:
         apply_patch(clone, patch)
-        return score(clone, repo, case, gates, **options)
+        return score(clone, repo, case, rules, **options)
 
 
 OWN_WORK = "own work: "
@@ -25,13 +24,13 @@ def judged(repo: Path, case: Case, full: bytes, code: bytes, **options) -> Score
     command, `code` with the held-back tests in place must pass every gate. With one (a repo whose coverage gate needs
     the change's own tests), `full` must pass every gate as it stands, then `code` must pass the held-back tests run by
     that command, so tests the change wrote count toward its gates but never toward the held-back check."""
-    command = held_back_command(repo, case.fix)
-    if command is None:
-        return scored(repo, case, case.start, code, **options)
-    own = scored(repo, case, case.start, full, staged=False)
+    rules = Rules.read(repo, case.fix)
+    if rules.held_back is None:
+        return scored(repo, case, rules, case.start, code, **options)
+    own = scored(repo, case, rules, case.start, full, staged=False)
     if not own.solved:
         return Score(False, f"{OWN_WORK}{own.first_failure}", own.tail)
-    return scored(repo, case, case.start, code, command=command, **options)
+    return scored(repo, case, rules, case.start, code, command=rules.held_back, **options)
 
 
 def check_health(repo: Path, case: Case) -> Case:
@@ -40,15 +39,16 @@ def check_health(repo: Path, case: Case) -> Case:
     `unhealthy` with the failing side and the output's tail."""
     if not case.tests:
         return case.move("unhealthy", "health", side="case", check="no held-back tests left", tail="")
-    fixed = scored(repo, case, case.fix)
+    rules = Rules.read(repo, case.fix)
+    fixed = scored(repo, case, rules, case.fix)
     if not fixed.solved:
         return case.move("unhealthy", "health", side="fix", check=fixed.first_failure, tail=fixed.tail)
-    started = scored(repo, case, case.start, command=held_back_command(repo, case.fix))
+    started = scored(repo, case, rules, case.start, command=rules.held_back)
     if started.solved:
         return case.move(
             "unhealthy", "health", side="start", check="the held-back tests pass without the fix", tail=started.tail
         )
-    bare = scored(repo, case, case.start, staged=False)
+    bare = scored(repo, case, rules, case.start, staged=False)
     if not bare.solved:
         return case.move(
             "unhealthy",

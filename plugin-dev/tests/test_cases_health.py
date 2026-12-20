@@ -10,9 +10,10 @@ from pathlib import Path
 
 import evalcases
 import pytest
-from casetools import gates, health, sandbox
+from casetools import health, sandbox
 from casetools import score as score_module
 from casetools.capture import capture
+from casetools.rules import Gate, Rules
 from casetools.score import run_command, score
 from casetools.store import load_case, store_dir
 from conftest import BASE_TEST, MORE_TEST, dated_commit, run_git
@@ -22,67 +23,6 @@ def captured(case_repo, fix):
     case = capture(case_repo.path, fix, "Fix it.", "issue")
     assert case is not None
     return case
-
-
-def test_the_gates_are_the_rows_of_testing_md_with_a_command(case_repo):
-    assert gates.gate_commands(case_repo.path, case_repo.merge) == [
-        gates.Gate("Suite", "python3 -m unittest discover -q -s tests -t ."),
-        gates.Gate("Lint", "test ! -e BROKEN"),
-    ]
-    assert gates.setup_commands(case_repo.path, case_repo.merge) == []
-
-
-@pytest.mark.parametrize(
-    ("table", "expected"),
-    [
-        ("| Suite | `pytest -q \\|\\| exit 1` | passing |", [gates.Gate("Suite", "pytest -q || exit 1")]),
-        ("| Types | `ty check` | broken: 3 errors |", []),
-        ("| Lint | `ruff check .` |", [gates.Gate("Lint", "ruff check .")]),
-        ("```\n| Fake | `rm -rf /` | passing |\n```", []),
-    ],
-)
-def test_gate_rows_keep_escaped_pipes_and_skip_broken_rows_and_fenced_examples(case_repo, table, expected):
-    doc = f"## Gates\n\n| Gate | Command | Status |\n|---|---|---|\n{table}\n\n```\n## Not a heading\n```\n"
-    (case_repo.path / "docs/agents/testing.md").write_text(doc + "~~~\nSetup: `make all`\n~~~\n")
-    assert gates.gate_commands(case_repo.path, "f" * 40) == expected
-    assert gates.setup_commands(case_repo.path, "f" * 40) == []
-
-
-@pytest.mark.parametrize(
-    ("doc", "expected"),
-    [
-        ("````\n```\n| Fake | `x` | passing |\n```\n````\n| Real | `y` | passing |\n", ["y"]),
-        ("```x``` is inline code\n| Real | `y` | passing |\n", ["y"]),
-        ("~~~\n| Fake | `x` | passing |\n", []),
-    ],
-)
-def test_fences_open_and_close_the_way_commonmark_reads_them(case_repo, doc, expected):
-    (case_repo.path / "docs/agents/testing.md").write_text(f"## Gates\n\n{doc}")
-    assert [gate.command for gate in gates.gate_commands(case_repo.path, "f" * 40)] == expected
-
-
-def test_a_commit_without_testing_md_reads_the_working_trees(case_repo):
-    first = run_git(case_repo.path, "rev-list", "--max-parents=0", "HEAD")
-    run_git(case_repo.path, "rm", "-q", "--cached", "docs/agents/testing.md")
-    assert gates.gate_commands(case_repo.path, "f" * 40) == gates.gate_commands(case_repo.path, first)
-    (case_repo.path / "docs/agents/testing.md").unlink()
-    assert gates.gate_commands(case_repo.path, "f" * 40) == []
-
-
-def test_the_setup_line_names_each_command_in_backticks(case_repo, tmp_path):
-    doc = "## Run\n\n- Setup: `uv sync --group dev`, then `npm ci`.\nSetup: none\n"
-    (case_repo.path / "docs/agents/testing.md").write_text(doc)
-    assert gates.setup_commands(case_repo.path, "f" * 40) == ["uv sync --group dev", "npm ci"]
-
-
-def test_the_held_back_command_is_the_commits_else_the_working_trees(case_repo):
-    doc = case_repo.path / "docs/agents/testing.md"
-    assert gates.held_back_command(case_repo.path, case_repo.merge) is None
-    doc.write_text("Held-back tests: `pytest` has no placeholder\n```\nHeld-back tests: `fake {tests}`\n```\n")
-    assert gates.held_back_command(case_repo.path, case_repo.merge) is None
-    # A case captured before the line was added uses today's; the fix control proves it runs at that commit.
-    doc.write_text("- Held-back tests: `uv run pytest --no-cov {tests}`, alone.\n")
-    assert gates.held_back_command(case_repo.path, case_repo.merge) == "uv run pytest --no-cov {tests}"
 
 
 def test_ac12_a_clone_holds_only_the_starts_history_and_nothing_pointing_back(case_repo):
@@ -184,7 +124,12 @@ def test_ac9_a_control_that_scores_wrong_names_itself(case_repo, monkeypatch):
 def test_ac9_the_scorer_refuses_held_back_tests_removed_after_staging(case_repo):
     case = captured(case_repo, case_repo.merge)
     found = health.scored(
-        case_repo.path, case, case.start, sandbox.fix_patch(case_repo.path, case), tamper=health.delete_first_test(case)
+        case_repo.path,
+        case,
+        Rules.read(case_repo.path, case.fix),
+        case.start,
+        sandbox.fix_patch(case_repo.path, case),
+        tamper=health.delete_first_test(case),
     )
     assert (found.solved, found.first_failure) == (False, "held-back tests altered: tests/support.py")
 
@@ -205,12 +150,11 @@ def test_scoring_stops_at_a_failing_setup_step_and_without_gates(case_repo):
     case = captured(case_repo, case_repo.merge)
     doc = (case_repo.path / "docs/agents/testing.md").read_text() + "\nSetup: `exit 4`\n"
     with sandbox.clone_at(case_repo.path, case.fix) as clone:
-        assert score(clone, case_repo.path, case, []).first_failure.startswith("no gates")
+        assert score(clone, case_repo.path, case, Rules((), (), None, ())).first_failure.startswith("no gates")
         case.fix = dated_commit(case_repo.path, {"docs/agents/testing.md": doc}, "add a setup step")
-        scored = score(clone, case_repo.path, case, [gates.Gate("x", "true")], only=[])
+        rules = Rules(Rules.read(case_repo.path, case.fix).setup, (Gate("x", "true"),), None, ())
+        scored = score(clone, case_repo.path, case, rules, only=[])
         assert scored.first_failure == "setup: exit 4"
-    run_git(case_repo.path, "rm", "-q", "--cached", "docs/agents/testing.md")
-    assert gates.setup_commands(case_repo.path, "f" * 40) == ["exit 4"]
 
 
 def alive(pid_file: Path) -> bool:

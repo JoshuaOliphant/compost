@@ -10,8 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from casetools.capture import test_modules
-from casetools.gates import Gate, setup_commands
+from casetools.rules import Gate, Rules, test_modules
 from casetools.sandbox import altered_tests, stage_tests
 from casetools.store import Case
 
@@ -78,7 +77,7 @@ def score(
     clone: Path,
     repo: Path,
     case: Case,
-    gates: list[Gate],
+    rules: Rules,
     *,
     only: list[str] | None = None,
     tamper: Callable[[Path], None] | None = None,
@@ -92,14 +91,15 @@ def score(
     grader control). An attempt is scored in a fresh clone with its non-test changes applied (`trial.attempt_patch`),
     so nothing it did to test files, git state or running processes reaches the score. `command` (testing.md's
     `Held-back tests:` line) replaces the gates with that one command over the held-back test files in place."""
+    gates = list(rules.gates)
     if not gates:
         return Score(False, "no gates: docs/agents/testing.md has no Gates table with commands", "")
     if staged:
         stage_tests(clone, repo, case, only)
-    for command in setup_commands(repo, case.fix):
-        passed, tail = run_command(command, clone, timeout)
+    for step in rules.setup:
+        passed, tail = run_command(step, clone, timeout)
         if not passed:
-            return Score(False, f"setup: {command}", tail)
+            return Score(False, f"setup: {step}", tail)
     if tamper:
         tamper(clone)
     altered = altered_tests(clone, repo, case) if staged and only is None else []

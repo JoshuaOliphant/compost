@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from casetools.capture import doc_at, is_test, named_test_dirs
 from casetools.health import judged
+from casetools.rules import Rules
 from casetools.sandbox import clone_at
 from casetools.score import clean_env, stop
 from casetools.store import Case, git
@@ -74,12 +74,12 @@ def contaminated(transcript: str, case: Case) -> bool:
 
 def attempt_patch(clone: Path, repo: Path, case: Case, tests: bool = False) -> bytes:
     """What the agent changed since the start, committed or not, as a binary patch, leaving out every test file it
-    added, changed or deleted (`capture.is_test`) unless `tests`: the held-back check rests on the held-back tests
+    added, changed or deleted (`Rules.is_test`) unless `tests`: the held-back check rests on the held-back tests
     and the start's own, never on tests the attempt wrote or edited."""
     git(clone, "add", "-A")
-    dirs = named_test_dirs(doc_at(repo, case.fix))
+    rules = Rules.read(repo, case.fix)
     names = git(clone, "diff", "--cached", "--name-only", "-z", "--no-renames", case.start).split("\0")
-    excluded = [] if tests else [path for path in names if path and is_test(path, dirs)]
+    excluded = [] if tests else [path for path in names if path and rules.is_test(path)]
     tests_out = [f":(top,literal,exclude){path}" for path in excluded]
     return subprocess.run(
         ["git", "-C", str(clone), "diff", "--cached", "--binary", "--no-renames", "--no-ext-diff", "--no-textconv"]

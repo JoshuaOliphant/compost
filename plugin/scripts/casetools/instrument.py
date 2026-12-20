@@ -8,12 +8,12 @@ import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from casetools.gates import gate_commands, held_back_command, setup_commands
+from casetools.rules import Rules
 from casetools.sandbox import fixed_content
 from casetools.store import Case, git
 
 # The code that judges and runs a trial. A change to any of it starts a new series, even one that changes no verdict.
-SCORER_MODULES = ("score.py", "gates.py", "sandbox.py", "health.py", "trial.py", "capture.py")
+SCORER_MODULES = ("score.py", "rules.py", "sandbox.py", "health.py", "trial.py", "capture.py")
 # The plugin this runner ships in: scripts/casetools/instrument.py, two directories below the plugin root.
 RUNNER = Path(__file__).resolve().parents[2]
 
@@ -53,8 +53,7 @@ def scorer_digest(repo: Path, cases: list[Case]) -> str:
     of the modules that judge and run a trial."""
     commands = []
     for case in sorted(cases, key=lambda found: found.id):
-        gates = [[gate.name, gate.command] for gate in gate_commands(repo, case.fix)]
-        commands.append([case.id, setup_commands(repo, case.fix), gates, held_back_command(repo, case.fix)])
+        commands.append([case.id, *Rules.read(repo, case.fix).fingerprint])
     source = [(Path(__file__).parent / name).read_bytes() for name in SCORER_MODULES]
     return digest(json.dumps(commands), *source)
 

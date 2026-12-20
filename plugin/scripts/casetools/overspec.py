@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from casetools.capture import test_modules
-from casetools.gates import held_back_command
 from casetools.health import OWN_WORK, check_health, run_controls, scored
+from casetools.rules import Rules, test_modules
 from casetools.store import Case, now
 from casetools.trial import run_trial
 
@@ -43,12 +42,13 @@ def flag_overspec(
     elif not trial.solved:
         modules = test_modules(case)
         support = [path for path in case.tests if path not in modules]
-        command = held_back_command(repo, case.fix)
+        rules = Rules.read(repo, case.fix)
+        command = rules.held_back
         # With a held-back test command, the attempt already passed its own gates; only the held-back files are judged.
-        bare = None if command else scored(repo, case, case.start, trial.patch, only=support)
+        bare = None if command else scored(repo, case, rules, case.start, trial.patch, only=support)
         if bare is None or bare.solved:
             for test in modules:
-                alone = scored(repo, case, case.start, trial.patch, only=[*support, test], command=command)
+                alone = scored(repo, case, rules, case.start, trial.patch, only=[*support, test], command=command)
                 if not alone.solved:
                     flagged.append({"test": test, "check": alone.first_failure, "output": alone.tail})
         else:
