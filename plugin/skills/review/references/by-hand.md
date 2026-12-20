@@ -4,10 +4,10 @@ When the review workflow can't run (the Workflow tool is unavailable, as inside 
 system denies its call), step 1 runs the same review by hand. Tell every agent you spawn to cd
 into `dir` (step 1's `git rev-parse --show-toplevel`) first, since it may start in another checkout.
 
-1. Rate each changed file's structural risk yourself, on the 0 to 4 scale in the workflow's scope step 4
-   (structural at 3 or more), and rank the files by it.
-2. Spawn two `compost:reviewer` agents in one message, one per axis. Give each the ranked files and
-   the review guide: the base's `REVIEW.md` and standards, read with `git show <base>:<path>`, else
+1. Rate each changed file's structural risk yourself, on the 0 to 4 scale in the Structural risk
+   section of `agents/scope.md` (structural at 3 or more), and rank the files by it.
+2. Spawn two `compost:reviewer` agents in one message, one per axis. Give each a task sheet with the
+   labels in the Your task section of `agents/reviewer.md`, among them the ranked files and the review guide: the base's `REVIEW.md` and standards, read with `git show <base>:<path>`, else
    the defaults in [the starter](../../setup/references/review-md.md). Tell each to return `checked`
    as step 1 describes, to drop what they raise in files the guide skips, and to cut minors past its
    cap. Tell the Spec reviewer which repo the diff is in (the owner/name in
