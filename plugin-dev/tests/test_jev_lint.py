@@ -221,6 +221,15 @@ def test_main_exits_zero_below_every_threshold(cli, capsys):
     assert capsys.readouterr().out == "0 findings from 2 judgments over 4 units\n"
 
 
+def test_main_exits_zero_when_no_rule_applies_without_asking_jev(cli, tmp_path, capsys):
+    (tmp_path / "plain.py").write_text("def add(a, b):\n    return a + b\n")
+    client = StubClient(error=TypeSafeAPIConnectionError("must not be asked"))
+
+    assert cli(["plain.py", "--rules", "silent-failure"], client) == 0
+    assert client.calls == []
+    assert capsys.readouterr().out == "0 findings from 0 judgments over 1 units\n"
+
+
 def test_main_json_prints_every_judgment_and_still_exits_on_findings(cli, capsys):
     assert cli(["--rules", "silent-failure", "--json"], by_handler({"pass": 0.9, "return 0": 0.1})) == 1
     judgments = json.loads(capsys.readouterr().out)
