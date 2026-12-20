@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.87.1] - 2026-12-20
+
+### Fixed
+
+- `prereg.py` takes the template's placeholders from its parsed values, not its raw text, so a bracketed word in a template comment is no longer one (OLI-222). The controls comment's `none: <why>` had made `<why>` a placeholder, so a registration that followed that advice failed `check` as still holding it.
+
 ## [0.87.0] - 2026-12-20
 
 ### Added
