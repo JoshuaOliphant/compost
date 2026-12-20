@@ -13,6 +13,13 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 - `jev_lint.py` exits 3 when the TypeSafe client cannot start or Jev answers no unit, as `jev.py` already did. Before, it exited 2, which verify read as an incomplete lint, and the manual comment pass was skipped.
 
+## [0.84.1] - 2026-12-19
+
+### Fixed
+
+- The plugin README says skills call `jev.py` with `key=value` arguments, keeping `--input` for list-of-object inputs, and that the skill-drift mod without a key still asks a server named in `TYPESAFE_BASE_URL`.
+- The glossary's Core docs entry lists every pattern `doc_refs.py` treats as core: `CLAUDE.md`, `CONTEXT-MAP.md`, `CHANGELOG.md` and `docs/agents/` as well.
+
 ## [0.84.0] - 2026-12-18
 
 ### Added

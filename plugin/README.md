@@ -2,7 +2,7 @@
 
 One software-engineering workflow for Claude Code, made by breaking down several skill collections
 and rebuilding the best of each: Matt Pocock's skills, obra's superpowers, Lauren Tan's pstack,
-Imbue's blueprint, and the autonomous-sdlc and stick-shift plugins it replaces. Imbue's code guardian
+Imbue's blueprint, and the autonomous-sdlc and stick-shift plugins it replaces, among others. Imbue's code guardian
 publishes no license, so compost takes only its ideas, written independently. `NOTICE` lists the
 sources compost takes text from, with their copyright lines and the MIT license they carry;
 `pile.toml` records which upstream files fed which skill. compost itself is MIT (`LICENSE`).
@@ -65,8 +65,8 @@ an open question is worth asking. compost hands those to
 [TypeSafe Jev](https://docs.typesafe.ai), which answers typed questions (Choice, Noul, Score) in a
 second or two for a fraction of a cent, so the frontier model spends its tokens on the rest.
 
-Skills call `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> --input <file.json>`; `jev.py list`
-names them all. Code gathers the candidates, Jev picks or checks, and thresholds in code decide.
+Skills call `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py <tool> key=value ...`, with
+`--input <file.json>` for inputs that hold a list of objects; `jev.py list` names them all. Code gathers the candidates, Jev picks or checks, and thresholds in code decide.
 Results are cached by content hash in `~/.cache/compost/`. The key is the plugin's
 `typesafe_api_key` option: Claude Code asks for it when you enable compost, keeps it in its
 credential store, and you can change it with `/plugin configure compost`. compost reads no other
@@ -126,7 +126,8 @@ work. A request averages about 5,000 input tokens, a fraction of a cent. Hits go
 summary` gives them (through `uv`), so it leaves out what `compost:skill-drift` leaves out: reviewed
 hits, retired skills, and a skill's earlier versions. It never shows anything or holds a
 prompt back: your prompt enters before the correction check runs, and a TypeSafe outage is
-skipped. Without a key it asks and writes nothing. It is an in-process hooks module, so it loads
+skipped. Without a key it sends TypeSafe nothing and writes nothing; a server named in
+`TYPESAFE_BASE_URL` is still asked, with the placeholder key. It is an in-process hooks module, so it loads
 only where Claude Code runs plugin hooks modules (`CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1` while
 they roll out); without them compost works as before and the log stays empty.
 

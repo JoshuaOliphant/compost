@@ -52,8 +52,8 @@ When changing anything under `plugin/` outside `plugin/tests/` (the mods' tests;
 
 On an integration branch that merges several issues (a `compost:implement` run), lanes leave the
 version alone and the orchestrator bumps once, in a commit right after the first lane lands. CI
-enforces the rule on pull requests into `main` with `python scripts/check_version_bumps.py`
-(base `origin/main`). The version must be strictly greater than the one on current `main`, not the
+enforces the rule on pull requests into `main` with
+`python3 scripts/check_version_bumps.py --base origin/main`. The version must be strictly greater than the one on current `main`, not the
 fork point: two branches that both bump 0.8.1 to 0.9.0 pass alone, but the second fails once the
 first has merged, because an install that recorded 0.9.0 never re-fetches it. When the check fails
 that way, bump past `main`'s version.
