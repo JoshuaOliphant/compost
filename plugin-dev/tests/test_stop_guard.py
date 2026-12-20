@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import stop_guard
 from conftest import StubClient, noul
-from jevtools.core import Unavailable
+from jevtools.unavailable import Unavailable
 
 LOADS_IMPLEMENT = {
     "type": "assistant",
