@@ -250,7 +250,7 @@ def splice(source: str, span: list[int], text: str, expression: bool) -> str | N
 
 def mutants(module: str, own: bool = True) -> list[dict]:
     """Every mutation cosmic-ray would make in one module, and with `own` thin's own operators too, in line order."""
-    from cosmic_ray.commands.init import _all_work_items  # private, but it is how cosmic-ray init lists mutants
+    from cosmic_ray.commands.init import _all_work_items  # noqa: PLC2701 - how cosmic-ray init lists mutants
 
     found = [
         {"module": module, "operator": m.operator_name, "args": m.operator_args, "occurrence": m.occurrence,
@@ -371,14 +371,14 @@ def adopt_orphans(on: bool) -> bool:
         return False
 
 
-def parent_of(pid: int) -> int | None:
+def parent_of(pid: int) -> int | None:  # pragma: linux-only
     """A process's parent id from /proc, or None once it is gone."""
     with contextlib.suppress(OSError):
         return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
     return None
 
 
-def kill_orphans(running: dict) -> int:
+def kill_orphans(running: dict) -> int:  # pragma: linux-only
     """Kill and reap every child of this process that no job started: what a finished or killed run left behind."""
     me = os.getpid()
     orphans = [int(e.name) for e in Path("/proc").iterdir() if e.name.isdigit() and int(e.name) not in running]
@@ -424,7 +424,7 @@ def fork_runs(jobs: list[tuple], pytest_args: list[str], timeout: float, workers
                         os.waitpid(pid, 0)
                     results[index] = read_report(report, tests) if done else TIMED_OUT
                     del running[pid]
-                    if adopted:
+                    if adopted:  # pragma: linux-only
                         kill_orphans(running)
                     if finished:
                         finished(index, results[index])
@@ -433,7 +433,7 @@ def fork_runs(jobs: list[tuple], pytest_args: list[str], timeout: float, workers
             for pid in running:
                 stop_group(pid)
                 os.waitpid(pid, 0)
-            if adopted:
+            if adopted:  # pragma: linux-only
                 while kill_orphans({}):  # an orphan's own children come back once it is killed
                     pass
                 adopt_orphans(False)

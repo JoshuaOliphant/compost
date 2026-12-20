@@ -1,7 +1,9 @@
 # ABOUTME: Checks the plugin as shipped: frontmatter, links, compost:<name> and ${CLAUDE_PLUGIN_ROOT} references,
 # ABOUTME: pile.toml feeds, the tracker-doc fork-check fallback, the lane-routing table's values,
 # ABOUTME: implement's stop list against the Stop hook's, that branching skills update the default branch first,
-# ABOUTME: the smoke, stamp, and verification rules the skills carry, and that git tracks every shipped file.
+# ABOUTME: the smoke, stamp, and verification rules the skills carry, that git tracks every shipped file, and that
+# ABOUTME: no script imports another script's entry module.
+import ast
 import io
 import itertools
 import json
@@ -16,7 +18,7 @@ import pile
 import pytest
 import stamp
 import yaml
-from conftest import PLUGIN_ROOT, commit
+from conftest import PLUGIN_ROOT, Forge, commit
 from jevtools import core, meta
 
 LOCAL_ONLY = {"tests", ".venv", ".pytest_cache", "__pycache__"}
@@ -36,6 +38,12 @@ SHIPPED = (
     "ruff.toml",
     "uv.lock",
 )
+SCRIPTS = PLUGIN_ROOT / "scripts"
+# Imports of one script's entry module by another, each kept only until its issue moves the shared code into a package.
+SCRIPT_IMPORTS_TRACKED = {
+    ("stop_guard.py", "jev.py"): "OLI-568",
+    ("lint/run_eval.py", "lint/jev_lint.py"): "OLI-568",
+}
 SKILLS = sorted(path.parent for path in (PLUGIN_ROOT / "skills").glob("*/SKILL.md"))
 MARKDOWN = sorted(
     path for path in PLUGIN_ROOT.rglob("*.md") if not LOCAL_ONLY & set(path.relative_to(PLUGIN_ROOT).parts)
@@ -163,6 +171,47 @@ def test_plugin_root_paths_exist_and_scripts_are_executable():
     assert sorted(path for path in referenced if not (PLUGIN_ROOT / path).exists()) == []
     scripts = sorted(PLUGIN_ROOT.glob("skills/*/scripts/*.sh"))
     assert [script.name for script in scripts if not os.access(script, os.X_OK)] == []
+
+
+def entry_modules(trees: dict[Path, ast.Module]) -> set[Path]:
+    return {
+        path
+        for path, tree in trees.items()
+        if any(isinstance(node, ast.If) and "__main__" in ast.unparse(node.test) for node in tree.body)
+    }
+
+
+def imported(path: Path, tree: ast.Module, trees: dict[Path, ast.Module]) -> set[Path]:
+    """The modules under scripts/ that `path` imports, `from package import module` included, found the way its
+    sys.path inserts find them: beside it first."""
+    names = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            names += [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
+    found = set()
+    for name in names:
+        for root in (path.parent, SCRIPTS):
+            candidate = root.joinpath(*name.split(".")).with_suffix(".py")
+            if candidate in trees:
+                found.add(candidate)
+                break
+    return found
+
+
+def test_no_script_imports_another_scripts_entry_module():
+    trees = {path: ast.parse(path.read_text()) for path in SCRIPTS.rglob("*.py")}
+    scripts = entry_modules(trees)
+    found = {
+        (path.relative_to(SCRIPTS).as_posix(), target.relative_to(SCRIPTS).as_posix())
+        for path, tree in trees.items()
+        for target in imported(path, tree, trees)
+        if target in scripts and target != path
+    }
+    assert found - SCRIPT_IMPORTS_TRACKED.keys() == set(), (
+        "a script imports another script's entry module: move the shared code into a package or a module with no "
+        "__main__ guard, so one module owns it"
+    )
+    assert SCRIPT_IMPORTS_TRACKED.keys() - found == set(), "a tracked script import is gone: delete its entry"
 
 
 def test_git_ignores_no_shipped_file():
@@ -1188,20 +1237,29 @@ def test_ac10_a_batch_parent_has_specs_bounded_sections_and_implements_fixed_sto
     assert "is never a ruling and never input" in departures
 
 
-def test_a_filled_batch_parent_gives_the_frontier_one_row_per_finding_on_github():
-    """GitHub's frontier finds sub-issues from the parent's checklist alone, so the template has to carry one."""
+def test_a_filled_batch_parent_gives_the_frontier_one_row_per_finding_on_github(capsys):
+    """A batch parent lists its findings on a checklist, which GitHub's frontier reads alongside native sub-issues."""
     import frontier
 
     template = (PLUGIN_ROOT / "skills" / "sift" / "references" / "batch-parent.md").read_text()
     body = template.split("```markdown\n", 1)[1].split("\n```\n", 1)[0]
     line = "- [ ] #<n> <the finding's title>"
-    assert body.count(line) == 1 and frontier.ticks(body) == {}, "only the filled Findings lines are checklist rows"
+    assert body.count(line) == 1
+    now = frontier.parse_time("2026-12-18T00:00:00Z")
+    args = ["issues", "#20", "--tracker", "github", "--session", "s-me"]
+    assert frontier.main(args, Forge({20: {"body": body, "comments": []}}), now) == 0
+    assert capsys.readouterr().out == "", "only the filled Findings lines are checklist rows"
     filled = body.replace(line, "- [ ] #21 The stop guard logs twice\n- [x] #22 2 tests still fail")
-    assert frontier.ticks(filled) == {21: False, 22: True}
-    parent = frontier.Issue(20, filled, False, ["batch"], [])
-    issues = [frontier.Issue(21, "", False, ["ready-for-agent"], []), frontier.Issue(22, "", True, [], [])]
-    rows = frontier.states(parent, issues, [], "s-me", frontier.parse_time("2026-12-18T00:00:00Z"))
-    assert [(row.number, row.state) for row in rows] == [(21, "frontier"), (22, "done")]
+    issues = {
+        20: {"body": filled, "labels": ["batch"], "comments": []},
+        21: {"body": "", "labels": ["ready-for-agent"], "comments": []},
+        22: {"body": "", "state": "closed", "comments": []},
+    }
+    assert frontier.main(args, Forge(issues), now) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "#21 frontier: no branch yet: push one at the feature SHA and post Started",
+        "#22 done: closed",
+    ]
 
 
 @pytest.mark.parametrize(

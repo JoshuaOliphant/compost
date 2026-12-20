@@ -1,7 +1,11 @@
-# ABOUTME: The table of compost's Jev tools. Each tool pairs a gather step (reads the repo, no Jev)
-# ABOUTME: with a judge step (asks Jev, applies thresholds in code); jev.py looks tools up here by name.
+# ABOUTME: The table of compost's Jev tools, each a gather step (reads the repo, no Jev) and a judge step (asks Jev,
+# ABOUTME: thresholds in code), looked up by name; plus the bad-input error and exit 2 every Jev script shares.
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+
+
+# Skills read exit 2 from any Jev script as "the call was malformed".
+EXIT_BAD_INPUT = 2
 
 
 class BadInput(Exception):

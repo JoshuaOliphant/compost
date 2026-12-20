@@ -116,19 +116,12 @@ def attempt(
     it stopped before every planned trial ran: "budget", or "agent" when `strict` and a trial's session broke."""
     for case in chosen:
         for _ in range(args.n):
-            if not release.affordable([trial.cost_usd for trial in trials], budget):
+            if not release.affordable([trial.session.cost_usd for trial in trials], budget):
                 return "budget"
             trials.append(run_trial(args.repo, case, command, args.timeout, transcripts))
-            if strict and session_broke(trials[-1]):
+            if strict and trials[-1].broke:
                 return "agent"
     return None
-
-
-def session_broke(trial: Trial) -> str | None:
-    """Why this trial measured an outage and not the plugin; None for a trial that ran to its own end or timed out."""
-    if trial.reason == "timeout" or trial.transcript is None:
-        return None
-    return instrument.broke(trial.transcript.read_text(errors="replace"))
 
 
 def cut_short(error: BaseException) -> str:
@@ -151,7 +144,7 @@ def record(
     summary["plugin_dir"] = str(args.plugin_dir or "")
     summary["instrument"] = {
         **measured,
-        **instrument.reported([trial.transcript for trial in trials if trial.transcript]),
+        **instrument.reported([trial.session for trial in trials]),
     }
     summary["plugin"] = instrument.version_of(args.plugin_dir)
     summary["runner"] = instrument.version_of(instrument.RUNNER)
@@ -267,12 +260,11 @@ def release_command(args: argparse.Namespace, out: TextIO) -> int:
     store.save_run(folder, results)
     planned = len(chosen) * args.n
     if stop == "budget":
-        print(release.budget_stop([trial.cost_usd for trial in trials], args.budget, planned), file=out)
+        print(release.budget_stop([trial.session.cost_usd for trial in trials], args.budget, planned), file=out)
         return INCOMPLETE
     if stop == "agent":
         last = trials[-1]
-        why = session_broke(last) or ""
-        print(release.agent_stop(last.case_id, why, last.transcript, len(trials), planned), file=out)
+        print(release.agent_stop(last.case_id, last.broke or "", last.transcript, len(trials), planned), file=out)
         return INCOMPLETE
     new = release.row(summary, summary["instrument"], plugin, summary["runner"])
     store.append_history(folder, new)

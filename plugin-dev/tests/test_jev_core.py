@@ -1,4 +1,4 @@
-# ABOUTME: Tests jevtools.core: key lookup (the userConfig option only), the content-hash cache, and Jev.ask's
+# ABOUTME: Tests jevtools.core: the server, model and key it picks (the shared table in tests/jev-servers.ts), the cache, and Jev.ask's
 # ABOUTME: caching, token counting, and turning API failures into Unavailable.
 import ast
 import asyncio
@@ -12,14 +12,17 @@ from pathlib import Path
 
 import pytest
 from packaging.version import Version
-from conftest import PLUGIN_ROOT, StubClient, StubJev, choice, noul, score
+from conftest import PLUGIN_ROOT, StubClient, StubJev, choice, jev_servers, noul, score
 from jevtools import core
 from jevtools.registry import BadInput
+from jevtools.unavailable import Unavailable
 from typesafe_sdk import Choice, Noul, TypeSafeAuthenticationError
 
 QUESTIONS = {"flag": Noul(instructions="Is `text` about tests?")}
 SDK = Version(version("typesafe-sdk"))
 SCRIPTS = PLUGIN_ROOT / "scripts"
+SERVERS = jev_servers()
+REQUEST = SERVERS["request"]
 
 
 def fake_security(tmp_path, monkeypatch) -> Path:
@@ -33,9 +36,17 @@ def fake_security(tmp_path, monkeypatch) -> Path:
     return mark
 
 
-def test_the_userconfig_option_is_the_key(monkeypatch):
+@pytest.mark.parametrize("case", SERVERS["servers"], ids=lambda case: case["name"])
+def test_the_server_model_and_key_are_the_ones_the_hook_picks(case):
+    expected = core.Server(**case["server"]) if case["server"] else None
+    assert core.server_for(case["base"], case["model"], case["key"]) == expected
+
+
+def test_the_configured_server_is_the_sdk_variables_and_the_userconfig_option(monkeypatch):
+    monkeypatch.setenv(core.BASE_URL_VAR, "http://localhost:11435/")
+    monkeypatch.setenv(core.MODEL_VAR, "winnow:e4b")
     monkeypatch.setenv(core.OPTION_VAR, "from-userconfig")
-    assert core.resolve_key() == "from-userconfig"
+    assert core.configured_server() == core.Server("http://localhost:11435", "winnow:e4b", "from-userconfig")
 
 
 @pytest.mark.parametrize("base_url", [None, "http://localhost:11435"], ids=["typesafe", "another-server"])
@@ -47,13 +58,14 @@ def test_an_exported_key_and_the_keychain_are_never_read(tmp_path, monkeypatch, 
     else:
         monkeypatch.delenv(core.BASE_URL_VAR, raising=False)
     ran = fake_security(tmp_path, monkeypatch)
-    assert core.resolve_key() == (core.LOCAL_KEY if base_url else None)
+    placeholder = core.Server("http://localhost:11435", "jev-latest", core.LOCAL_KEY)
+    assert core.configured_server() == (placeholder if base_url else None)
     assert not ran.exists()
 
 
 def test_open_client_without_a_key_explains_how_to_set_one(monkeypatch):
     monkeypatch.delenv(core.OPTION_VAR, raising=False)
-    with pytest.raises(core.Unavailable, match="/plugin configure compost") as raised:
+    with pytest.raises(Unavailable, match="/plugin configure compost") as raised:
         core.open_client()
     assert "TYPESAFE_API_KEY" not in str(raised.value) and "Keychain" not in str(raised.value)
 
@@ -87,12 +99,8 @@ def test_a_client_that_cannot_start_is_unavailable(monkeypatch, key, proxy, reas
             monkeypatch.setenv(name, proxy)
         else:
             monkeypatch.delenv(name, raising=False)
-    with pytest.raises(core.Unavailable, match=f"TypeSafe client could not start: .*{reason}"):
+    with pytest.raises(Unavailable, match=f"TypeSafe client could not start: .*{reason}"):
         core.open_client()
-
-
-def test_typesafe_and_jev_latest_are_the_defaults():
-    assert (core.base_url(), core.model()) == ("https://api.typesafe.ai", "jev-latest")
 
 
 def test_the_sdk_variables_pick_another_server_and_model(monkeypatch):
@@ -101,39 +109,15 @@ def test_the_sdk_variables_pick_another_server_and_model(monkeypatch):
     assert (core.base_url(), core.model()) == ("http://localhost:11435", "winnow:e4b")
 
 
-def test_another_server_gets_the_options_key(monkeypatch):
-    monkeypatch.setenv(core.OPTION_VAR, "ollaya-key")
-    monkeypatch.setenv(core.BASE_URL_VAR, "http://localhost:11435")
-    assert core.resolve_key() == "ollaya-key"
-
-
-@pytest.mark.parametrize(
-    ("url", "carries"),
-    [
-        ("https://decisions.example.com", True),
-        ("http://localhost:11435", True),
-        ("http://127.0.0.2:11435", True),
-        ("http://[::1]:11435", True),
-        ("http://192.168.1.20:11435", False),
-        ("http://ollaya.lan:11435", False),
-    ],
-)
-def test_the_options_key_goes_only_over_https_or_to_this_machine(monkeypatch, url, carries):
-    monkeypatch.setenv(core.OPTION_VAR, "exported")
-    monkeypatch.setenv(core.BASE_URL_VAR, url)
-    assert core.resolve_key() == ("exported" if carries else core.LOCAL_KEY)
-
-
 class OllayaStandIn(BaseHTTPRequestHandler):
-    """Speaks the slice of Ollaya's /v1/systemone that one Noul needs, and records what reached it."""
+    """Answers /v1/systemone with the shared table's response, and records each request that reached it."""
 
     seen: list[dict] = []
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        type(self).seen.append({"path": self.path, "auth": self.headers["Authorization"], "model": body["model"]})
-        answers = {name: {"type": "noul", "noul": 0.3} for name in body["questions"]}
-        out = json.dumps({"model": body["model"], "answers": answers, "usage": {"input_tokens": 7, "output_tokens": 0}})
+        type(self).seen.append({"path": self.path, "authorization": self.headers["Authorization"], "body": body})
+        out = json.dumps(REQUEST["response"])
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -143,24 +127,38 @@ class OllayaStandIn(BaseHTTPRequestHandler):
         pass
 
 
-def test_open_client_reaches_the_configured_server_with_its_model_and_the_placeholder(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("host", "key", "authorization"),
+    [
+        pytest.param("127.0.0.1", None, REQUEST["sent"]["authorization"], id="the-placeholder-without-the-option"),
+        pytest.param("127.1", "option-key", "Bearer option-key", id="the-option-to-127.1"),
+        pytest.param("0x7f.1", "option-key", "Bearer option-key", id="the-option-to-hex-127.0.0.1"),
+    ],
+)
+def test_open_client_sends_the_hooks_request_to_the_configured_server(tmp_path, monkeypatch, host, key, authorization):
+    """The pinned typesafe-sdk sends the request tests/skill-drift.test.ts holds the hook's nouls to, and reads the
+    same response."""
     OllayaStandIn.seen = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), OllayaStandIn)
     threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
-    monkeypatch.delenv(core.OPTION_VAR, raising=False)
-    monkeypatch.setenv(core.BASE_URL_VAR, f"http://127.0.0.1:{server.server_port}")
-    monkeypatch.setenv(core.MODEL_VAR, "winnow:e4b")
-    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    if key:
+        monkeypatch.setenv(core.OPTION_VAR, key)
+    monkeypatch.setenv(core.BASE_URL_VAR, f"http://{host}:{server.server_port}")
+    monkeypatch.setenv(core.MODEL_VAR, REQUEST["model"])
+    monkeypatch.setenv("NO_PROXY", "*")
+    sent = REQUEST["sent"]
 
     async def ask():
         async with core.session(cache=core.Cache(tmp_path / "c.json")) as jev:
-            return await jev.ask("t", {"text": "a"}, QUESTIONS)
+            return await jev.ask("t", sent["body"]["state"], {"flag": Noul(instructions=REQUEST["question"])})
 
     try:
-        assert asyncio.run(ask()).noul("flag") == 0.3
+        answers = asyncio.run(ask())
     finally:
         server.shutdown()
-    assert OllayaStandIn.seen == [{"path": "/v1/systemone", "auth": "Bearer local", "model": "winnow:e4b"}]
+        server.server_close()
+    assert answers.noul("flag") == REQUEST["response"]["answers"]["flag"]["noul"]
+    assert OllayaStandIn.seen == [{"path": sent["path"], "authorization": authorization, "body": sent["body"]}]
 
 
 def test_ask_names_the_configured_model(tmp_path, monkeypatch):
@@ -220,7 +218,7 @@ def test_cache_key_depends_on_the_model_and_server(monkeypatch, variable, value)
 
 def test_api_failures_become_unavailable(tmp_path):
     jev = core.Jev(StubClient(error=OSError("ssl")), core.Cache(tmp_path / "c.json"))
-    with pytest.raises(core.Unavailable, match="Jev request failed"):
+    with pytest.raises(Unavailable, match="Jev request failed"):
         asyncio.run(jev.ask("t", {"text": "a"}, QUESTIONS))
 
 
@@ -232,7 +230,7 @@ def test_a_refused_placeholder_says_how_to_send_a_key(tmp_path, monkeypatch, url
     monkeypatch.setenv(core.BASE_URL_VAR, url)
     refused = TypeSafeAuthenticationError(401, {"error": "unauthorized"}, {})
     jev = core.Jev(StubClient(error=refused), core.Cache(tmp_path / "c.json"))
-    with pytest.raises(core.Unavailable) as raised:
+    with pytest.raises(Unavailable) as raised:
         asyncio.run(jev.ask("t", {"text": "a"}, QUESTIONS))
     assert ("tunnel it to localhost" in str(raised.value)) is explained
 
@@ -240,7 +238,7 @@ def test_a_refused_placeholder_says_how_to_send_a_key(tmp_path, monkeypatch, url
 def test_a_dropped_answer_is_unavailable_and_nothing_is_cached(tmp_path):
     questions = {**QUESTIONS, "other": Noul(instructions="Is `text` long?")}
     jev = core.Jev(StubClient(lambda state, asked: {"flag": noul(0.7)}), core.Cache(tmp_path / "c.json"))
-    with pytest.raises(core.Unavailable, match="Jev returned no answer for other"):
+    with pytest.raises(Unavailable, match="Jev returned no answer for other"):
         asyncio.run(jev.ask("t", {"text": "a"}, questions))
     assert jev.cache.entries == {}
 
@@ -312,16 +310,23 @@ def test_answer_reads_finds_every_way_of_indexing_an_answer():
 TOOLS = [*sorted((SCRIPTS / "jevtools").glob("*.py")), SCRIPTS / "jev.py", *sorted((SCRIPTS / "lint").glob("*.py"))]
 
 
+SHARED = {"CHOICE_LIMIT": "core.py", "EXIT_BAD_INPUT": "registry.py", "EXIT": "unavailable.py"}
+
+
 @pytest.mark.parametrize("module", TOOLS, ids=lambda path: str(path.relative_to(SCRIPTS)))
-def test_tools_read_answers_only_through_the_view_and_core_owns_the_cap(module):
+def test_tools_read_answers_only_through_the_view_and_each_shared_constant_has_one_owner(module):
     source = module.read_text()
     assert answer_reads(source) == [] or module.name == "core.py"
-    owners = [
-        node.lineno
+    assigned = [
+        target.id
         for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Assign) and any(getattr(target, "id", "") == "CHOICE_LIMIT" for target in node.targets)
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
     ]
-    assert len(owners) == (module.name == "core.py")
+    assert {name: assigned.count(name) for name in SHARED} == {
+        name: int(module.name == owner) for name, owner in SHARED.items()
+    }
 
 
 def picking_group(label: str, *, exists: float | None = None):

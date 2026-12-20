@@ -18,16 +18,23 @@ dev = [
     "ruff>=0.6",
     "typesafe-sdk>=0.7.1",
     "ty>=0.0.1",
+    "coverage-conditional-plugin>=0.9.0",
 ]
 
 [tool.pytest.ini_options]
-addopts = "-m \"not jev\" --cov=pile --cov=frontier --cov=claude_config --cov=jev --cov=jevtools --cov=needs_uv --cov=stop_guard --cov=stamp --cov=skill_drift --cov=doc_refs --cov=gate_drift --cov=jev_lint --cov=extract --cov=rules --cov=run_eval --cov=collect --cov=serve --cov=thin --cov=prereg --cov=casetools --cov=evalcases --cov=sift --cov-report=term-missing"
+addopts = "-m \"not jev\" --cov=pile --cov=frontier --cov=claude_config --cov=jev --cov=jevtools --cov=needs_uv --cov=stop_guard --cov=stamp --cov=skill_drift --cov=doc_refs --cov=gate_drift --cov=jev_lint --cov=extract --cov=rules --cov=run_eval --cov=collect --cov=serve --cov=thin --cov=prereg --cov=casetools --cov=evalcases --cov=sift --cov=tracker --cov-report=term-missing"
 markers = ["jev: live evals against the TypeSafe API (uv run --group dev pytest -m jev)"]
 testpaths = ["tests"]
 
 [tool.coverage.run]
 # thin.py runs each mutant in a forked child that ends with os._exit; this saves the child's coverage first.
 patch = ["_exit"]
+plugins = ["coverage_conditional_plugin"]
+
+[tool.coverage.coverage_conditional_plugin.rules]
+# A rule's expression says when its pragma's lines are excluded. thin.py's orphan reaper needs prctl and /proc, so
+# its lines count only where coverage runs on Linux, as CI does (OLI-515).
+linux-only = "sys_platform != 'linux'"
 
 [tool.coverage.report]
 fail_under = 100
