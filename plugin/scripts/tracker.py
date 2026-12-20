@@ -20,7 +20,8 @@ _TRAILER = re.compile(r"^compost-session:\s*(\S+)(?:\s+(\S+))?\s*$", re.MULTILIN
 _TICK = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s+\[?#?(\d+)\b", re.MULTILINE)
 _BLOCKED_LINE = re.compile(r"^\s*(?:[-*]\s+)?\**Blocked by\**:?\**\s*(.*)$", re.MULTILINE | re.IGNORECASE)
 _SECTION = re.compile(r"^##\s+(.*)$", re.MULTILINE)
-_LINEAR_ID = re.compile(r"\b([A-Z][A-Z0-9]*-\d+)\b")
+_MENTION = re.compile(r'<issue\b[^>]*?\blabel="([^"]+)"[^>]*>')
+_ITEM_ID = re.compile(r"\s*[*_`\[]*([A-Z][A-Z0-9]*-\d+)[*_`\]]*\s*(?:$|[:(\u2013\u2014-])")
 _STATUS = re.compile(r"^Status:\s*(\S+)", re.MULTILINE)
 _REPO_PATH = re.compile(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$")
 _PART_OF = re.compile(r"^\s*Part of #(\d+)", re.MULTILINE)
@@ -205,12 +206,16 @@ def _blockers(body: str) -> set[int]:
 
 
 def _linear_blockers(description: str) -> set[str]:
-    """Linear identifiers such as OLI-12 on "Blocked by" lines, plain or in Linear's own `<issue label="OLI-12">`
-    mention, and leading the bullets under a "## Blocked by" section."""
-    found = {identifier for line in _BLOCKED_LINE.findall(description) for identifier in _LINEAR_ID.findall(line)}
-    for text in _blocked_sections(description):
-        found |= set(re.findall(r"^\s*[-*]\s+(?:<issue [^>]*label=\")?([A-Z][A-Z0-9]*-\d+)", text, re.MULTILINE))
-    return found
+    """Linear identifiers such as OLI-12 that a description names as blockers: the items of a "Blocked by" line and of
+    the bullets under a "## Blocked by" section. Linear's own `<issue label="OLI-12">` mention reads as its label. An
+    item names an issue only when it starts with the identifier and at most a title follows (`OLI-5`, `**OLI-5**: export`,
+    `[OLI-5](url)`, `OLI-5 (why)`), so `UTF-8 fix` or `ISO-8601 parsing` names nothing."""
+    text = _MENTION.sub(r"\1", description)
+    lines = _BLOCKED_LINE.findall(text)
+    for section in _blocked_sections(text):
+        lines += re.findall(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$", section, re.MULTILINE)
+    items = (item for line in lines for item in re.split(r",|;|\band\b", line))
+    return {found.group(1) for found in map(_ITEM_ID.match, items) if found}
 
 
 def _blocked_sections(body: str) -> list[str]:
