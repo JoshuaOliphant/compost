@@ -934,9 +934,10 @@ const HERE = 'JoshuaOliphant/notes-fork'
 const NOT_PLACED = repo => `the spec does not place it in ${repo} (on its defining line before its id, or in a heading over that line)`
 
 test('a spec reading lists each AC-N once, in order of first appearance', () => {
-  assert.deepEqual(readSpec('As a user (see AC-2)\n#### AC-1: one, unlike AC-2\n#### AC-10: ten\n#### AC-2: two').criteria, ['AC-2', 'AC-1', 'AC-10'])
-  assert.deepEqual(readSpec('').criteria, [])
-  assert.deepEqual(readSpec(undefined).criteria, [])
+  const unplaced = reading => reading.unmapped([], reading.placeElsewhere([], HERE))
+  assert.deepEqual(unplaced(readSpec('As a user (see AC-2)\n#### AC-1: one, unlike AC-2\n#### AC-10: ten\n#### AC-2: two')), ['AC-2', 'AC-1', 'AC-10'])
+  assert.deepEqual(unplaced(readSpec('')), [])
+  assert.deepEqual(unplaced(readSpec(undefined)), [])
 })
 
 test('an AC-N is named only by its whole id, in its own case', () => {

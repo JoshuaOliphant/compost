@@ -38,7 +38,7 @@ _Avoid_: out-of-scope AC, cross-repo AC.
 
 **Defining line**: the spec line where an AC-N is defined: the line it leads, after list or heading
 markup only, or the line where its id is followed by a colon. Without one, its first mention outside a
-code fence. Only this line, before the id, and the headings over it can place an elsewhere criterion.
+code fence, and when every mention is inside a fence (sample output), the first of those. Only this line, before the id, and the headings over it can place an elsewhere criterion.
 In code: `definitionOf` inside `readSpec` in `review-changes.js`.
 _Avoid_: AC line, criterion header.
 

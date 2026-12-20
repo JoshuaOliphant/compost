@@ -721,7 +721,6 @@ function readSpec(text) {
   }
 
   return {
-    criteria,
     namedIn: mention => criteria.filter(id => names(id, mention)),
     placeElsewhere,
     unmapped: (mentions, placement) => criteria
