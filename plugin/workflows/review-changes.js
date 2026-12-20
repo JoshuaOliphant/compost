@@ -57,15 +57,16 @@ const SCOPE_SCHEMA = {
     dirty: { type: 'boolean', description: 'True when git status --porcelain shows uncommitted edits to a changed file' },
     guide: {
       type: 'object',
-      description: 'The review guide in force: the repo root REVIEW.md, or the defaults when it has none',
-      required: ['source', 'minorCap'],
+      description: "The scope script's guide, as it printed it: the review guide in force at the base",
+      required: ['source', 'minorCap', 'failure', 'skip', 'evidence', 'checks'],
       properties: {
         source: { type: 'string', enum: ['REVIEW.md', 'defaults'] },
-        minorCap: { type: 'integer', description: 'Most minor findings the whole review keeps' },
-        failure: { type: 'string', description: "REVIEW.md's Failure section, verbatim; empty for the defaults" },
-        skip: { type: 'string', description: "REVIEW.md's Skip section, verbatim; empty for the defaults" },
-        checks: { type: 'string', description: "REVIEW.md's Checks section, verbatim; empty when it has none" },
-        problem: { type: 'string', description: 'Why a REVIEW.md value could not be read; empty otherwise' },
+        minorCap: { type: 'integer', minimum: 0 },
+        failure: { type: 'string' },
+        skip: { type: 'string' },
+        evidence: { type: 'string' },
+        checks: { type: 'string' },
+        problem: { type: 'string' },
       },
     },
     skipped: { type: 'array', items: { type: 'string' }, description: 'The changed files a skip rule of the guide covers' },
@@ -84,7 +85,7 @@ const SCOPE_SCHEMA = {
     },
     delta: {
       type: 'object',
-      description: 'Only when a since commit was given: the lines changed since the last round',
+      description: "Only when a since commit was given: the scope script's delta, as it printed it",
       required: ['used', 'since', 'changed'],
       properties: {
         used: { type: 'boolean', description: 'false when since does not resolve or is not an ancestor of the head' },
@@ -267,25 +268,30 @@ const specStep = givenSpec
   ? 'The spec was passed in by the caller: do not fetch any issue or spec file. Set spec to `{found: false, source: "", id: "", text: ""}`; the workflow uses the text it was given.'
   : `${issueHint} Fetch it, with its comments, using the read command docs/agents/issue-tracker.md gives for this repo's tracker, and pass the id to it exactly as written: it may be dotted (bd-a1b2.3) or name another project (group/project#12), so never turn it into a number or drop its project. Only if that file is missing, use \`gh api repos/{owner}/{repo}/issues/<n>\` and \`gh api repos/{owner}/{repo}/issues/<n>/comments --paginate\`. Wherever the read goes through \`gh\`, use \`gh api\` (REST): \`gh issue view\` goes through GraphQL, which cloud sessions block. Copy the spec into spec.text with every heading in it, verbatim: its user stories, every AC-N, and any interfaces, under the headings they sit under (a heading can say which repository a criterion belongs to). If an issue was given and fetching it fails, set spec to \`{found: false, source: "", id: "", text: "", problem: "<the error you got>"}\` and carry on with the rest. Set spec.id to the id of the issue you fetched, as the tracker writes it, or "" for a spec file.`
 
-const deltaStep = since
-  ? `\n5. This is a re-review: the last round reviewed \`${since}\`. Resolve it with \`git rev-parse\` and check \`git merge-base --is-ancestor <since-sha> <head-sha>\`. If it does not resolve or is not an ancestor (the branch was rebased), set delta to \`{used: false, since: "${since}", changed: [], problem: "<why>"}\`. Otherwise set delta to \`{used: true, since: "<since-sha>", changed}\`, reading changed from \`git diff -U0 <since-sha> <head-sha> -- <the changed files>\` the same way as in step 1.`
-  : ''
 const riskStep = `\n4. Rate each changed file's structural risk from its part of \`git diff <base-sha>...<head-sha>\`, with every changed file in view: what could the change break beyond the lines shown? Score it 0 to 4. 0: cosmetic (formatting, comments, documentation wording, a rename), no change in behavior. 1: local logic, behavior changes inside existing functions or tests, callers and interfaces untouched. 2: new behavior inside one module (new private functions, branches, or cases other modules do not see). 3: an interface change (a public function's signature, a CLI, a schema, a config or file format, or an instruction contract other code, agents, or users rely on). 4: new structure (a new module or component boundary, shared or global state, a new external dependency, or a new data flow between components). A file is structural at 3 or more. Set risk to \`{ranked: true, structural, files}\`, files riskiest first, each with file, score, and structural, and structural true when any file is. If you cannot read a changed file's diff, set risk to \`{ranked: false, structural: false, files: [], problem: "<why>"}\`.`
 
 const scope = await agent(
   inDir(`Scope a code review of the changes up to \`${head}\`. Do not review anything yet.
 
 ${baseHint} The head under review is \`${head}\`.
-1. Run the scope script your agent instructions name, with the fixed point and the head, and copy base, head, repo, dirty, diffCommand, shortstat, commits, files, and changed from its JSON as they stand. Only if it fails, record them yourself: resolve the fixed point and the head with \`git rev-parse\`. Set dirty to true when \`git status --porcelain\` lists a changed file with uncommitted edits. Record repo as the owner/name in \`git remote get-url origin\` (no host, no .git), or the name of the directory \`git rev-parse --show-toplevel\` prints when there is no origin. Record diffCommand as \`git diff <base-sha>...<head-sha>\` (three dots, against the merge-base), shortstat as the line \`git diff --shortstat <base-sha>...<head-sha>\` prints, verbatim, the commits from \`git log --oneline <base-sha>..<head-sha>\`, and the changed files from \`git diff --name-only <base-sha>...<head-sha>\`. Record changed from \`git diff -U0 <base-sha>...<head-sha>\`: for each file, every hunk header \`@@ -a,b +c,d @@\` gives the range [c, c+d-1] (d left out means 1), and a pure deletion (d is 0) gives [c, c+1], the lines around the cut.
+1. Run the scope script your agent instructions name, with the fixed point and the head${since ? ` and \`--since ${since}\` (this is a re-review: the last round reviewed \`${since}\`)` : ''}, and copy base, head, repo, dirty, diffCommand, shortstat, commits, files, changed, guide${since ? ', and delta' : ''} from its JSON as they stand. If the script fails, set problem to its error output, verbatim, and stop there.
 2. ${specStep}
-3. List the standards sources as they stand at the fixed point, never from disk: list them with \`git ls-tree -r --name-only <base-sha>\` and read each with \`git show <base-sha>:<path>\`, so a branch is judged by the rules of the branch it merges into, not by its own edits to them. They are CLAUDE.md and AGENTS.md at the root and in directories the diff touches, CONTEXT.md or CONTEXT-MAP.md, docs/adr/*.md, CODING_STANDARDS.md, CONTRIBUTING.md, and linter or formatter configs (so reviewers know what tooling already enforces). When the fixed point has a REVIEW.md at its root, list it too and set guide from it: source "REVIEW.md", failure, skip, and checks from its Failure, Skip, and Checks sections verbatim (checks "" when it has no Checks section), and minorCap from its Minor cap section as a whole number (if it holds none, use 5 and say why in guide.problem). Without one, set guide to \`{source: "defaults", minorCap: 5, failure: "", skip: ""}\`. Then set skipped to the changed files a skip rule covers: REVIEW.md's, or by default generated files (a generated-file header, *_pb2.py, minified bundles), vendored ones (vendor/, third_party/), and lock files (uv.lock, package-lock.json, *.lock, requirements*.lock). For each check in guide.checks (one bullet each, \`- **<name>**: Trigger: ... Check: ... Source: ...\`), read its Trigger against \`git diff <base-sha>...<head-sha>\` and add \`{name, triggered, why}\` to triggers, with why naming the changed file and hunk that trips it, or what the trigger needs that the diff lacks. Decide triggers only; answering a check is the reviewers' job. When unsure, it is triggered.${riskStep}${deltaStep}
+3. List the standards sources as they stand at the fixed point, never from disk: list them with \`git ls-tree -r --name-only <base-sha>\` and read each with \`git show <base-sha>:<path>\`, so a branch is judged by the rules of the branch it merges into, not by its own edits to them. They are CLAUDE.md and AGENTS.md at the root and in directories the diff touches, CONTEXT.md or CONTEXT-MAP.md, docs/adr/*.md, CODING_STANDARDS.md, CONTRIBUTING.md, and linter or formatter configs (so reviewers know what tooling already enforces). When the fixed point has a REVIEW.md at its root, list it too. Then set skipped to the changed files guide.skip covers, reading generated files as those with a generated-file header, *_pb2.py, and minified bundles, vendored ones as vendor/ and third_party/, and lock files as uv.lock, package-lock.json, *.lock, and requirements*.lock. For each check in guide.checks (one bullet each, \`- **<name>**: Trigger: ... Check: ... Source: ...\`), read its Trigger against \`git diff <base-sha>...<head-sha>\` and add \`{name, triggered, why}\` to triggers, with why naming the changed file and hunk that trips it, or what the trigger needs that the diff lacks. Decide triggers only; answering a check is the reviewers' job. When unsure, it is triggered.${riskStep}
 
 If the fixed point does not resolve or the diff is empty, say so in problem and return every other field empty: base, head, repo, diffCommand, and shortstat as "", commits, files, and standardsSources as [], and spec as \`{found: false, source: "", id: "", text: ""}\`.`),
   { label: 'scope', phase: 'Scope', schema: SCOPE_SCHEMA, effort: 'low', agentType: 'compost:scope' },
 )
 
-if (!scope || scope.problem || scope.files.length === 0) {
-  const problem = scope ? scope.problem || 'The diff is empty.' : 'The scoping agent did not return.'
+function scopeProblem() {
+  if (!scope) return 'The scoping agent did not return.'
+  if (scope.problem) return scope.problem
+  if (scope.files.length === 0) return 'The diff is empty.'
+  if (!scope.guide) return 'The scoping agent returned no review guide.'
+  return ''
+}
+
+const problem = scopeProblem()
+if (problem) {
   log(problem)
   return { complete: false, problem, notRun: NOT_RUN }
 }
@@ -341,27 +347,18 @@ const deltaNote = delta && delta.used
   ? `\nThis is a re-review. Judge only the lines changed since the last round, \`git diff ${delta.since} ${scope.head}\`; read the branch diff above for context. The workflow drops a finding at a line outside that diff, so a bug those lines cause elsewhere (a caller they break) is cited at the changed line that causes it, with the broken line in the evidence.`
   : ''
 
-// Without a REVIEW.md, every repo gets the same short guide, which the starter compost:setup offers writes out.
-const DEFAULT_MINOR_CAP = 5
 const MINOR_ORDER = "List your most important minor first: the workflow keeps Standards' minors first, then Spec's, each in the order listed, up to the cap."
 
-const guide = scope.guide && ['REVIEW.md', 'defaults'].includes(scope.guide.source)
-  ? scope.guide
-  : { source: 'defaults', minorCap: DEFAULT_MINOR_CAP, problem: 'the scoping agent returned no review guide' }
-const minorCap = Number.isInteger(guide.minorCap) && guide.minorCap >= 0 ? guide.minorCap : DEFAULT_MINOR_CAP
-const guideProblem = guide.problem || (minorCap === guide.minorCap ? '' : `minor cap ${JSON.stringify(guide.minorCap)} is not a whole number; using ${DEFAULT_MINOR_CAP}`)
+const guide = scope.guide
+const minorCap = guide.minorCap
+const guideProblem = guide.problem || ''
 const skippedFiles = new Set(Array.isArray(scope.skipped) ? scope.skipped : [])
 
-const guideNote = guide.source === 'REVIEW.md'
-  ? `\nReview guide: this repo's REVIEW.md at the base, among the standards sources; read it whole, and it overrides your defaults where it speaks.
-- Failure: ${guide.failure || '(not stated; a change that breaks behaviour, loses or leaks data, or blocks a rollback)'}
+const guideNote = `\nReview guide (${guide.source === 'REVIEW.md' ? "this repo's REVIEW.md at the base, among the standards sources; read it whole, and it overrides your defaults where it speaks" : 'defaults; the base has no REVIEW.md'}):
+- Failure: ${guide.failure}
 - Minors: at most ${minorCap} for the whole review. ${MINOR_ORDER}
-- Skip: ${guide.skip || '(not stated)'}`
-  : `\nReview guide (defaults; the base has no REVIEW.md):
-- Failure: a change that breaks behaviour, loses or leaks data, or blocks a rollback.
-- Minors: at most ${minorCap} for the whole review. ${MINOR_ORDER}
-- Skip: generated, vendored, and lock files, and anything a configured linter or formatter enforces.
-- Evidence: every behaviour claim cites a file:line, not an inference from naming.`
+- Skip: ${guide.skip}
+- Evidence: ${guide.evidence}`
 
 // A check is one bullet of the guide's Checks section, `- **<name>**: Trigger: ... Check: ... Source: ...`, its
 // continuation lines folded in. The scope agent decides each trigger; a check it gave no decision on runs.
@@ -524,7 +521,7 @@ Judge the claim as made: what it says the code does, and the harm it says follow
 An input that a person or another program produces (a hook or tool payload, a transcript, a file a user writes, a network response, a command someone runs) is not in the repo, so finding no example of it there shows nothing: refute on its absence only with the file:line of a check that rejects it, or the producer's documented format that rules it out. Set harm to what you found; an uphold with harm none is a refute.
 
 When the claimed harm happens, uphold it, even with a missing or misquoted rule (give the correction) or a spec that does not mention it (set outsideSpec). Then grade its severity by this rubric, as if you had found the defect yourself, never above the reviewer's:
-${SEVERITY_RUBRIC}${guide.failure ? `\nThe review guide's Failure section says what a blocker is in this repo: ${guide.failure}` : ''}
+${SEVERITY_RUBRIC}\nThe review guide's Failure section says what a blocker is in this repo: ${guide.failure}
 Grade the kind of harm that happens, not its likelihood: data loss on a rare path is still data loss, and a short window or an unlikely input is no reason to grade lower. The claimed harm in a smaller form (one row lost, not all) is a lower grade, not a refute. To lower it more than one step, give in limit the file:line of the guard, caller, or flow that caps the harm; without one it drops one step. Say whether this diff introduced the defect: it did not only when the claimed harm happens the same way at the base (git show <base>:<path>); a diff that adds the path, caller, or input reaching an older line, or adds a check that misses it, introduced it, whatever line it sits on. When you can't tell whether the claimed harm happens, say unsure.`
 }
 

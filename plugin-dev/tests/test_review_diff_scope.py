@@ -2,6 +2,7 @@
 # ABOUTME: hunk ranges (additions, single lines, pure deletions, deleted and renamed files), repo name, dirty, exits.
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 import scope
@@ -76,3 +77,133 @@ def test_main_prints_json_and_exits_1_on_an_unknown_ref(repo, capsys):
     assert json.loads(capsys.readouterr().out)["files"] == []
     assert scope.main(["--dir", str(repo), "--base", "nope"]) == 1
     assert "rev-parse" in capsys.readouterr().err
+
+
+STARTER = Path(scope.__file__).parents[2] / "skills" / "setup" / "references" / "review-md.md"
+
+
+def test_delta_holds_the_ranges_changed_since_an_ancestor(repo):
+    change(repo)
+    lines = (repo / "a.py").read_text().splitlines(keepends=True)
+    lines[0] = "edited 1\n"
+    (repo / "a.py").write_text("".join(lines))
+    git(repo, "commit", "-q", "-am", "fix")
+    facts = scope.facts(repo, "HEAD~2", "HEAD", since="HEAD~1")
+    assert facts["delta"] == {
+        "used": True,
+        "since": scope.git(repo, "rev-parse", "HEAD~1").strip(),
+        "changed": [{"file": "a.py", "lines": [[1, 1]]}],
+    }
+
+
+@pytest.mark.parametrize(
+    ("since", "problem"),
+    [("nope", "does not resolve"), ("side", "is not an ancestor of")],
+)
+def test_delta_is_unused_when_since_is_unknown_or_off_the_branch(repo, since, problem):
+    git(repo, "branch", "side")
+    git(repo, "checkout", "-q", "side")
+    (repo / "side.py").write_text("s\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "side")
+    git(repo, "checkout", "-q", "main")
+    change(repo)
+    delta = scope.facts(repo, "HEAD~1", "HEAD", since=since)["delta"]
+    assert delta["used"] is False and delta["since"] == since and delta["changed"] == []
+    assert problem in delta["problem"]
+
+
+def test_no_delta_without_since(repo):
+    change(repo)
+    assert "delta" not in scope.facts(repo, "HEAD~1", "HEAD")
+
+
+def test_guide_defaults_are_the_starter_compost_setup_offers(repo):
+    change(repo)
+    guide = scope.facts(repo, "HEAD~1", "HEAD", starter=STARTER)["guide"]
+    assert guide == {
+        "source": "defaults",
+        "failure": "A change that breaks behaviour, loses or leaks data, or blocks a rollback.",
+        "minorCap": 5,
+        "skip": "Generated, vendored, and lock files, and anything a configured linter or formatter enforces.",
+        "evidence": "Every behaviour claim cites a file:line, not an inference from naming.",
+        "checks": "",
+    }
+
+
+REVIEW_MD = """# Review guide
+
+## Failure
+
+Anything that loses a ledger row.
+
+## Minor cap
+
+2
+
+## Checks
+
+- **csv**: Trigger: the diff writes CSV. Check: is every field escaped? Source: #12.
+
+```markdown
+## Not a heading
+```
+"""
+
+
+def test_guide_reads_review_md_at_the_base_and_takes_unstated_sections_from_the_starter(repo):
+    (repo / "REVIEW.md").write_text(REVIEW_MD)
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "guide")
+    (repo / "REVIEW.md").write_text("## Failure\n\nBranch edits are not rules.\n")
+    change(repo)
+    guide = scope.facts(repo, "HEAD~1", "HEAD", starter=STARTER)["guide"]
+    assert guide["source"] == "REVIEW.md"
+    assert guide["failure"] == "Anything that loses a ledger row."
+    assert guide["minorCap"] == 2
+    assert guide["checks"].startswith("- **csv**: Trigger: the diff writes CSV.")
+    assert guide["checks"].endswith("## Not a heading\n```"), "a heading inside a fence stays in its section"
+    assert guide["skip"].startswith("Generated, vendored"), "a section REVIEW.md leaves out comes from the starter"
+    assert "problem" not in guide
+
+
+def test_guide_ignores_a_review_md_only_the_branch_adds(repo):
+    (repo / "REVIEW.md").write_text(REVIEW_MD)
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "guide on the branch")
+    assert scope.facts(repo, "HEAD~1", "HEAD", starter=STARTER)["guide"]["source"] == "defaults"
+
+
+def test_guide_keeps_the_default_cap_when_review_md_states_no_whole_number(repo):
+    (repo / "REVIEW.md").write_text("## Minor cap\n\nfive or so\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "guide")
+    change(repo)
+    guide = scope.facts(repo, "HEAD~1", "HEAD", starter=STARTER)["guide"]
+    assert guide["minorCap"] == 5
+    assert guide["problem"] == "Minor cap 'five or so' is not a whole number; using 5"
+
+
+def test_main_passes_since_and_starter_through(repo, capsys):
+    change(repo)
+    argv = ["--dir", str(repo), "--base", "HEAD~1", "--since", "HEAD~1", "--starter", str(STARTER)]
+    assert scope.main(argv) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["delta"]["used"] is True and printed["guide"]["source"] == "defaults"
+
+
+@pytest.mark.parametrize(
+    ("markdown", "sections"),
+    [
+        ("## A\n~~~~\n## in\n~~~ not a close\n~~~~\n## B\nb", {"A": "~~~~\n## in\n~~~ not a close\n~~~~", "B": "b"}),
+        ("## A\n``` `inline` ```\n## B\nb", {"A": "``` `inline` ```", "B": "b"}),
+        ("preamble\n## A\n```\n## unclosed", {"A": "```\n## unclosed"}),
+    ],
+    ids=[
+        "a close needs the same run and nothing after",
+        "a backtick after the run is inline code",
+        "unclosed runs to the end",
+    ],
+)
+def test_sections_read_fenced_headings_as_body_text(markdown, sections):
+    assert scope.sections(markdown) == sections
