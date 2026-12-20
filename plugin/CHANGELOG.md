@@ -14,6 +14,12 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 - The scope agent's fallback of reading hunk headers and the default guide by hand. When `scope.py` fails, or the scope result has no guide, the review stops and returns the problem.
 - The rule prose the workflow restated in its prompts and schema descriptions, and the tests that pinned that prose across files.
 
+## [0.85.2] - 2026-12-19
+
+### Changed
+
+- An eval trial reads its agent's stream-json transcript once, into a session: its cost, model, Claude Code version, and whether it ended cleanly, ended in an error, or printed no result (OLI-555). The run, the release stop and the recorded instrument read that session instead of reading the transcript file again, so a trial run without a transcripts folder still reports its model and whether its session broke. A line that can't be read is skipped the same way for the cost as for everything else. The scorer digest changes with this release, so a release row recorded before it is not compared with one recorded after.
+
 ## [0.85.1] - 2026-12-19
 
 ### Changed

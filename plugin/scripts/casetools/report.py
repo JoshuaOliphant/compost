@@ -17,13 +17,13 @@ def summarize(cases: list[Case], trials: list[Trial]) -> dict:
         mine = [trial for trial in trials if trial.case_id == case.id]
         if case.state != "admitted" or not mine:
             continue
-        costs = [trial.cost_usd for trial in mine if trial.cost_usd is not None]
+        costs = [trial.session.cost_usd for trial in mine if trial.session.cost_usd is not None]
         per_case[case.id] = {
             "solved": sum(trial.solved for trial in mine),
             "n": len(mine),
             "mean_cost_usd": round(mean(costs), 4) if costs else None,
             "mean_seconds": round(mean(trial.seconds for trial in mine), 1),
-            "trial_costs_usd": [trial.cost_usd for trial in mine],
+            "trial_costs_usd": [trial.session.cost_usd for trial in mine],
             "trial_seconds": [trial.seconds for trial in mine],
             "contaminated": sum(trial.contaminated for trial in mine),
             "timeouts": sum(trial.reason == "timeout" for trial in mine),

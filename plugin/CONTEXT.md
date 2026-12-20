@@ -99,6 +99,12 @@ are compared only when their instruments match on the parts that could move the 
 `casetools.instrument.measure`.
 _Avoid_: config, environment, setup.
 
+**Session**: what an eval trial's agent reported in its stream-json transcript: the cost, the model
+and Claude Code version, and how it ended (cleanly, in an error, or with no result line). A trial
+whose session did not end cleanly, and was not stopped at its time limit, measured an outage rather
+than the plugin. In code: `casetools.trial.Session`, read by `casetools.trial.read_session`.
+_Avoid_: transcript (the file it is read from), run.
+
 **Release row**: one line of `history.jsonl` in the case store: one plugin release (version and
 commit) measured on the reference set, with its solved rate, mean cost, mean time, per-case trials
 and instrument. Written only by a release run that finished every trial. In code:
