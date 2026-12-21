@@ -8,6 +8,7 @@ import evalcases
 import pytest
 from casetools import health, instrument, overspec, report, trial
 from casetools.capture import capture
+from casetools.judge import Attribution, Judge
 from casetools.sandbox import fix_patch
 from casetools.store import last_run, load_cases, runs, save_case, store_dir
 from conftest import BASE_TEST, HALF_CALC, PLUGIN_ROOT, dated_commit, run_git
@@ -66,7 +67,7 @@ def test_ac10_the_trial_starts_without_new_held_back_files_and_with_changed_ones
     found = trial.run_trial(case_repo.path, admitted, [stub_agent(extra=looks)], 30)
     assert not found.solved and found.reason.startswith("Suite") and found.transcript is None
     assert found.session == trial.Session(0.5, None, None, "clean") and found.broke is None
-    seen = found.patch.decode()
+    seen = found.change.code.decode()
     assert "+__init__.py" in seen and "+test_base.py" in seen and "+absent" in seen and "test_calc" not in seen
 
 
@@ -155,7 +156,7 @@ def test_ac11_an_attempt_that_also_writes_its_own_tests_is_scored_on_the_held_ba
     own = "printf 'import unittest\\n' > tests/test_written_by_agent.py"
     found = trial.run_trial(case_repo.path, admitted, [stub_agent(fix_patch(case_repo.path, admitted), extra=own)], 30)
     assert found.solved and found.reason == "solved"
-    assert "test_written_by_agent" not in found.patch.decode() and "calc.py" in found.patch.decode()
+    assert "test_written_by_agent" not in found.change.code.decode() and "calc.py" in found.change.code.decode()
 
 
 def test_an_agent_that_leaves_the_clone_unscorable_is_an_unsolved_trial(case_repo, store, stub_agent, clones):
@@ -461,3 +462,30 @@ def test_a_run_against_a_directory_that_is_no_plugin_records_no_version(case_rep
     code, _ = run(case_repo, "--n", "1", "--plugin-dir", str(tmp_path), "--agent-cmd", stub_agent())
     assert code == evalcases.OK
     assert last_run(store)["arms"][""]["plugin"] == {"version": None, "commit": None}
+
+
+def agrees(found: trial.Trial, blamed: Attribution) -> bool:
+    if found.solved:
+        return blamed.flagged == [] and blamed.unattributed is None
+    return bool(blamed.flagged) or blamed.unattributed is not None
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({"calc.py": HALF_CALC, "tests/test_mine.py": OWN_TEST}, id="solved"),
+        pytest.param({"tests/test_calc.py": "import unittest\n"}, id="fails-the-held-back-tests"),
+    ],
+)
+def test_ac5_with_a_held_back_command_overspec_blames_only_what_a_trial_fails(covered_repo, covered, stub_agent, files):
+    found = trial.run_trial(covered_repo.path, covered, [stub_agent(extra=writes(files))], 30)
+    assert agrees(found, Judge(covered_repo.path, covered).attribute(found.change))
+
+
+@pytest.mark.parametrize("solves", [True, False], ids=["solved", "fails-the-held-back-tests"])
+def test_ac5_without_a_held_back_command_overspec_blames_only_what_a_trial_fails(case_repo, store, stub_agent, solves):
+    (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
+    agent = stub_agent(fix_patch(case_repo.path, admitted)) if solves else stub_agent()
+    found = trial.run_trial(case_repo.path, admitted, [agent], 30)
+    assert found.solved is solves
+    assert agrees(found, Judge(case_repo.path, admitted).attribute(found.change))
