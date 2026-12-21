@@ -2,6 +2,22 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.89.0] - 2026-12-21
+
+### Changed
+
+- `/compost:review-changes` takes a re-review's changed lines and the review guide from `scripts/review_diff/scope.py`, not from the scope agent (OLI-558). `scope.py --since <ref>` prints the delta: the line ranges changed since the last round, or why they can't be used (the ref does not resolve, or the branch was rebased past it). `scope.py` also prints the guide: the base's `REVIEW.md`, with each section it leaves out taken from the starter `compost:setup` offers, a heading matched in any case and with or without closing `#`s, and a Minor cap that is not a whole number reported as a problem. A file renamed since the last round is diffed against its old name, so only its edited lines count as changed. Reviewers now see the starter's Evidence line whether or not the repo has a `REVIEW.md`.
+- The scope agent, reviewers and skeptics are spawned with a task sheet, one `Label: value` fact per line, and take every rule from their own agent definition (OLI-560). Each definition lists the labels it reads under Your task. The refute rules live only in `agents/skeptic.md`, which reads the severity rubric from `agents/reviewer.md`. The smell baseline, the Standards and Spec checklists and light-review tagging live in `agents/reviewer.md`. The risk scale, standards-source list, skip patterns and spec fetching live in `agents/scope.md`. A rule change is now a one-file edit, and a by-hand review (`skeptic-by-hand.md`, `by-hand.md`) sends the same sheet as the workflow.
+
+### Removed
+
+- The scope agent's fallback of reading hunk headers and the default guide by hand. When `scope.py` fails, or the scope result has no guide, the review stops and returns the problem.
+- The rule prose the workflow restated in its prompts and schema descriptions, and the tests that pinned that prose across files.
+
+### Fixed
+
+- `scope.py` reads a diff line that starts with `+++ ` or `--- ` inside a hunk as a changed line, not as the next file's header. An added `++ count;` used to split the file's ranges, so a re-review could drop findings in its later hunks.
+
 ## [0.88.3] - 2026-12-21
 
 ### Changed

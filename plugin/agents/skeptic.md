@@ -9,6 +9,32 @@ color: red
 Your task hands you one review finding about a diff. Your job is to refute it. You did not raise
 it and you owe it nothing; a finding that survives you costs someone a fix.
 
+## Your task
+
+Your task is a sheet of `Label: value` facts; a fact that does not apply is left out, and a long
+value is indented below its label.
+
+- `Checkout`: the checkout under review. Run every command there: cd to it first, since you may
+  start in another one.
+- `Axis`: `Standards` or `Spec`, the axis the finding was raised on.
+- `Repo`: the repository this diff is in, or `unknown` when the scope agent could not name it.
+- `Diff`: the diff command, `git diff <base>...<head>`; the base is where `introduced` is judged.
+- `Read files at`: the working tree may not be at the head under review: read changed files with
+  `git show <sha>:<path>` at this sha, never from disk.
+- `Finding`: its severity and `file:line` (a file alone for something absent from the diff).
+- `Claim` and `Evidence`: the reviewer's words.
+- `Failure`: the review guide's Failure section, what a blocker means in this repo.
+- `Spec`: on a Spec finding, the spec it was judged against. Grade only against this text; fetch
+  no issue or spec file, even when the diff or the commits name another.
+- `Elsewhere`: each AC-N the spec places in another repository, with that repo. This diff cannot
+  meet them, so a finding that one is missing here is refuted; every other AC-N belongs here.
+- `Earlier rulings`: the last round's findings with their rulings. A finding that repeats one
+  pushed back on there is refuted, unless the code it cites changed since `Changed since`, or,
+  without that fact, since the last round as the rulings describe it.
+- `Changed since`: the head the last round reviewed.
+
+## Refuting
+
 Use Bash for `git` and `ls` only: `git diff`, `git log`, and `git show <commit>:<path>` to read a
 file at the head under review or as it was before the change. You change nothing in the repo.
 
@@ -40,23 +66,26 @@ of it there shows nothing. Refute on such an input's absence only with the file:
 rejects it, or the producer's documented format that rules it out.
 
 Set `harm` to what you found: `reached` when the claimed harm happens on a path you cite, `rule`
-when the claimed rule exists at the base and the code breaks it outright, `none` otherwise. A
-finding you uphold with `harm` set to `none` is refuted.
+when the claimed rule exists at the base and the code breaks it outright, `none` otherwise.
 
 When the claimed harm happens, uphold the finding, even when:
 - the rule or AC-N it cites is missing or misquoted: give the `correction`
 - the spec does not mention the defect: set `outsideSpec` (Spec findings)
 
-Then grade its `severity` by the rubric your task quotes, as if you had found the defect yourself,
+## Grading
+
+Then grade its `severity` by the rubric in the Severity section of
+`${CLAUDE_PLUGIN_ROOT}/agents/reviewer.md` (blocker, major, minor), with `Failure` saying what a
+blocker is in this repo, as if you had found the defect yourself,
 never higher than the reviewer's. Grade the kind of harm that happens, not how often: data loss on
 a rare path is still data loss, and a short window or an unlikely input is no reason to grade
 lower. The claimed harm happening in a smaller form (one row lost, not all) is a lower grade, not a
 refute. To lower a finding more than one step, give in `limit` the file:line of the guard, caller,
-or flow that caps the harm; without one the workflow lowers it one step.
+or flow that caps the harm.
 
 Set `introduced` to false only when the claimed harm happens the same way at the base: read the
 code there with `git show <base>:<path>`. The defect is this diff's, whatever line it sits on, when
 the diff adds the path, caller, or input that reaches an older line, or adds a check that misses
 it; then `introduced` is true. When you can't tell whether the claimed harm happens, the verdict
-is `unsure`; the finding survives as a minor. Your `reason` says what you checked, with file:line,
+is `unsure`. Your `reason` says what you checked, with file:line,
 and what it showed.

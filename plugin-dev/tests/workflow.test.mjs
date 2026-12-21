@@ -8,7 +8,10 @@ const source = readFileSync(new URL('../../plugin/workflows/review-changes.js', 
 const AsyncFunction = (async () => {}).constructor
 const script = new AsyncFunction('args', 'agent', 'parallel', 'pipeline', 'phase', 'log', source.replace('export const meta', 'const meta'))
 
+const indent = text => text.split('\n').map(line => (line ? `  ${line}` : '')).join('\n')
+const DEFAULT_GUIDE = { source: 'defaults', minorCap: 5, failure: 'A change that breaks behaviour.', skip: 'Generated files.', evidence: 'Cite a file:line.', checks: '' }
 const SCOPE = {
+  guide: DEFAULT_GUIDE,
   base: 'b'.repeat(40),
   head: 'h'.repeat(40),
   diffCommand: 'git diff bbb...hhh',
@@ -75,15 +78,14 @@ test('scope rates files by structural risk and reviewers read the riskiest first
     files: [{ file: 'app/cache.py', score: 3, structural: true }, { file: 'app/export.py', score: 1, structural: false }],
   }
   const { result, prompts } = await run({}, reviewers({ scope: { ...SCOPE, risk } }))
-  assert.match(prompts.scope, /Rate each changed file's structural risk[^\n]*A file is structural at 3 or more/)
   assert.doesNotMatch(prompts.scope, /jev/i)
-  assert.match(prompts['Standards reviewer'], /riskiest first[^\n]*\napp\/cache\.py \(3, structural\)\napp\/export\.py \(1\)/)
+  assert.ok(prompts['Standards reviewer'].includes('Changed files, riskiest first:\n  app/cache.py (3, structural)\n  app/export.py (1)\n'))
   assert.deepEqual(result.risk, risk)
 })
 
 test('when scope cannot rate the files, they keep scope order and structural risk is unknown', async () => {
   const plain = await run({}, reviewers())
-  assert.match(plain.prompts['Standards reviewer'], /Changed files:\napp\/export\.py/)
+  assert.match(plain.prompts['Standards reviewer'], /^Changed files:\n  app\/export\.py$/m)
   assert.deepEqual(plain.result.risk, { ranked: false, structural: null, files: [], problem: 'the scoping agent returned no risk ranking' })
   const failedRisk = { ranked: false, structural: false, files: [], problem: 'could not read app/export.py' }
   const failed = await run({}, reviewers({ scope: { ...SCOPE, risk: failedRisk } }))
@@ -101,8 +103,33 @@ test('scope and skeptics run as their own lean agent types, beside the reviewers
     'Spec reviewer': 'compost:reviewer',
     'Standards skeptic 1.1': 'compost:skeptic',
   })
-  // The checklist travels in the prompt too, so a skeptic whose definition did not load still knows what to check.
-  assert.match(prompts['Standards skeptic 1.1'], /Read the code it cites and what that depends on[^]*something elsewhere \(a test, a caller, a later hunk\) already answers it/)
+})
+
+const definition = name => readFileSync(new URL(`../../plugin/agents/${name}.md`, import.meta.url), 'utf8')
+const yourTask = text => text.split('\n## Your task\n')[1].split('\n## ')[0]
+const agentOf = label => (label === 'scope' ? 'scope' : label.endsWith('reviewer') ? 'reviewer' : 'skeptic')
+
+test("every prompt is a task sheet whose labels its agent's definition names, carrying no rule of its own", async () => {
+  const scope = { ...SPLIT_SCOPE, changed: CHANGED, delta: DELTA, dirty: true }
+  const runs = [
+    await run({ issue: 7, since: 'abc1234', prior: PRIOR, dir: '/repo' }, reviewers({ scope, spec: { findings: [{ ...BLOCKER, axis: undefined }], checked: AC3_CHECKED, elsewhere: [ELSEWHERE] } })),
+    await run({ spec: SPLIT_SPEC }, reviewers({ scope: { ...SMALL, skipped: ['uv.lock'], guide: { ...DEFAULT_GUIDE, source: 'REVIEW.md', checks: '- **csv**: Trigger: CSV. Check: escaped? Source: #1.' } } })),
+  ]
+  const sheets = runs.flatMap(({ prompts }) => Object.entries(prompts))
+  assert.deepEqual(new Set(sheets.map(([label]) => agentOf(label))), new Set(['scope', 'reviewer', 'skeptic']))
+  for (const [label, prompt] of sheets) {
+    const named = yourTask(definition(agentOf(label)))
+    for (const line of prompt.split('\n').filter(line => line && !line.startsWith('  '))) {
+      const fact = line.match(/^([A-Z][^:]*):(?: |$)/)
+      assert.ok(fact, `${label}: "${line}" is not a fact line`)
+      assert.ok(named.includes(`\`${fact[1]}\``), `${label}: ${agentOf(label)}.md names no \`${fact[1]}\` label`)
+    }
+  }
+  for (const name of ['scope', 'reviewer', 'skeptic']) {
+    const sent = new Set(sheets.filter(([label]) => agentOf(label) === name).flatMap(([, prompt]) => prompt.match(/^[A-Z][^:\n]*(?=:)/gm)))
+    const listed = [...yourTask(definition(name)).matchAll(/^- `([^`]+)`/gm)].map(match => match[1])
+    assert.deepEqual(listed.filter(label => !sent.has(label)), [], `${name}.md lists labels no sheet sends`)
+  }
 })
 
 test('a spec passed in is graded as given, and the scope agent is told not to fetch one', async () => {
@@ -110,11 +137,11 @@ test('a spec passed in is graded as given, and the scope agent is told not to fe
   const unfetched = { ...SCOPE, spec: { found: false, source: '', id: '', text: '' } }
   for (const [args, source] of [[{ issue: 'OLI-66', spec: text }, 'OLI-66'], [{ spec: text }, 'the spec passed in']]) {
     const { result, prompts } = await run(args, reviewers({ scope: unfetched, spec: { findings: [BLOCKER], checked: SPEC_CHECKED } }))
-    assert.match(prompts.scope, /The spec was passed in by the caller: do not fetch any issue or spec file/)
-    assert.doesNotMatch(prompts.scope, /read command docs\/agents\/issue-tracker\.md gives/)
+    assert.match(prompts.scope, /^Spec: passed in by the caller$/m)
+    assert.doesNotMatch(prompts.scope, /^Issue:/m)
     assert.equal(result.specSource, source)
-    assert.ok(prompts['Spec reviewer'].includes(`Spec source: ${source}\n${text}`), 'the Spec reviewer grades the given text')
-    assert.ok(prompts['Spec skeptic 1.1'].includes(text), 'the Spec skeptic sees the given text')
+    assert.ok(prompts['Spec reviewer'].includes(`Spec source: ${source}\nSpec:\n${indent(text)}`), 'the Spec reviewer grades the given text')
+    assert.ok(prompts['Spec skeptic 1.1'].includes(`Spec:\n${indent(text)}`), 'the Spec skeptic sees the given text')
     assert.equal(result.spec.complete, true)
   }
 })
@@ -160,7 +187,7 @@ test('a pre-existing finding at a changed line, with no line, or with no changed
     const { result, prompts } = await run({}, reviewers({ scope, standards: { findings: [finding], checked: STANDARDS_CHECKED } }))
     assert.deepEqual(result.standards.preExisting, [])
     assert.equal(result.standards.survivors[0].severity, 'major', JSON.stringify(finding))
-    assert.match(prompts['Standards skeptic 1.1'], /Finding \(major\)/)
+    assert.match(prompts['Standards skeptic 1.1'], /^Finding: major at /m)
   }
 })
 
@@ -175,15 +202,14 @@ const PRIOR = '- major app/export.py:3 name drifts from CONTEXT.md: pushed back,
 
 test('a re-review tells every reviewer to judge the lines changed since the last round, and Spec still maps every AC-N', async () => {
   const { prompts, result } = await run({ issue: 7, since: 'abc1234' }, reviewers({ scope: { ...SCOPE, changed: CHANGED, delta: DELTA } }))
-  assert.match(prompts.scope, /This is a re-review: the last round reviewed `abc1234`/)
+  assert.match(prompts.scope, /^Last round reviewed: abc1234$/m)
   for (const label of ['Standards reviewer', 'Spec reviewer']) {
-    assert.match(prompts[label], new RegExp(`Judge only the lines changed since the last round, \`git diff ${SINCE} h{40}\``))
+    assert.match(prompts[label], new RegExp(`^Changed since last round: git diff ${SINCE} h{40}$`, 'm'))
   }
-  assert.match(prompts['Spec reviewer'], /map every acceptance criterion not under elsewhere, across the whole branch even on a re-review/)
   assert.deepEqual(result.delta, { used: true, since: SINCE })
   const first = await run({ issue: 7 }, reviewers())
-  assert.doesNotMatch(first.prompts.scope, /This is a re-review/)
-  assert.doesNotMatch(first.prompts['Standards reviewer'], /Judge only the lines changed/)
+  assert.doesNotMatch(first.prompts.scope, /Last round reviewed/)
+  assert.doesNotMatch(first.prompts['Standards reviewer'], /Changed since last round/)
   assert.equal(first.result.delta, undefined)
 })
 
@@ -210,9 +236,9 @@ test('prior rulings reach the reviewers and the skeptics, who refute a repeat of
   for (const label of ['Standards reviewer', 'Spec reviewer', 'Standards skeptic 1.1']) {
     assert.ok(prompts[label].includes(PRIOR), `${label} sees the prior rulings`)
   }
-  assert.match(prompts['Standards skeptic 1.1'], new RegExp(`repeats one pushed back on there is refuted, unless the code it cites changed since ${SINCE}`))
+  assert.match(prompts['Standards skeptic 1.1'], new RegExp(`^Changed since: ${SINCE}$`, 'm'))
   const none = await run({}, reviewers())
-  assert.doesNotMatch(none.prompts['Standards skeptic 1.1'], /Earlier rounds ruled/)
+  assert.doesNotMatch(none.prompts['Standards skeptic 1.1'], /Earlier rulings/)
 })
 
 test('a since that does not resolve, is not an ancestor, or comes back unread gives a whole-branch review that says why', async () => {
@@ -230,50 +256,50 @@ test('a since that does not resolve, is not an ancestor, or comes back unread gi
 })
 
 const minors = (n, file = 'app/export.py') => Array.from({ length: n }, (_, i) => ({ ...MINOR, file, line: 30 + i, claim: `minor ${file} ${i}` }))
-const GUIDE = { source: 'REVIEW.md', minorCap: 2, failure: 'a change that drops a reading list entry', skip: 'migrations/' }
+const GUIDE = { ...DEFAULT_GUIDE, source: 'REVIEW.md', minorCap: 2, failure: 'a change that drops a reading list entry', skip: 'migrations/' }
 
-test('without a REVIEW.md, every reviewer gets the default guide and the result names it', async () => {
-  const { result, prompts } = await run({}, reviewers({ scope: { ...SCOPE, guide: { source: 'defaults', minorCap: 5, failure: '', skip: '' } } }))
+test('without a REVIEW.md, every reviewer gets the default guide the scope script read and the result names it', async () => {
+  const { result, prompts } = await run({}, reviewers())
   for (const label of ['Standards reviewer', 'Spec reviewer']) {
-    assert.match(prompts[label], /Review guide \(defaults; the base has no REVIEW\.md\)/)
-    assert.match(prompts[label], /breaks behaviour, loses or leaks data, or blocks a rollback/)
-    assert.match(prompts[label], /at most 5 for the whole review/)
-    assert.match(prompts[label], /generated, vendored, and lock files/)
-    assert.match(prompts[label], /cites a file:line/)
+    assert.ok(prompts[label].includes('Review guide: defaults\nFailure: A change that breaks behaviour.\nMinor cap: 5\nSkip: Generated files.\nEvidence: Cite a file:line.\n'), label)
   }
   assert.deepEqual(result.guide, { source: 'defaults', minorCap: 5 })
   assert.match(result.summary, /Review guide: defaults; minor cap 5, 0 cut/)
-  assert.match(prompts.scope, /REVIEW\.md/)
 })
 
 test('a REVIEW.md sets what failure means, the minor cap, and what to skip, and the scope agent reads it', async () => {
   const { result, prompts } = await run({}, reviewers({ scope: { ...SCOPE, guide: GUIDE } }))
-  assert.match(prompts['Standards reviewer'], /this repo's REVIEW\.md/)
-  assert.match(prompts['Standards reviewer'], /Failure: a change that drops a reading list entry/)
-  assert.match(prompts['Standards reviewer'], /at most 2 for the whole review/)
-  assert.match(prompts['Standards reviewer'], /Skip: migrations\//)
+  assert.match(prompts['Standards reviewer'], /^Review guide: REVIEW\.md$/m)
+  assert.match(prompts['Standards reviewer'], /^Failure: a change that drops a reading list entry/m)
+  assert.match(prompts['Standards reviewer'], /^Minor cap: 2$/m)
+  assert.match(prompts['Standards reviewer'], /^Skip: migrations\//m)
   assert.deepEqual(result.guide, { source: 'REVIEW.md', minorCap: 2 })
 })
 
 test('the guide and the standards come from the base, so a branch is not judged by its own edits to them', async () => {
   const { prompts } = await run({}, reviewers({ scope: { ...SCOPE, guide: GUIDE } }))
-  assert.match(prompts.scope, /as they stand at the fixed point, never from disk: list them with `git ls-tree -r --name-only <base-sha>` and read each with `git show <base-sha>:<path>`/)
-  assert.match(prompts.scope, /When the fixed point has a REVIEW\.md at its root/)
-  assert.match(prompts['Standards reviewer'], new RegExp(`Standards sources, as they stand at the base ${SCOPE.base}`))
-  assert.match(prompts['Standards reviewer'], /the branch's own edits to them take effect once it merges/)
-  assert.match(prompts['Standards reviewer'], /this repo's REVIEW\.md at the base/)
-  assert.match(prompts['Standards skeptic 1.1'], /that rule \(as the base has it\) or AC-N does not exist/)
+  assert.match(prompts['Standards reviewer'], /^Standards sources at base:\n  CLAUDE\.md$/m)
+  assert.doesNotMatch(prompts['Spec reviewer'], /Standards sources/)
+  assert.match(prompts['Standards reviewer'], new RegExp(`^Diff: git diff bbb\\.\\.\\.hhh$`, 'm'), 'the diff names the base the sources are read at')
 })
 
-test('a missing or unreadable guide falls back to the defaults and says why', async () => {
-  for (const [guide, problem] of [
-    [undefined, 'the scoping agent returned no review guide'],
-    [{ source: 'REVIEW.md', minorCap: -1 }, 'minor cap -1 is not a whole number; using 5'],
-    [{ source: 'REVIEW.md', minorCap: 3, problem: 'Minor cap says "a few"' }, 'Minor cap says "a few"'],
+test('a guide problem the scope script reports reaches the result and its summary', async () => {
+  const problem = "Minor cap 'a few' is not a whole number; using 5"
+  const { result } = await run({}, reviewers({ scope: { ...SCOPE, guide: { ...GUIDE, minorCap: 5, problem } } }))
+  assert.equal(result.guide.problem, problem)
+  assert.ok(result.summary.includes(`(${problem})`))
+})
+
+test('a scope script failure, or a scope result with no guide, stops the review with the problem', async () => {
+  const { prompts } = await run({}, reviewers())
+  assert.doesNotMatch(prompts.scope, /hunk header|record them yourself|set guide to/)
+  for (const [scope, problem] of [
+    [{ ...SCOPE, problem: 'git rev-parse --verify nope^{commit}: fatal: bad revision' }, 'git rev-parse --verify nope^{commit}: fatal: bad revision'],
+    [{ ...SCOPE, guide: undefined }, 'The scoping agent returned no review guide.'],
   ]) {
-    const { result } = await run({}, reviewers({ scope: { ...SCOPE, guide } }))
-    assert.equal(result.guide.problem, problem)
-    assert.match(result.summary, new RegExp(`\\(${problem.replace(/[()"]/g, '.')}\\)`))
+    const { result, prompts: asked } = await run({}, reviewers({ scope }))
+    assert.deepEqual([result.complete, result.problem], [false, problem])
+    assert.deepEqual(Object.keys(asked), ['scope'], 'no reviewer runs')
   }
 })
 
@@ -285,7 +311,7 @@ for (const [cap, standardsMinors, specMinors, keptStandards, keptSpec, cut] of [
 ]) {
   test(`a minor cap of ${cap} over ${standardsMinors} Standards and ${specMinors} Spec minors keeps ${keptStandards} and ${keptSpec}, Standards first`, async () => {
     const { result } = await run({}, reviewers({
-      scope: { ...SCOPE, guide: { source: 'REVIEW.md', minorCap: cap } },
+      scope: { ...SCOPE, guide: { ...DEFAULT_GUIDE, source: 'REVIEW.md', minorCap: cap } },
       standards: { findings: [BLOCKER, ...minors(standardsMinors)], checked: STANDARDS_CHECKED },
       spec: { findings: minors(specMinors, 'app/spec.py'), checked: SPEC_CHECKED },
     }))
@@ -302,24 +328,11 @@ for (const [cap, standardsMinors, specMinors, keptStandards, keptSpec, cut] of [
 test('the minor cap keeps the reviewer\'s listed order, however the survivors were settled', async () => {
   const listed = minors(3).reverse()
   const { result } = await run({}, reviewers({
-    scope: { ...SCOPE, guide: { source: 'defaults', minorCap: 1 } },
+    scope: { ...SCOPE, guide: { ...DEFAULT_GUIDE, source: 'defaults', minorCap: 1 } },
     standards: { findings: listed, checked: STANDARDS_CHECKED },
   }))
   assert.deepEqual(result.standards.survivors.map(f => f.claim), [listed[0].claim])
   assert.match(result.standards.status, /2 minors cut by the cap/)
-})
-
-test('the default guide the reviewers get is the one the REVIEW.md starter writes out', async () => {
-  const starter = readFileSync(new URL('../../plugin/skills/setup/references/review-md.md', import.meta.url), 'utf8')
-  const { prompts } = await run({}, reviewers())
-  const defaults = prompts['Standards reviewer'].split('Review guide (defaults; the base has no REVIEW.md):\n')[1].split('\n').slice(0, 4)
-  const sections = Object.fromEntries(starter.split('\n## ').slice(1).map(part => [part.split('\n')[0], part.split('\n').slice(1).join(' ').trim()]))
-  const said = line => line.replace(/^- \w+: /, '').toLowerCase()
-  assert.equal(defaults.length, 4)
-  assert.equal(said(defaults[0]), sections.Failure.split('```')[0].trim().toLowerCase())
-  assert.match(defaults[1], new RegExp(`at most ${sections['Minor cap'].split(' ')[0]} for the whole review`))
-  assert.equal(said(defaults[2]), sections.Skip.toLowerCase())
-  assert.equal(said(defaults[3]), sections.Evidence.split('```')[0].trim().toLowerCase())
 })
 
 const CHECKS_SECTION = `Checks a past miss taught.
@@ -349,18 +362,19 @@ test('each check in the base REVIEW.md is listed triggered or not, with why, and
     { name: 'Unbolded check', status: 'triggered', why: 'the scoping agent gave no decision on it, so it runs' },
   ])
   assert.match(result.summary, /\nChecks: csv-escaping triggered; reading-list-order not triggered; Unbolded check triggered\n/)
-  assert.match(prompts.scope, /checks from its Failure, Skip, and Checks sections verbatim/)
-  assert.match(prompts.scope, /read its Trigger against `git diff <base-sha>\.\.\.<head-sha>` and add `\{name, triggered, why\}` to triggers/)
   const standards = prompts['Standards reviewer']
   assert.ok(standards.includes('- **csv-escaping**: Trigger: the diff writes CSV. Check: is every field escaped? Source: #12. (triggered: app/export.py adds csv.writer at +12)'))
   assert.ok(standards.includes('- Unbolded check: Trigger: anything. Check: holds? Source: #20. (triggered: the scoping agent gave no decision on it, so it runs)'))
   assert.doesNotMatch(standards, /reading-list-order|a duplicate name/)
+  const twoLines = TRIGGERS.map(entry => (entry.name === 'csv-escaping' ? { ...entry, why: 'app/export.py:12 writes CSV\napp/export.py:20 too' } : entry))
+  const wrapped = await run({ issue: 7 }, reviewers({ scope: { ...SCOPE, guide: CHECKS_GUIDE, triggers: twoLines }, standards: { findings: [], checked: CHECK_ANSWERS } }))
+  assert.ok(wrapped.prompts['Standards reviewer'].includes('Source: #12. (triggered: app/export.py:12 writes CSV\n    app/export.py:20 too)\n  - '), 'a list item\'s own lines sit deeper than the next item')
   assert.doesNotMatch(prompts['Spec reviewer'], /csv-escaping/)
   assert.equal(result.complete, true)
 
   const light = await run({ issue: 7 }, reviewers({ scope: { ...SMALL, guide: CHECKS_GUIDE, triggers: TRIGGERS }, light: { findings: [], checked: { ...CHECKED, Standards: CHECK_ANSWERS } } }))
   assert.equal(light.result.path, 'light')
-  assert.match(light.prompts['Light reviewer'], /## Standards axis[\s\S]*- \*\*csv-escaping\*\*[\s\S]*## Spec axis/)
+  assert.match(light.prompts['Light reviewer'], /^Axes: Standards, Spec$[\s\S]*^Triggered checks:\n  - \*\*csv-escaping\*\*/m)
   assert.equal(light.result.complete, true)
 })
 
@@ -405,11 +419,11 @@ test('without a Checks section, or with every check untriggered, review runs as 
   const variants = [
     { ...SCOPE, guide: { ...GUIDE, checks: '' }, triggers: [] },
     { ...SCOPE, guide: { ...GUIDE, checks: 'No bullets here yet.' } },
-    { ...SCOPE, guide: { source: 'defaults', minorCap: 5, failure: '', skip: '', checks: CHECKS_SECTION }, triggers: TRIGGERS },
+    { ...SCOPE, guide: { ...DEFAULT_GUIDE, checks: CHECKS_SECTION }, triggers: TRIGGERS },
   ]
   for (const scope of variants) {
     const { result, prompts } = await run({ issue: 7 }, reviewers({ scope }))
-    const same = scope.guide.source === 'defaults' ? await run({ issue: 7 }, reviewers({ scope: { ...SCOPE, guide: { source: 'defaults', minorCap: 5 } } })) : before
+    const same = scope.guide.source === 'defaults' ? await run({ issue: 7 }, reviewers()) : before
     assert.equal(result.checks, undefined, JSON.stringify(scope.guide))
     assert.equal(prompts['Standards reviewer'], same.prompts['Standards reviewer'])
     assert.equal(result.summary, same.result.summary)
@@ -436,7 +450,7 @@ test('findings in files the guide skips are dropped before any skeptic, and revi
     scope: { ...SCOPE, files: ['app/export.py', 'requirements.lock'], skipped: ['requirements.lock'] },
     standards: { findings: [BLOCKER, lockFinding], checked: STANDARDS_CHECKED },
   }))
-  assert.match(prompts['Standards reviewer'], /Skipped by the review guide; raise nothing in these: requirements\.lock/)
+  assert.match(prompts['Standards reviewer'], /^Skipped files:\n  requirements\.lock$/m)
   assert.deepEqual(result.standards.survivors.map(f => f.file), ['app/export.py'])
   assert.equal(Object.keys(prompts).filter(label => label.includes('skeptic')).length, 1)
   assert.match(result.standards.status, /2 findings raised, 0 left unverified, 1 in skipped files dropped/)
@@ -475,11 +489,10 @@ test('a finding cited with a ./ prefix or an absolute path is matched to the cha
 test('with uncommitted edits to a changed file, every agent reads the committed head, since line numbers decide routing', async () => {
   const { prompts } = await run({}, reviewers({ scope: { ...SCOPE, dirty: true } }))
   for (const label of ['Standards reviewer', 'Spec reviewer', 'Standards skeptic 1.1']) {
-    assert.match(prompts[label], new RegExp(`git show ${SCOPE.head}:<path>`), label)
+    assert.match(prompts[label], new RegExp(`^Read files at: ${SCOPE.head}$`, 'm'), label)
   }
   const clean = await run({}, reviewers())
   assert.doesNotMatch(clean.prompts['Standards reviewer'], new RegExp(`git show ${SCOPE.head}:`))
-  assert.match(clean.prompts.scope, /git status --porcelain/)
 })
 
 test('a blocker whose every skeptic failed is unjudged, not refuted', async () => {
@@ -505,19 +518,7 @@ test('a skeptic refutes a finding whose code or claimed harm the repo disproves,
   assert.deepEqual(schemas['Standards skeptic 1.1'].properties.verdict.enum, ['uphold', 'refute', 'unsure'])
   assert.deepEqual(schemas['Standards skeptic 1.1'].properties.harm.enum, ['reached', 'rule', 'none'])
   assert.ok(schemas['Standards skeptic 1.1'].required.includes('harm'))
-  const prompt = prompts['Standards skeptic 1.1']
-  assert.match(prompt, /Refute it when:\n- the code does not behave as claimed;\n- the claimed harm does not happen: a guard stops it/)
-  assert.match(prompt, /even if a different, smaller defect you found remains, which you name in the reason instead/)
-  assert.match(prompt, /a baseline smell or a habit of the codebase is not a documented rule/)
-  assert.match(prompt, /Show it at the file:line where it stops, not by an argument that a model or parser will not misread untrusted text crossing a quoting or escaping boundary/)
-  assert.match(prompt, /only when none of the paths the claim names, the headline one or not, reaches the harm/)
-  assert.match(prompt, /it did not only when the claimed harm happens the same way at the base/)
-  assert.match(schemas['Standards skeptic 1.1'].properties.introduced.description, /adds a check that misses it/)
-  assert.match(prompt, /an ask for new handling of a state \(a null, an error, a race\) that neither the evidence nor your own search finds a caller or input to produce/)
-  assert.match(prompt, /a command someone runs\) is not in the repo, so finding no example of it there shows nothing: refute on its absence only with the file:line of a check that rejects it, or the producer's documented format that rules it out/)
-  assert.match(prompt, /When the claimed harm happens, uphold it, even with a missing or misquoted rule \(give the correction\) or a spec that does not mention it \(set outsideSpec\)/)
-  assert.doesNotMatch(prompt, /When you are uncertain, it is refuted/)
-  assert.doesNotMatch(prompt, /doubt that a defect in code that ships will bite/)
+  assert.ok(prompts['Standards skeptic 1.1'].includes(`Finding: blocker at app/export.py:12\nClaim: ${BLOCKER.claim}\nEvidence: ${BLOCKER.evidence}\n`))
 })
 
 test('an uphold that finds neither the claimed harm nor a broken rule counts as a refute', async () => {
@@ -534,16 +535,12 @@ test('an uphold that finds neither the claimed harm nor a broken rule counts as 
   assert.equal(split.result.standards.survivors[0].line, 12, 'an unsure vote still upholds, whatever its harm')
 })
 
-test('the skeptic grades severity by the reviewer\'s rubric and the guide\'s Failure section, not by likelihood', async () => {
-  const { prompts } = await run({}, reviewers({ scope: { ...SCOPE, guide: { source: 'REVIEW.md', minorCap: 5, failure: 'A change that loses data.' } } }))
-  const prompt = prompts['Standards skeptic 1.1']
-  assert.match(prompt, /- blocker: wrong behaviour, a missing or broken AC-N/)
-  assert.match(prompt, /- major: a real cost the code will pay later/)
-  assert.match(prompt, /- minor: a judgement call worth a sentence/)
-  assert.match(prompt, /The review guide's Failure section says what a blocker is in this repo: A change that loses data\./)
-  assert.match(prompt, /Grade the kind of harm that happens, not its likelihood/)
+test('the skeptic is given the guide\'s Failure section, and grades by the rubric its definition points to', async () => {
+  const { prompts } = await run({}, reviewers({ scope: { ...SCOPE, guide: { ...DEFAULT_GUIDE, source: 'REVIEW.md', minorCap: 5, failure: 'A change that loses data.' } } }))
+  assert.match(prompts['Standards skeptic 1.1'], /^Failure: A change that loses data\.$/m)
+  assert.doesNotMatch(prompts['Standards skeptic 1.1'], /blocker:|major:|minor:/, 'the rubric is not restated in the sheet')
   const defaults = await run({}, reviewers())
-  assert.doesNotMatch(defaults.prompts['Standards skeptic 1.1'], /Failure section says/)
+  assert.match(defaults.prompts['Standards skeptic 1.1'], /^Failure: A change that breaks behaviour\.$/m)
 })
 
 test('a skeptic lowers a finding more than one step only when it cites the file:line that caps the harm', async () => {
@@ -563,7 +560,7 @@ test('an upheld finding takes the lower severity a skeptic gives, never a higher
   const toMinor = { ...UPHELD, severity: 'minor', limit: 'app/cli.py:40 only passes trusted names' }
   const lowered = await run({}, reviewers({ skeptic: toMinor }))
   assert.deepEqual(lowered.result.standards.survivors.map(f => [f.line, f.severity, f.reviewerSeverity]), [[12, 'minor', 'blocker'], [3, 'minor', undefined]])
-  const capped = await run({}, reviewers({ skeptic: toMinor, scope: { ...SCOPE, guide: { source: 'REVIEW.md', minorCap: 0 } } }))
+  const capped = await run({}, reviewers({ skeptic: toMinor, scope: { ...SCOPE, guide: { ...DEFAULT_GUIDE, source: 'REVIEW.md', minorCap: 0 } } }))
   assert.deepEqual(capped.result.standards.survivors.map(f => f.line), [12], 'a lowered finding is exempt from the minor cap')
   const major = { ...BLOCKER, severity: 'major' }
   const raised = await run({}, reviewers({ standards: { findings: [major], checked: STANDARDS_CHECKED }, skeptic: UPHELD }))
@@ -633,11 +630,9 @@ test('a given issue is the only spec source, whatever issue the scoping agent pi
   const relayed = { ...SCOPE, spec: { ...SCOPE.spec, source: '#53' } }
   const graded = await run({ issue: 7 }, reviewers({ scope: relayed, spec: { findings: [BLOCKER], checked: SPEC_CHECKED } }))
   assert.equal(graded.result.specSource, '#7')
-  assert.match(graded.prompts['Spec reviewer'], /Spec source: #7\n/)
+  assert.match(graded.prompts['Spec reviewer'], /^Spec source: #7$/m)
   for (const label of ['Spec reviewer', 'Spec skeptic 1.1']) {
-    const prompt = graded.prompts[label]
-    assert.ok(prompt.includes(SCOPE.spec.text), `${label} carries the spec text`)
-    assert.match(prompt, /Grade only against the spec text in this prompt\. Do not fetch any issue or spec file yourself/)
+    assert.ok(graded.prompts[label].includes(`Spec: ${SCOPE.spec.text}`), `${label} carries the spec text`)
   }
 
   const swapped = { ...SCOPE, spec: { found: true, source: '#53', id: '53', text: 'AC-1: Given issue 53' } }
@@ -653,9 +648,8 @@ test('a dotted beads id or a cross-project GitLab issue is fetched and graded as
     const fetched = { ...SCOPE, spec: { ...SCOPE.spec, source: id, id } }
     const { result, prompts } = await run({ issue: id }, reviewers({ scope: fetched, spec: { findings: [BLOCKER], checked: SPEC_CHECKED } }))
     assert.equal(result.specSource, id)
-    assert.ok(prompts.scope.includes(`The originating issue is \`${id}\``), `${id} reaches the scoping agent verbatim`)
-    assert.match(prompts.scope, /read command docs\/agents\/issue-tracker\.md gives/)
-    assert.match(prompts['Spec reviewer'], new RegExp(`Spec source: ${id.replace(/[.#/]/g, '\\$&')}\\n`))
+    assert.ok(prompts.scope.split('\n').includes(`Issue: ${id}`), `${id} reaches the scoping agent verbatim`)
+    assert.ok(prompts['Spec reviewer'].includes(`\nSpec source: ${id}\n`))
     assert.deepEqual(result.spec.survivors.map(f => f.claim), [BLOCKER.claim])
   }
 
@@ -717,10 +711,12 @@ test('a failed scope or an empty diff returns the problem and spawns no reviewer
 
 test('a bare string is the base, and a head other than HEAD tells every agent to read files at that commit', async () => {
   const bare = await run('release-1.2', reviewers())
-  assert.match(bare.prompts.scope, /release-1\.2/)
+  assert.match(bare.prompts.scope, /^Fixed point: release-1\.2$/m)
   const pinned = await run({ base: 'abc^1', head: 'abc^2' }, reviewers())
-  assert.match(pinned.prompts['Standards reviewer'], /git show h{40}:<path>/)
-  assert.match(pinned.prompts['Standards skeptic 1.1'], /git show h{40}:<path>/)
+  assert.match(pinned.prompts.scope, /^Fixed point: abc\^1\nHead: abc\^2$/m)
+  assert.match(pinned.prompts['Standards reviewer'], /^Read files at: h{40}$/m)
+  assert.match(pinned.prompts['Standards skeptic 1.1'], /^Read files at: h{40}$/m)
+  assert.doesNotMatch(bare.prompts['Standards reviewer'], /Read files at/, 'HEAD with a clean tree is read from disk')
 })
 
 const NOT_STRUCTURAL = { ranked: true, structural: false, files: [{ file: 'app/export.py', score: 1, structural: false }] }
@@ -735,10 +731,8 @@ test('a diff of 50 changed lines or fewer that scope rates not structural gets o
   assert.equal(result.path, 'light')
   assert.deepEqual(reviewerLabels(prompts), ['Light reviewer'])
   assert.deepEqual(schemas['Light reviewer'].properties.findings.items.properties.axis.enum, ['Standards', 'Spec'])
-  assert.match(prompts['Light reviewer'], /Standards axis/)
-  assert.match(prompts['Light reviewer'], /Spec axis/)
-  assert.ok(prompts['Light reviewer'].includes(SCOPE.spec.text))
-  assert.match(prompts['Light reviewer'], /Grade only against the spec text in this prompt/)
+  assert.match(prompts['Light reviewer'], /^Axes: Standards, Spec\nLight review: yes$/m)
+  assert.ok(prompts['Light reviewer'].includes(`Spec: ${SCOPE.spec.text}`))
   assert.deepEqual(result.standards.survivors.map(f => f.claim), ['CSV is not escaped', 'name drifts from CONTEXT.md'])
   assert.deepEqual(result.spec.survivors.map(f => f.claim), ['AC-1 has no test'])
   assert.equal(result.spec.checked, CHECKED.Spec)
@@ -761,7 +755,6 @@ test('the changed line count is insertions plus deletions parsed from the scope 
     assert.equal(result.path, path, JSON.stringify(shortstat))
   }
   const { prompts } = await run({}, reviewers())
-  assert.match(prompts.scope, /git diff --shortstat/)
 })
 
 test('a structural file, an unrated diff, or a truthy full runs the two-reviewer path', async () => {
@@ -843,7 +836,6 @@ test('a record of what was checked counts only where it cites a file:line', asyn
 
 test('a reviewer with no findings and a cited record of what it checked is complete and shows that record', async () => {
   const { result, schemas, prompts } = await run({ issue: 7 }, reviewers({ standards: { findings: [], checked: STANDARDS_CHECKED } }))
-  assert.match(prompts['Standards reviewer'], /Under checked, list each rule you read against the diff and each changed file you opened, at the file:line/)
   assert.equal(result.complete, true)
   assert.equal(result.problem, undefined)
   assert.equal(result.standards.status, 'reviewed: 0 findings raised, 0 left unverified')
@@ -865,7 +857,6 @@ test('a clean Spec review maps every AC-N in the spec, and one that leaves an AC
   const mapped = await run({ issue: 7 }, reviewers({ scope, spec: { findings: [], checked: all } }))
   assert.equal(mapped.result.complete, true)
   assert.deepEqual(mapped.result.spec.checked.map(entry => entry.item.split(' ')[0]), ['AC-1', 'AC-2', 'AC-10'])
-  assert.match(mapped.prompts['Spec reviewer'], /one entry per AC-N/)
 
   const uncitedAc2 = { item: 'AC-2 met', at: 'tests' }
   const gaps = await run({ issue: 7 }, reviewers({ scope, spec: { findings: [], checked: [all[0], uncitedAc2] } }))
@@ -893,18 +884,15 @@ test('an AC-N the spec places in another repo is listed as not verifiable here, 
   assert.deepEqual(full.result.spec.elsewhere, [ELSEWHERE])
   assert.equal(full.result.spec.status, 'reviewed: 0 findings raised, 0 left unverified; not verifiable here: AC-2 (agent-plugins)')
   assert.match(full.result.summary, /Spec: reviewed: 0 findings raised, 0 left unverified; not verifiable here: AC-2 \(agent-plugins\), 0 survived/)
-  assert.match(full.prompts.scope, /git remote get-url origin/)
-  assert.match(full.prompts.scope, /every heading in it, verbatim/)
-  assert.match(full.prompts['Spec reviewer'], /This diff is in JoshuaOliphant\/notes-fork\./)
-  assert.match(full.prompts['Spec reviewer'], /under elsewhere/)
+  assert.match(full.prompts['Spec reviewer'], /^Repo: JoshuaOliphant\/notes-fork$/m)
   assert.ok(full.schemas['Spec reviewer'].properties.elsewhere, 'the Spec reviewer can return elsewhere')
   assert.equal(full.schemas['Standards reviewer'].properties.elsewhere, undefined)
 
   const skeptics = await run({ issue: 7 }, reviewers({ scope: SPLIT_SCOPE, spec: { findings: [unmetAc2], checked: AC3_CHECKED, elsewhere: [ELSEWHERE] } }))
-  assert.match(skeptics.prompts['Spec skeptic 1.1'], /This diff is in JoshuaOliphant\/notes-fork\. The spec places AC-2 \(agent-plugins\) in another repository, so this diff cannot meet them: a finding that one of them is missing here is refuted\. Every other AC-N belongs to this repo\./)
+  assert.match(skeptics.prompts['Spec skeptic 1.1'], /^Repo: JoshuaOliphant\/notes-fork$[\s\S]*^Elsewhere: AC-2 \(agent-plugins\)$/m)
   const none = await run({ issue: 7 }, reviewers({ scope: SPLIT_SCOPE, spec: { findings: [unmetAc2], checked: AC3_CHECKED } }))
   assert.equal(none.result.complete, true, 'the finding maps AC-2')
-  assert.doesNotMatch(none.prompts['Spec skeptic 1.1'], /another repository/, 'with nothing placed elsewhere, skeptics get no repo rule')
+  assert.doesNotMatch(none.prompts['Spec skeptic 1.1'], /Elsewhere/, 'with nothing placed elsewhere, skeptics get no repo rule')
 
   const light = { findings: [], checked: { ...CHECKED, Spec: AC3_CHECKED }, elsewhere: [ELSEWHERE] }
   const small = await run({ issue: 7 }, reviewers({ scope: { ...SMALL, ...SPLIT_SCOPE }, light }))
@@ -913,12 +901,13 @@ test('an AC-N the spec places in another repo is listed as not verifiable here, 
   assert.deepEqual(small.result.spec.elsewhere, [ELSEWHERE])
   assert.equal(small.result.standards.elsewhere, undefined, 'elsewhere belongs to the Spec axis only')
   assert.ok(small.schemas['Light reviewer'].properties.elsewhere, 'the light reviewer can return elsewhere')
-  assert.match(small.prompts['Light reviewer'], /This diff is in JoshuaOliphant\/notes-fork\./)
+  assert.match(small.prompts['Light reviewer'], /^Repo: JoshuaOliphant\/notes-fork$/m)
 })
 
 test('a refusal and the repos that hold elsewhere criteria reach the Spec status, even on a failed axis', async () => {
   const unknownRepo = await run({ issue: 7 }, reviewers({ scope: { ...SPLIT_SCOPE, repo: '' }, spec: { findings: [], checked: AC3_CHECKED, elsewhere: [ELSEWHERE] } }))
   assert.equal(unknownRepo.result.spec.status, 'failed: the reviewer did not map AC-2 to the code (refused AC-2 elsewhere: the repo under review is unknown)')
+  assert.match(unknownRepo.prompts['Spec reviewer'], /^Repo: unknown$/m, 'the reviewer is told the repo is unknown, not left without the fact')
   const oneRepo = { ...SPLIT_SCOPE, spec: { ...SPLIT_SCOPE.spec, text: '## In agent-plugins\n#### AC-1: one\n#### AC-2: two' } }
   const grouped = await run({ issue: 7 }, reviewers({ scope: oneRepo, spec: { findings: [], checked: [], elsewhere: [{ ac: 'AC-1', repo: 'agent-plugins' }, { ac: 'AC-2', repo: 'Agent-Plugins' }] } }))
   assert.equal(grouped.result.spec.status, 'failed: the reviewer returned no findings and no record of what it checked; not verifiable here: AC-1, AC-2 (agent-plugins)', 'elsewhere is no record of what was checked, and a failed axis still says what lives elsewhere')
@@ -1017,7 +1006,7 @@ test('meta is a pure literal naming every phase the script uses', () => {
 
 test('given dir, every agent is told to run its commands in that checkout; without it, none is (OLI-291)', async () => {
   const dir = '/home/user/compost'
-  const told = new RegExp(`^Run every command in \`${dir}\``)
+  const told = new RegExp(`^Checkout: ${dir}\n`)
   const { prompts } = await run({ dir }, reviewers())
   for (const label of ['scope', 'Standards reviewer', 'Spec reviewer', 'Standards skeptic 1.1']) {
     assert.match(prompts[label], told, `${label} is not told the checkout`)
@@ -1025,5 +1014,5 @@ test('given dir, every agent is told to run its commands in that checkout; witho
   const light = await run({ dir }, reviewers({ scope: { ...SCOPE, shortstat: ' 1 file changed, 3 insertions(+)', risk: { ranked: true, structural: false, files: [] } } }))
   assert.match(light.prompts['Light reviewer'], told)
   const plain = await run({}, reviewers())
-  assert.ok(Object.values(plain.prompts).every(prompt => !prompt.startsWith('Run every command in')))
+  assert.ok(Object.values(plain.prompts).every(prompt => !prompt.includes('Checkout')))
 })

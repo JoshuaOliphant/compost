@@ -77,8 +77,14 @@ yes/no question with a trigger readable from a diff and the incident it came fro
 Standards reviewer must answer whenever the trigger matches. The `REVIEW.md` at
 the root of the base (the branch the change merges into) when there is one, else compost's defaults,
 so a branch is never judged by its own edits to it; the defaults are what the `REVIEW.md`
-starter writes out. In code: `guide` and `checks` in `review-changes.js`.
+starter writes out. In code: `guide` in `scripts/review_diff/scope.py`, `checks` in `review-changes.js`.
 _Avoid_: review config, review rules, review policy.
+
+**Task sheet**: the facts a review agent (scope, reviewer, skeptic) is spawned with, one
+`Label: value` line each, using the labels its agent definition lists under Your task. It carries
+no rules: every rule lives in the agent's definition, so the workflow and a by-hand review send
+the same thing. In code: `task` in `review-changes.js`.
+_Avoid_: prompt template, brief.
 
 **Eval case**: one of a project's own merged changes re-posed as a task: its start commit, the
 request as the issue stated it, and the test files the change added or changed, held back from the
