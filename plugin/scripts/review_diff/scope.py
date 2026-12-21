@@ -14,7 +14,7 @@ from pathlib import Path
 
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-HEADING = re.compile(r"^##[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+HEADING = re.compile(r"^ {0,3}##[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 GUIDE_SECTIONS = {
     "failure": "failure",
     "minor cap": "minorCap",
@@ -69,9 +69,9 @@ def changed_ranges(diff: str) -> list[dict]:
 
 def sections(markdown: str) -> dict[str, str]:
     """Each `## ` heading's body, stripped, keyed by the heading in lower case without closing `#`s. As in CommonMark,
-    a heading inside a fenced block is body text: a fence opens with three or more backticks or tildes (not a backtick
-    run with another backtick after it, which is inline code) and closes only with a run of the same character at least
-    as long with nothing after it."""
+    a heading may be indented up to three spaces, and a heading inside a fenced block is body text: a fence opens with
+    three or more backticks or tildes (not a backtick run with another backtick after it, which is inline code) and
+    closes only with a run of the same character at least as long with nothing after it."""
     found: dict[str, list[str]] = {}
     current: list[str] | None = None
     fence = ""

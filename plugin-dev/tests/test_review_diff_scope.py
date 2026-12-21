@@ -216,13 +216,21 @@ def test_delta_pairs_a_file_renamed_since_the_last_round(repo):
     assert delta["changed"] == [{"file": "renamed.py", "lines": [[9, 9]]}]
 
 
-@pytest.mark.parametrize("heading", ["## Minor Cap", "## Minor cap ##", "##\tminor cap"])
-def test_guide_reads_a_heading_in_any_case_with_closing_hashes_or_a_tab(repo, heading):
+@pytest.mark.parametrize("heading", ["## Minor Cap", "## Minor cap ##", "##\tminor cap", "   ## Minor cap"])
+def test_guide_reads_a_heading_in_any_case_with_closing_hashes_a_tab_or_up_to_three_spaces_of_indent(repo, heading):
     (repo / "REVIEW.md").write_text(f"{heading}\n\n2\n")
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "guide")
     change(repo)
     assert scope.facts(repo, "HEAD~1", "HEAD")["guide"]["minorCap"] == 2
+
+
+def test_guide_reads_a_heading_indented_four_spaces_as_body_text(repo):
+    (repo / "REVIEW.md").write_text("    ## Minor cap\n\n2\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "guide")
+    change(repo)
+    assert scope.facts(repo, "HEAD~1", "HEAD")["guide"]["minorCap"] == 5
 
 
 def test_guide_reads_a_review_md_that_is_not_utf8(repo):
