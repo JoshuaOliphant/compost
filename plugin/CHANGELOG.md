@@ -2,11 +2,87 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.85.2] - 2026-12-19
+## [0.88.2] - 2026-12-21
 
 ### Changed
 
 - `/compost:review-changes` reads the spec through one `readSpec(text)` in the workflow script (OLI-569). It lists the AC-N, says which criteria a piece of text names, settles the reviewer's elsewhere entries against the repo under review, and lists the criteria nothing mapped. Reviews behave as before: every status string, refusal reason and skeptic prompt is unchanged. The placement, fence and heading rules are now tested directly on spec text, not through a whole workflow run.
+
+## [0.88.0] - 2026-12-21
+
+### Changed
+
+- `thin.py matrix` and `thin.py survivors` now plan their mutants with one shared planner and classify each run with one shared outcome rule (OLI-551). Each subcommand still decides for itself which lines to mutate and what runs a line no test covers. The coverage report's paths are made relative to the working directory once, for both subcommands, so a matrix row names its module by its relative path even when the report holds absolute ones. A journal written from absolute paths reruns those mutants instead of resuming them. Matrix's baseline now runs only the tests that some planned mutant runs, and a selection that plans no mutant returns before the baseline.
+- A `thin.py matrix` row whose run hung past its timeout is now marked `timed_out: true` instead of `crashed: true` (OLI-551). Every covering test still counts as its killer, so `verdict` reads it as before, and `--resume` keeps the row the way it keeps a crashed one.
+- Each row in `thin.py survivors`' `survivors` and `survived_strings` lists now carries `covering`: the tests its mutant ran against (OLI-551). For a changed line that no test covers, that is the whole suite, so the output grows with the suite's size.
+
+### Fixed
+
+- `thin.py matrix` prints an empty matrix and exits 0 when the selection plans no mutant, where it used to crash on a journal it never wrote (OLI-551). That happened for `--tests` naming no covered test, and with `--operators stock` on lines that only thin's own operators mutate.
+
+## [0.87.1] - 2026-12-20
+
+### Fixed
+
+- `prereg.py` takes the template's placeholders from its parsed values, not its raw text, so a bracketed word in a template comment is no longer one (OLI-222). The decoys comment's `none: <why>` had made `<why>` a placeholder, so a registration that wrote `none: <why>` in its decoys or controls, as `prereg.py` itself advises, failed `check` as still holding it.
+- `compost:finish` compares the remote's `refs/notes/compost-verify` with the local one after pushing it, and says "verify stamp not on the remote" under Risk when they differ (OLI-221). A notes push from a cloud session could print success and leave no ref on the remote, and the PR said nothing.
+
+### Changed
+
+- `compost:deeper-ask` says what it does when a skill other than `compost:spec` loads it: return the four answers to that skill and ask nothing (OLI-417).
+
+## [0.87.0] - 2026-12-20
+
+### Added
+
+- Every comment a run posts names the compost release that posted it (OLI-517). A `compost-version: <version>` line goes directly above the `compost-session: <id>` line that already ends each comment, and `frontier.py version` prints the version from the plugin's own `plugin.json` (exit 1 with the reason when the manifest is missing or has no version). Reading the session tag is unchanged. The README's list of what compost writes says so.
+
+## [0.86.3] - 2026-12-19
+
+### Fixed
+
+- `frontier.py` and `sift.py` read a Linear description's `Blocked by OLI-n` line, Linear's own `<issue label="OLI-n">` mention on it, and `OLI-n` bullets under a `## Blocked by` section as blockers, another team's identifiers included (OLI-586). Before, only `#n` counted, and an identifier blocked nothing.
+
+### Changed
+
+- `jev.py` and `jev_lint.py` take their bad-input exit code, 2, from `jevtools/registry.py`, beside `BadInput`, instead of each defining it (OLI-582). The code itself is unchanged.
+
+## [0.86.2] - 2026-12-19
+
+### Fixed
+
+- `scripts/gate_drift.py` reports an added line that the repo's own coverage config excludes as a coverage exclusion, as it already did for `pragma: no cover` (OLI-580). It reads every tracked `pyproject.toml`, `.coveragerc.toml`, `.coveragerc`, `setup.cfg` and `tox.ini` at the branch head, in coverage.py's own section order, for `exclude_lines`, `exclude_also`, and the pragma names `coverage-conditional-plugin` rules define. Before, a branch could mark more lines `# pragma: linux-only` and verify's gate-drift check listed nothing. A config coverage.py can't parse adds no patterns. A changed `.coveragerc.toml` is now a gate config change too.
+
+## [0.86.1] - 2026-12-19
+
+### Fixed
+
+- The Jev scripts and the skill-drift mod now decide the same server, model and key for every case in one shared table, `plugin/tests/jev-servers.ts` (OLI-549). The scripts used to send the placeholder where the mod sent the `typesafe_api_key` option: to this machine written as `127.1`, `0x7f.1`, `0177.0.0.1`, `2130706433` or with a trailing dot. They sent the option to `[::ffff:127.0.0.1]` on Python 3.13 and later, but the placeholder on 3.11 and 3.12. A base URL no parser reads, such as `http://[::1x]`, stopped them with an error. Now both read the host the way a URL parser does, and both send the placeholder to IPv4-mapped and zoned addresses. The key still goes only over HTTPS or to this machine.
+
+## [0.86.0] - 2026-12-19
+
+### Changed
+
+- `frontier.py` reads every tracker through a new `scripts/tracker.py`, which reads GitHub, GitLab, Linear snapshots and local files into one issue model and decides once per tracker what closed, sub-issue, blocker and parent mean (OLI-557). What `frontier.py issues` and `claim` print is unchanged for issues they already read correctly.
+- `sift.py` lists the backlog through `tracker.py` too, so it reads GitHub and Linear issues by the same rules as `frontier.py` and imports nothing from it (OLI-559).
+- One Linear snapshot shape serves `frontier.py` and `sift.py`: `issues` plus a `blockers` list of named blockers the snapshot holds for their state alone. `frontier.py` now reads `blockers`, so a Done blocker outside the sub-issues counts as done.
+- `sift.py` counts a Linear issue's `Blocked by #n` description lines as blockers, as `frontier.py` does, and notes a GitHub native sub-issue in another repo on stderr; its parent is still skipped as having sub-issues.
+- A Linear snapshot `sift.py` cannot parse is reported as `cannot read the Linear snapshot`, the words `frontier.py` uses.
+- A wrong `--snapshot` pairing (a snapshot with a tracker other than Linear, or Linear without one) makes `frontier.py` exit 2, as `sift.py` already did, instead of 1.
+
+### Fixed
+
+- `frontier.py` no longer reads a `Blocked by #n` line inside fenced code as a blocker. Both scripts strip fences with the same CommonMark reader as eval case capture, so inline code at a line's start opens no fence.
+- `frontier.py` lists a GitHub parent's native sub-issues, after the ones on its checklist; before, a parent without a checklist showed none. A sub-issue in another repo is left out, with a note on stderr.
+- `frontier.py` counts a Linear issue whose state type is `completed` or `canceled` as closed, whatever its state is named.
+- `frontier.py` counts a Linear sub-issue ticked on the parent's checklist as done before its pull request merges, in the `#n`, `OLI-n` and Linear's own `<issue label="OLI-n">` forms (OLI-129). Before, a landed and reviewed sub-issue kept everything it blocked blocked until the merge.
+
+
+## [0.85.2] - 2026-12-19
+
+### Changed
+
+- An eval trial reads its agent's stream-json transcript once, into a session: its cost, model, Claude Code version, and whether it ended cleanly, ended in an error, or printed no result (OLI-555). The run, the release stop and the recorded instrument read that session instead of reading the transcript file again, so a trial run without a transcripts folder still reports its model and whether its session broke. A line that can't be read is skipped the same way for the cost as for everything else. The scorer digest changes with this release, so a release row recorded before it is not compared with one recorded after.
 
 ## [0.85.1] - 2026-12-19
 

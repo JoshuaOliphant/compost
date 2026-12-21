@@ -363,6 +363,18 @@ def test_a_shell_redirect_in_the_scorer_is_not_a_template_placeholder():
     assert prereg.problems(data) == []
 
 
+def test_a_none_control_with_its_reason_word_is_not_a_template_placeholder():
+    data = prereg.tomllib.loads(VALID) | {"controls": ["none: <why>"]}
+    assert prereg.problems(data) == []
+
+
+def test_a_bracketed_word_in_a_template_comment_is_not_a_placeholder(tmp_path, monkeypatch):
+    template = tmp_path / "prereg-template.toml"
+    template.write_text('# Say "none: <why>" when there is none.\nquestion = "Does <change> help?"\n')
+    monkeypatch.setattr(prereg, "TEMPLATE", template)
+    assert prereg.template_placeholders() == {"<change>"}
+
+
 def test_check_refuses_a_prereg_that_does_not_exist(work_repo):
     code, said = run("check", work_repo / "missing.toml", "--subject-repo", work_repo)
     assert code == 2 and "can't read" in said

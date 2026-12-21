@@ -18,7 +18,7 @@ question would turn into a research project. Source: Felix Rieseberg, "How to be
 
 The four answers are facts, so find them rather than asking: the code, the logs, the running
 system, upstream docs ([read the running system](../../canon/read-the-running-system.md)). One or
-two lines each, shown to the user.
+two lines each, shown to the user, or returned to the skill that loaded this one.
 
 1. **What a professional would do that the request omits.** A method or practice, never a persona:
    "check how the existing limiter counts per key", not "think like a security engineer".
@@ -34,6 +34,9 @@ two lines each, shown to the user.
    exists, say so; do not invent one.
 
 ## Use the answers
+
+These apply when the user called this directly or through compost:spec; another skill that loads
+this one gets only the answers (below).
 
 - Ask once whether to adopt the deeper version, as one lettered question in the first interview
   round with your recommendation ([questions](../spec/references/questions.md)). Unattended, take the recommendation
@@ -53,6 +56,11 @@ When the user invokes this on a task of their own, not on a spec, show the four 
 rewritten request, and keep the original word for word above it. Ask which parts to adopt in one
 lettered question with your recommendation; with nobody to answer, adopt your recommendation and
 mark it `(assumed)`. Do not start the work: hand back the rewritten request.
+
+## Called from another skill
+
+When a skill other than compost:spec loads this one, return the four answers to that skill and ask
+nothing: the caller owns the question to the user.
 
 ## Called from compost:spec
 
