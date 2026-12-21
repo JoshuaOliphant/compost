@@ -151,3 +151,27 @@ batch label, built by `compost:implement` to one draft pull request. One is open
 later pass resumes one left unfinished.
 In code: `sift.py`'s `batch` rows.
 _Avoid_: sweep, sprint.
+
+**Covering tests**: the tests one mutant runs against. For a line that coverage credits to tests,
+they are the tests that ran it. For a line no test runs, such as a constant set at import, they are
+a fallback: the module's selected tests for `thin.py matrix`, the whole suite for `thin.py survivors`.
+In code: `Mutant.covering`, and `covering` in a matrix or survivor row.
+_Avoid_: killers (those are the covering tests that failed), affected tests.
+
+**Outcome**: what one mutant's run came to: `killed` (with the tests that failed), `survived`,
+`timed_out`, or `crashed` (no report, or a collection error). A timeout or a crash is no test's
+verdict: matrix credits it to every covering test, and survivors counts it apart from kills.
+In code: `thin.py`'s `Outcome` and `outcome_of()`.
+_Avoid_: result, status, verdict (that is `thin.py verdict`'s keep / redundant / kills-nothing).
+
+**Tracker**: the issue tracker a repo records in `docs/agents/issue-tracker.md`: GitHub, GitLab,
+Linear, or local files. Scripts read it through one adapter per tracker, each deciding what closed,
+sub-issue, blocker, and parent mean there, so neither `frontier.py` nor `sift.py` parses an issue body.
+In code: `tracker.py`, its `open_tracker`, `TRACKERS` and `Backlog`.
+_Avoid_: forge (a tracker that is not a forge exists), backend, provider.
+
+**Snapshot**: the JSON a session writes from the Linear connector's answers so a script can read
+Linear, which only MCP reaches. One shape serves `frontier.py` and `sift.py`. A moment in time:
+written fresh before each run. Its shape is in `compost:setup`'s Linear reference.
+In code: `tracker.py`'s Linear adapter.
+_Avoid_: export, dump, cache.

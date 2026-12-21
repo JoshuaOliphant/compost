@@ -5,7 +5,6 @@ import type { EngineInterface, Register, SessionMessage } from 'claude-code'
 import judgments from './skill-drift-judgments'
 
 // The TypeSafe SDK's variables, read the way scripts/jevtools/core.py reads them, so Ollaya's setup covers the hook too.
-// tests/test_skill_drift_mod.py holds these constants equal to core.py's.
 const TYPESAFE_URL = 'https://api.typesafe.ai'
 const DEFAULT_MODEL = 'jev-latest'
 const LOCAL_KEY = 'local'
@@ -33,7 +32,7 @@ export type Hit = {
 type Watched = { skill: string; text: string; trace: string; prompt: string; turn: string }
 export type Server = { url: string; model: string; key: string }
 
-// Mirrors carries_key in scripts/jevtools/core.py: the option's key goes only over HTTPS or to this machine.
+// The option's key goes only over HTTPS or to this machine, as in scripts/jevtools/core.py.
 function carriesKey(url: string): boolean {
   let parsed: URL
   try {
@@ -53,6 +52,7 @@ export function keyFrom(options: Parameters<Register>[1] | undefined): string | 
   return typeof option === 'string' && option ? option : undefined
 }
 
+// tests/jev-servers.ts holds the cases this and core.py's server_for both meet.
 export function serverFor(base: string | undefined, chosen: string | undefined, key: string | undefined): Server | undefined {
   const url = (base || TYPESAFE_URL).replace(/\/+$/, '')
   const model = chosen || DEFAULT_MODEL
@@ -65,7 +65,7 @@ async function server($: EngineInterface, key: string | undefined): Promise<Serv
   return serverFor(base, chosen, key)
 }
 
-async function nouls($: EngineInterface, target: Server, state: unknown, questions: Record<string, string>) {
+export async function nouls($: EngineInterface, target: Server, state: unknown, questions: Record<string, string>) {
   const response = await $.http.fetch(`${target.url}/v1/systemone`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${target.key}`, 'Content-Type': 'application/json' },

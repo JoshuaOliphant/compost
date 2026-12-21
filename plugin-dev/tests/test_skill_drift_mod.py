@@ -1,5 +1,5 @@
 # ABOUTME: Runs compost's hooks module engine tests (skill-drift, architecture-review) and validation from pytest, so CI's one test command covers them.
-# ABOUTME: Also checks the judgments file stays plain JSON, every skill fits the hook's SKILL_CHARS, and its server, model and key constants match jevtools.core.
+# ABOUTME: Also checks the judgments file stays plain JSON, every skill fits the hook's SKILL_CHARS, and it reads the variables and option jevtools.core reads.
 import os
 import re
 import shutil
@@ -40,16 +40,12 @@ def test_the_live_eval_asks_the_step_questions_the_hook_asks():
     assert 'step 1 of that skill, "Read the trail"' in picking_up["step 3"]
 
 
-def test_the_hook_targets_the_same_server_model_and_placeholder_key_as_core():
-    """The hook cannot import core.py, so its copy of the Ollaya rules is held equal here."""
+def test_the_hook_reads_the_variables_and_option_core_reads():
+    """tests/jev-servers.ts holds what the hook and core.py decide from these; no row can name where they come from."""
     source = (PLUGIN_ROOT / "hooks" / "skill-drift.ts").read_text()
-    constants = dict(re.findall(r"^const (\w+) = '([^']*)'$", source, re.MULTILINE))
-    assert constants["TYPESAFE_URL"] == core.TYPESAFE_URL
-    assert constants["DEFAULT_MODEL"] == core.DEFAULT_MODEL
-    assert constants["LOCAL_KEY"] == core.LOCAL_KEY
     for variable in (core.BASE_URL_VAR, core.MODEL_VAR):
         assert f"$.env.get('{variable}')" in source
-    assert constants["KEY_OPTION"] == core.OPTION
+    assert f"const KEY_OPTION = '{core.OPTION}'" in source
 
 
 def test_every_compost_skill_reaches_jev_whole():

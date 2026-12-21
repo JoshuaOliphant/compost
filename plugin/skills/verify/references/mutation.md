@@ -42,7 +42,8 @@ uv run --with cosmic-ray python ${CLAUDE_PLUGIN_ROOT}/scripts/thin.py survivors 
   --base "$base" --paths <source dirs> --pytest-args "-q -p no:cacheprovider --no-cov" > "$T/survivors.json"
 ```
 
-It prints JSON: `survivors` (each with `module`, `line`, `operator`, and the `mutated` line) and the
+It prints JSON: `survivors` (each with `module`, `line`, `operator`, the `mutated` line, and the `covering`
+tests it ran against) and the
 counts of `changed_lines`, `mutants`, `killed`, `survived`, `timeouts` and `crashed`, and `score`: the
 share of tried mutants that were killed, with survivors, string survivors and timeouts as misses and crashes left
 out, or null when none were tried. An eval that grades tests by mutation score reads that field. It exits 0 when
