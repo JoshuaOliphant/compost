@@ -14,6 +14,12 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 - The scope agent's fallback of reading hunk headers and the default guide by hand. When `scope.py` fails, or the scope result has no guide, the review stops and returns the problem.
 - The rule prose the workflow restated in its prompts and schema descriptions, and the tests that pinned that prose across files.
 
+## [0.88.1] - 2026-12-21
+
+### Changed
+
+- `evalcases` reads each file at a full commit sha (a case's `testing.md`, its held-back tests and their modes) from git once per run instead of once per gate lookup, trial and control (OLI-612). Refs, short shas, and a file the commit doesn't have are still read afresh each time, so a `testing.md` that falls back to the working tree's copy still sees edits made during the run.
+
 ## [0.88.0] - 2026-12-21
 
 ### Changed

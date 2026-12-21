@@ -2,13 +2,15 @@
 # ABOUTME: test files it added or changed; a test-less change leaves a note; capture never writes into the project.
 import io
 import json
+import shutil
+from pathlib import Path
 
 import evalcases
 import pytest
 from casetools import store
 from casetools import capture as capturing
 from casetools.capture import capture
-from conftest import run_git
+from conftest import hide_objects, run_git
 
 
 def cli(repo, *args):
@@ -144,3 +146,33 @@ def test_list_shows_each_case_with_its_source(case_repo, request_file):
     assert f"{case_repo.merge[:12]}: captured  [OLI-9; 3 held-back files]" in said
     assert f"{case_repo.breaks_gate[:12]}: captured  [PR 11; 1 held-back files]" in said
     assert json.loads(cli(case_repo.path, "funnel")[1])["awaiting_check"] == 2
+
+
+def test_oli612_ac1_a_file_at_a_full_sha_is_read_from_git_once(case_repo):
+    first = capturing.doc_at(case_repo.path, case_repo.merge)
+    (case_repo.path / capturing.TESTING_DOC).write_text("the working tree's copy\n")
+    hide_objects(case_repo.path)
+    assert "Gates" in first and capturing.doc_at(case_repo.path, case_repo.merge) == first
+
+
+@pytest.mark.parametrize("named", ["ref", "short sha", "missing file"])
+def test_oli612_ac2_a_ref_a_short_sha_or_a_missing_file_is_read_afresh(case_repo, named):
+    path = "NOTES-AT-FIX.md" if named == "missing file" else capturing.TESTING_DOC
+    commit = {"ref": "HEAD", "short sha": case_repo.merge[:12], "missing file": case_repo.merge}[named]
+    (case_repo.path / path).write_text("first copy\n")
+    capturing.doc_at(case_repo.path, commit, path)
+    (case_repo.path / path).write_text("second copy\n")
+    hide_objects(case_repo.path)
+    assert capturing.doc_at(case_repo.path, commit, path) == "second copy\n"
+
+
+def test_oli612_ac2_a_commit_fetched_after_a_failed_read_is_read_from_git(case_repo, tmp_path):
+    other = Path(shutil.copytree(case_repo.path, tmp_path / "other", symlinks=True))
+    (other / "NOTES-AT-FIX.md").write_text("committed copy\n")
+    run_git(other, "add", "NOTES-AT-FIX.md")
+    run_git(other, "commit", "-q", "-m", "notes")
+    sha = run_git(other, "rev-parse", "HEAD")
+    (case_repo.path / "NOTES-AT-FIX.md").write_text("the working tree's copy\n")
+    assert capturing.doc_at(case_repo.path, sha, "NOTES-AT-FIX.md") == "the working tree's copy\n"
+    run_git(case_repo.path, "fetch", "-q", str(other), "HEAD")
+    assert capturing.doc_at(case_repo.path, sha, "NOTES-AT-FIX.md") == "committed copy\n"
