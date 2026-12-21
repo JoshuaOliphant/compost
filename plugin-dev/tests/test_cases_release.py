@@ -462,7 +462,7 @@ def test_oli489_ac28_a_trial_whose_session_broke_stops_the_run_and_writes_no_row
 def test_oli489_ac28_a_trial_that_timed_out_is_a_result_and_the_run_goes_on(ready, plugin_checkout):
     pin(ready, ready.a, ready.b)
     ready.agent.plan("0.5 solve slow", "0.5 solve")
-    code, said = run_release(ready, plugin_checkout("0.1.0"), "--n", "1", "--timeout", "2")
+    code, said = run_release(ready, plugin_checkout("0.1.0"), "--n", "1", "--timeout", "0.5")
     assert code == evalcases.OK and ready.agent.ran() == 2 and "stopped at a trial" not in said
     (row,) = store.load_history(ready.folder)
     assert (row["trials"], row["solved"], row["timeouts"]) == (2, 1, 1)
