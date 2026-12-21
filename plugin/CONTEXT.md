@@ -33,8 +33,15 @@ _Avoid_: business rule, policy (those change; an invariant doesn't), constraint.
 review, by naming that repo on the line defining the criterion, before its id, or in a heading over
 that line. The Spec reviewer lists it
 instead of judging it, and the other repo's review judges it. In code: `elsewhere` in
-`review-changes.js`.
+`review-changes.js`, settled by `readSpec(...).placeElsewhere`.
 _Avoid_: out-of-scope AC, cross-repo AC.
+
+**Defining line**: the spec line where an AC-N is defined: the line it leads, after list or heading
+markup only, or the line where its id is followed by a colon. Without one, its first mention outside a
+code fence, and when every mention is inside a fence (sample output), the first of those. Only this line,
+before the id, and the headings over it can place an elsewhere criterion.
+In code: `definitionOf` inside `readSpec` in `review-changes.js`.
+_Avoid_: AC line, criterion header.
 
 **Core docs**: the few docs that hold what code can't say: `README.md`, `AGENTS.md`
 (or `CLAUDE.md`), `CONTEXT.md` (and `CONTEXT-MAP.md`), `CHANGELOG.md`, `docs/adr/`, `docs/agents/`, plus what a repo lists in `docs/agents/docs.md`. Checked by `compost:prune`, fixed in
