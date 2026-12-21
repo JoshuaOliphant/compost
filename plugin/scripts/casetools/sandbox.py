@@ -13,6 +13,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
+from casetools.at_commit import once_at_commit
 from casetools.store import Case, git
 
 UPLOAD_PACK = "git -c uploadpack.allowAnySHA1InWant=true upload-pack"
@@ -102,9 +103,16 @@ def remove(root: Path) -> None:
 
 
 def fixed_content(repo: Path, case: Case, path: str) -> bytes:
-    return subprocess.run(
-        ["git", "-C", str(repo), "show", f"{case.fix}:{path}"], check=True, capture_output=True
-    ).stdout
+    return once_at_commit(
+        repo,
+        case.fix,
+        f"blob:{path}",
+        lambda: (
+            subprocess.run(
+                ["git", "-C", str(repo), "show", f"{case.fix}:{path}"], check=True, capture_output=True
+            ).stdout
+        ),
+    )
 
 
 def stage_tests(clone: Path, repo: Path, case: Case, only: list[str] | None = None) -> None:
@@ -117,7 +125,9 @@ def stage_tests(clone: Path, repo: Path, case: Case, only: list[str] | None = No
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(fixed_content(repo, case, path))
-        entry = git(repo, "ls-tree", "--full-tree", case.fix, "--", path)
+        entry = once_at_commit(
+            repo, case.fix, f"ls-tree:{path}", lambda: git(repo, "ls-tree", "--full-tree", case.fix, "--", path)
+        )
         target.chmod(0o755 if entry.startswith("100755") else 0o644)
 
 
