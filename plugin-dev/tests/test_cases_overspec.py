@@ -4,7 +4,7 @@ import io
 
 import evalcases
 import pytest
-from casetools import overspec
+from casetools import overspec, rules
 from casetools.capture import capture
 from casetools.sandbox import clone_at, fix_patch
 from casetools.store import load_case, save_case, store_dir
@@ -37,6 +37,15 @@ def test_ac7_a_test_the_request_never_asked_for_is_flagged_with_its_output(case_
     assert "5.0" in case.flagged[0]["output"] and case.flagged[0]["check"].startswith("Suite")
     attempt_event = next(event for event in case.history if event["kind"] == "attempt")
     assert attempt_event["detail"]["cost_usd"] == 1.25 and attempt_event["detail"]["solved"] is False
+
+
+def test_ac7_attribution_judges_by_the_rules_the_trial_read(case_repo, stub_agent, monkeypatch):
+    case = healthy(case_repo)
+    reads = []
+    read = rules.Rules.read.__func__
+    monkeypatch.setattr(rules.Rules, "read", classmethod(lambda cls, *args: reads.append(args) or read(cls, *args)))
+    overspec.flag_overspec(case_repo.path, case, [stub_agent(attempt(case_repo, case, ONE_PLACE))], 30)
+    assert [entry["test"] for entry in case.flagged] == ["tests/test_fmt.py"] and len(reads) == 1
 
 
 @pytest.mark.parametrize(("source", "state"), [("issue", "admitted"), ("pr-description", "review")])
@@ -76,13 +85,6 @@ def test_ac7_an_attempt_that_fails_on_its_own_goes_to_review_with_no_test_blamed
     assert (case.state, case.flagged) == ("review", [])
     noted = [event["detail"] for event in case.history if event["kind"] in ("attempt", "overspec")]
     assert any(why in str(detail) for detail in noted)
-
-
-def test_held_back_files_not_named_like_tests_are_support(case_repo):
-    case = healthy(case_repo)
-    assert overspec.test_modules(case) == ["tests/test_calc.py", "tests/test_fmt.py"]
-    case.tests = ["tests/support.py"]
-    assert overspec.test_modules(case) == ["tests/support.py"]
 
 
 def in_review(case_repo, stub_agent):

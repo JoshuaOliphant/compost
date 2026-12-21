@@ -33,8 +33,15 @@ _Avoid_: business rule, policy (those change; an invariant doesn't), constraint.
 review, by naming that repo on the line defining the criterion, before its id, or in a heading over
 that line. The Spec reviewer lists it
 instead of judging it, and the other repo's review judges it. In code: `elsewhere` in
-`review-changes.js`.
+`review-changes.js`, settled by `readSpec(...).placeElsewhere`.
 _Avoid_: out-of-scope AC, cross-repo AC.
+
+**Defining line**: the spec line where an AC-N is defined: the line it leads, after list or heading
+markup only, or the line where its id is followed by a colon. Without one, its first mention outside a
+code fence, and when every mention is inside a fence (sample output), the first of those. Only this line,
+before the id, and the headings over it can place an elsewhere criterion.
+In code: `definitionOf` inside `readSpec` in `review-changes.js`.
+_Avoid_: AC line, criterion header.
 
 **Core docs**: the few docs that hold what code can't say: `README.md`, `AGENTS.md`
 (or `CLAUDE.md`), `CONTEXT.md` (and `CONTEXT-MAP.md`), `CHANGELOG.md`, `docs/adr/`, `docs/agents/`, plus what a repo lists in `docs/agents/docs.md`. Checked by `compost:prune`, fixed in
@@ -85,6 +92,15 @@ agent and used with the repo's gates to judge an attempt. Kept outside the repos
 `compost:finish`, counted only once `admitted` (healthy, its controls passing, its flagged tests
 ruled on). In code: `casetools.store.Case`, driven by `scripts/evalcases.py`.
 _Avoid_: task, benchmark, fixture.
+
+**Judging rules**: what an eval case is scored by. They are read from `docs/agents/testing.md` as it
+stood at the case's fix commit: the setup step, the gates, the held-back test command and the test
+directories. When that commit has no testing.md, they come from the working tree's copy. When its
+copy has no `Held-back tests:` line, that line comes from the working tree. Every verdict on the case
+comes from one judge built on them: whether an attempt solves it, whether it is healthy, whether the
+grader's controls hold, and which held-back file a failing attempt fails on. In code:
+`casetools.rules.Rules` and `casetools.judge.Judge`.
+_Avoid_: scoring config, grader settings.
 
 **Reference set**: the admitted eval cases pinned for measuring releases, each recorded with a digest
 of its request, start commit and held-back tests. A release run measures only these, so cases

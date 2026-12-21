@@ -870,9 +870,6 @@ test('a clean Spec review maps every AC-N in the spec, and one that leaves an AC
   const inPassing = { ...BLOCKER, claim: 'CSV is not escaped', evidence: 'AC-2 at #7; app/export.py:12' }
   const incidental = await run({ issue: 7 }, reviewers({ scope, spec: { findings: [inPassing], checked: [all[0], all[2]] } }))
   assert.equal(incidental.result.spec.status, 'failed: the reviewer did not map AC-2 to the code', 'an AC-N quoted only in evidence is not mapped')
-
-  const prefixOnly = await run({ issue: 7 }, reviewers({ scope, spec: { findings: [], checked: all.slice(1) } }))
-  assert.equal(prefixOnly.result.spec.status, 'failed: the reviewer did not map AC-1 to the code', 'AC-10 does not map AC-1')
 })
 
 const SPLIT_SPEC = '## In notes-fork\n\n### 1. Export\n\n#### AC-1: Given a list, When exported, Then a CSV downloads\n\n## In agent-plugins\n\n### 2. Skill\n\n#### AC-2: Given the export skill, When loaded, Then it lists CSV\n- notes-web: AC-3: Given the web view, Then a webhook fires'
@@ -907,82 +904,97 @@ test('an AC-N the spec places in another repo is listed as not verifiable here, 
   assert.match(small.prompts['Light reviewer'], /^Repo: JoshuaOliphant\/notes-fork$/m)
 })
 
-test('the spec places an AC-N elsewhere only on its own line before its id or in a heading over it', async () => {
-  const placed = [
-    [{ ac: 'AC-2', repo: 'Agent-Plugins' }, 'a heading over the AC-N, any case'],
-    [{ ac: 'ac-2 ', repo: 'agent-plugins' }, 'the AC-N id in any case or spacing'],
-    [{ ac: 'AC-3', repo: 'notes-web' }, 'its own line before its id'],
-  ]
-  for (const [entry, why] of placed) {
-    const ac = entry.ac.trim().toUpperCase()
-    const checked = AC3_CHECKED.filter(item => !item.item.startsWith(ac))
-    const elsewhere = ac === 'AC-2' ? [entry] : [ELSEWHERE, entry]
-    const { result } = await run({ issue: 7 }, reviewers({ scope: SPLIT_SCOPE, spec: { findings: [], checked, elsewhere } }))
-    assert.equal(result.complete, true, why)
-  }
-  const refused = [
-    [{ ac: 'AC-3', repo: 'web' }, 'AC-3', 'the spec does not place it in web (on its defining line before its id, or in a heading over that line)'],
-    [{ ac: 'AC-3', repo: 'notes' }, 'AC-3', 'the spec does not place it in notes (on its defining line before its id, or in a heading over that line)'],
-    [{ ac: 'AC-1', repo: 'agent-plugins' }, 'AC-1', 'the spec does not place it in agent-plugins (on its defining line before its id, or in a heading over that line)'],
-    [{ ac: 'AC-2', repo: 'agent.plugins' }, 'AC-2', 'the spec does not place it in agent.plugins (on its defining line before its id, or in a heading over that line)'],
-    [{ ac: 'AC-2', repo: ' ' }, 'AC-2', 'it names no repo'],
-    [{ ac: 'AC-2', repo: 'notes-fork' }, 'AC-2', 'notes-fork is the repo under review'],
-    [{ ac: 'AC-2', repo: 'upstream/NOTES-FORK' }, 'AC-2', 'upstream/NOTES-FORK is the repo under review'],
-  ]
-  for (const [entry, ac, why] of refused) {
-    const checked = AC3_CHECKED.filter(item => !item.item.startsWith(ac))
-    const elsewhere = ac === 'AC-2' ? [entry] : [ELSEWHERE, entry]
-    const { result } = await run({ issue: 7 }, reviewers({ scope: SPLIT_SCOPE, spec: { findings: [], checked, elsewhere } }))
-    const note = ac === 'AC-2' ? '' : '; not verifiable here: AC-2 (agent-plugins)'
-    assert.equal(result.spec.status, `failed: the reviewer did not map ${ac} to the code (refused ${ac} elsewhere: ${why})${note}`, why)
-    assert.equal(result.complete, false)
-  }
-  const later = { ...SPLIT_SCOPE, spec: { ...SPLIT_SCOPE.spec, text: '## In agent-plugins\n#### AC-2: two\n## In notes-fork\n#### AC-1: one' } }
-  const sibling = await run({ issue: 7 }, reviewers({ scope: later, spec: { findings: [], checked: [{ item: 'spec read', at: 'docs/spec.md:1' }], elsewhere: [ELSEWHERE, { ac: 'AC-1', repo: 'agent-plugins' }] } }))
-  assert.match(sibling.result.spec.status, /refused AC-1 elsewhere: the spec does not place it in agent-plugins/, 'a heading closed by a later one of its level does not place what follows')
+test('a refusal and the repos that hold elsewhere criteria reach the Spec status, even on a failed axis', async () => {
+  const unknownRepo = await run({ issue: 7 }, reviewers({ scope: { ...SPLIT_SCOPE, repo: '' }, spec: { findings: [], checked: AC3_CHECKED, elsewhere: [ELSEWHERE] } }))
+  assert.equal(unknownRepo.result.spec.status, 'failed: the reviewer did not map AC-2 to the code (refused AC-2 elsewhere: the repo under review is unknown)')
+  assert.match(unknownRepo.prompts['Spec reviewer'], /^Repo: unknown$/m, 'the reviewer is told the repo is unknown, not left without the fact')
+  const oneRepo = { ...SPLIT_SCOPE, spec: { ...SPLIT_SCOPE.spec, text: '## In agent-plugins\n#### AC-1: one\n#### AC-2: two' } }
+  const grouped = await run({ issue: 7 }, reviewers({ scope: oneRepo, spec: { findings: [], checked: [], elsewhere: [{ ac: 'AC-1', repo: 'agent-plugins' }, { ac: 'AC-2', repo: 'Agent-Plugins' }] } }))
+  assert.equal(grouped.result.spec.status, 'failed: the reviewer returned no findings and no record of what it checked; not verifiable here: AC-1, AC-2 (agent-plugins)', 'elsewhere is no record of what was checked, and a failed axis still says what lives elsewhere')
+})
 
+// Compiles top-level functions of the workflow from its source, each from its declaration to the `}` that closes it at column 0.
+function declared(...names) {
+  const bodies = names.map(name => source.match(new RegExp(`^function ${name}\\([^]*?\\n}\\n`, 'm'))[0])
+  return new Function(`${bodies.join('\n')}\nreturn { ${names.join(', ')} }`)()
+}
+const { readSpec } = declared('fencedLineSet', 'readSpec')
+const HERE = 'JoshuaOliphant/notes-fork'
+const NOT_PLACED = repo => `the spec does not place it in ${repo} (on its defining line before its id, or in a heading over that line)`
+
+test('a spec reading lists each AC-N once, in order of first appearance', () => {
+  const unplaced = reading => reading.unmapped([], reading.placeElsewhere([], HERE))
+  assert.deepEqual(unplaced(readSpec('As a user (see AC-2)\n#### AC-1: one, unlike AC-2\n#### AC-10: ten\n#### AC-2: two')), ['AC-2', 'AC-1', 'AC-10'])
+  assert.deepEqual(unplaced(readSpec('')), [])
+  assert.deepEqual(unplaced(readSpec(undefined)), [])
+})
+
+test('an AC-N is named only by its whole id, in its own case', () => {
+  const reading = readSpec('AC-1: one\nAC-2: two\nAC-10: ten')
+  for (const [mention, ids] of [
+    ['AC-10 met by test_unicode', ['AC-10']],
+    ['AC-1 and AC-2 met', ['AC-1', 'AC-2']],
+    ['ac-1 met', []],
+    ['AC-1x met', []],
+    ['CSV is not escaped', []],
+  ]) assert.deepEqual(reading.namedIn(mention), ids, mention)
+})
+
+test('an AC-N is unmapped until a mention names it or the spec places it elsewhere', () => {
+  const reading = readSpec('## In agent-plugins\n#### AC-2: two\n## In notes-fork\n#### AC-1: one\n#### AC-10: ten')
+  const placement = reading.placeElsewhere([ELSEWHERE], HERE)
+  assert.deepEqual(reading.unmapped(['AC-10 met by test_unicode'], placement), ['AC-1'], 'AC-10 does not map AC-1, and AC-2 lives elsewhere')
+  assert.deepEqual(reading.unmapped([], reading.placeElsewhere([], HERE)), ['AC-2', 'AC-1', 'AC-10'])
+  assert.deepEqual(reading.unmapped(['AC-1 met', 'AC-10 met'], placement), [])
+})
+
+test('the spec places an AC-N elsewhere only on its defining line before its id or in a heading over it', () => {
+  const split = readSpec(SPLIT_SPEC)
+  for (const [entry, accepted, why] of [
+    [{ ac: 'AC-2', repo: 'Agent-Plugins' }, { ac: 'AC-2', repo: 'Agent-Plugins' }, 'a heading over the AC-N, any case'],
+    [{ ac: 'ac-2 ', repo: 'agent-plugins' }, ELSEWHERE, 'the AC-N id in any case or spacing'],
+    [{ ac: 'AC-3', repo: 'notes-web' }, { ac: 'AC-3', repo: 'notes-web' }, 'its own line before its id'],
+  ]) assert.deepEqual(split.placeElsewhere([entry], HERE), { accepted: [accepted], refused: {}, note: `${accepted.ac} (${accepted.repo})` }, why)
+
+  for (const [entry, why] of [
+    [{ ac: 'AC-3', repo: 'web' }, NOT_PLACED('web')],
+    [{ ac: 'AC-3', repo: 'notes' }, NOT_PLACED('notes')],
+    [{ ac: 'AC-1', repo: 'agent-plugins' }, NOT_PLACED('agent-plugins')],
+    [{ ac: 'AC-2', repo: 'agent.plugins' }, NOT_PLACED('agent.plugins')],
+    [{ ac: 'AC-2', repo: ' ' }, 'it names no repo'],
+    [{ ac: 'AC-2', repo: 'notes-fork' }, 'notes-fork is the repo under review'],
+    [{ ac: 'AC-2', repo: 'upstream/NOTES-FORK' }, 'upstream/NOTES-FORK is the repo under review'],
+  ]) assert.deepEqual(split.placeElsewhere([entry], HERE), { accepted: [], refused: { [entry.ac]: why }, note: '' }, why)
+  assert.deepEqual(split.placeElsewhere([ELSEWHERE], '').refused, { 'AC-2': 'the repo under review is unknown' })
+
+  const refusedAc1 = (text, why) => assert.deepEqual(readSpec(text).placeElsewhere([{ ac: 'AC-1', repo: 'agent-plugins' }], HERE).refused, { 'AC-1': NOT_PLACED('agent-plugins') }, why)
+  refusedAc1('## In agent-plugins\n#### AC-2: two\n## In notes-fork\n#### AC-1: one', 'a heading closed by a later one of its level does not place what follows')
   const fenced = '## In notes-fork\n```sh\n# install agent-plugins first\n```\n~~~~\n## In agent-plugins\n```\n~~~~\n#### AC-1: one\n## In agent-plugins\n````md\n# notes-fork\n````\n#### AC-2: two'
-  const fence = { ...SPLIT_SCOPE, spec: { ...SPLIT_SCOPE.spec, text: fenced } }
-  const comment = await run({ issue: 7 }, reviewers({ scope: fence, spec: { findings: [], checked: [{ item: 'spec read', at: 'docs/spec.md:1' }], elsewhere: [ELSEWHERE, { ac: 'AC-1', repo: 'agent-plugins' }] } }))
-  assert.match(comment.result.spec.status, /refused AC-1 elsewhere: the spec does not place it in agent-plugins/, 'a "# " line inside a ``` or ~~~ fence is not a heading')
-  const notPlaced = [
+  refusedAc1(fenced, 'a "# " line inside a ``` or ~~~ fence is not a heading')
+  assert.deepEqual(readSpec(fenced).placeElsewhere([ELSEWHERE], HERE).accepted, [ELSEWHERE], 'a real heading outside any fence still places the AC-N under it')
+  for (const [text, why] of [
     ['## In notes-fork\n````\n```\n## In agent-plugins\n````\n#### AC-1: one', 'a shorter run of the fence character does not close it'],
     ['## In notes-fork\n```\n~~~\n## In agent-plugins\n```\n#### AC-1: one', 'a run of the other fence character does not close it'],
     ['## In notes-fork\n1. Install:\n\n    ```sh\n    # install agent-plugins\n    ```\n#### AC-1: one', 'a "# " line indented four spaces (an indented fence or code block) is not a heading'],
     ['## In agent-plugins\n```npm i``` first\n## In notes-fork\n#### AC-1: one', 'a backtick run with a backtick after it is inline code, not a fence that hides the headings below'],
     ['## In agent-plugins\n```\nAC-1: passed\n```\n## In notes-fork\n#### AC-1: one', 'an AC id in a fence (sample output) is not where the AC-N is defined'],
     ['## In notes-fork\n```\n# agent-plugins\nAC-1: passed\n```', 'an AC id found only in a fence is still placed by the headings over the fence, not the comment in it'],
-  ]
-  for (const [text, why] of notPlaced) {
-    const scope = { ...SPLIT_SCOPE, spec: { ...SPLIT_SCOPE.spec, text } }
-    const { result } = await run({ issue: 7 }, reviewers({ scope, spec: { findings: [], checked: [{ item: 'spec read', at: 'docs/spec.md:1' }], elsewhere: [{ ac: 'AC-1', repo: 'agent-plugins' }] } }))
-    assert.match(result.spec.status, /refused AC-1 elsewhere: the spec does not place it in agent-plugins/, why)
-  }
-  const real = await run({ issue: 7 }, reviewers({ scope: fence, spec: { findings: [], checked: [{ item: 'AC-1 met', at: 'tests/t.py:1' }], elsewhere: [ELSEWHERE] } }))
-  assert.equal(real.result.complete, true, 'a real heading outside any fence still places the AC-N under it')
+  ]) refusedAc1(text, why)
 
-  const crossRef = { ...SPLIT_SCOPE, spec: { ...SPLIT_SCOPE.spec, text: 'As a user (see AC-2, AC-3)\n## In notes-fork\n#### AC-1: keeps AC-2 and AC-3 working\n## Elsewhere\n- **AC-2** in agent-plugins? no: two\n- web-ui: AC-3: three' } }
+  const crossRef = readSpec('As a user (see AC-2, AC-3)\n## In notes-fork\n#### AC-1: keeps AC-2 and AC-3 working\n## Elsewhere\n- **AC-2** in agent-plugins? no: two\n- web-ui: AC-3: three')
   const crossElsewhere = [{ ac: 'AC-2', repo: 'Elsewhere' }, { ac: 'AC-3', repo: 'web-ui' }]
-  const defined = await run({ issue: 7 }, reviewers({ scope: crossRef, spec: { findings: [], checked: [{ item: 'AC-1 met', at: 'tests/t.py:1' }], elsewhere: crossElsewhere } }))
-  assert.equal(defined.result.complete, true, 'placement is read where the AC-N is defined (leading its line, or followed by a colon), not where it is first mentioned')
+  assert.deepEqual(crossRef.placeElsewhere(crossElsewhere, HERE).accepted, crossElsewhere, 'placement is read where the AC-N is defined (leading its line, or followed by a colon), not where it is first mentioned')
+})
 
-  const unknownRepo = await run({ issue: 7 }, reviewers({ scope: { ...SPLIT_SCOPE, repo: '' }, spec: { findings: [], checked: AC3_CHECKED, elsewhere: [ELSEWHERE] } }))
-  assert.equal(unknownRepo.result.spec.status, 'failed: the reviewer did not map AC-2 to the code (refused AC-2 elsewhere: the repo under review is unknown)')
-  assert.match(unknownRepo.prompts['Spec reviewer'], /^Repo: unknown$/m, 'the reviewer is told the repo is unknown, not left without the fact')
-
+test('a placement lists each AC-N once, keeps its first refusal, and notes the accepted ones grouped by repo', () => {
+  const split = readSpec(SPLIT_SPEC)
   const noise = [{ ac: 'AC-2', repo: 'notes-fork' }, ELSEWHERE, { ...ELSEWHERE, repo: 'AGENT-PLUGINS' }, { ac: 'AC-2)', repo: 'agent-plugins' }, { ac: 'AC-9', repo: 'x' }, null]
-  const deduped = await run({ issue: 7 }, reviewers({ scope: SPLIT_SCOPE, spec: { findings: [], checked: AC3_CHECKED, elsewhere: noise } }))
-  assert.deepEqual(deduped.result.spec.elsewhere, [ELSEWHERE], 'an AC-N is listed once; an id the spec lacks, regex characters and all, not at all')
-  const firstReason = await run({ issue: 7 }, reviewers({ scope: SPLIT_SCOPE, spec: { findings: [], checked: AC3_CHECKED, elsewhere: [{ ac: 'AC-2', repo: 'notes-fork' }, { ac: 'AC-2', repo: '' }] } }))
-  assert.match(firstReason.result.spec.status, /refused AC-2 elsewhere: notes-fork is the repo under review\)$/, 'the first refusal is the one reported')
-
-  const twoRepos = await run({ issue: 7 }, reviewers({ scope: SPLIT_SCOPE, spec: { findings: [], checked: SPEC_CHECKED, elsewhere: [ELSEWHERE, { ac: 'AC-3', repo: 'notes-web' }] } }))
-  assert.match(twoRepos.result.spec.status, /not verifiable here: AC-2 \(agent-plugins\); AC-3 \(notes-web\)$/)
-  const oneRepo = { ...SPLIT_SCOPE, spec: { ...SPLIT_SCOPE.spec, text: '## In agent-plugins\n#### AC-1: one\n#### AC-2: two' } }
-  const grouped = await run({ issue: 7 }, reviewers({ scope: oneRepo, spec: { findings: [], checked: [], elsewhere: [{ ac: 'AC-1', repo: 'agent-plugins' }, { ac: 'AC-2', repo: 'Agent-Plugins' }] } }))
-  assert.equal(grouped.result.spec.status, 'failed: the reviewer returned no findings and no record of what it checked; not verifiable here: AC-1, AC-2 (agent-plugins)', 'elsewhere is no record of what was checked, and a failed axis still says what lives elsewhere')
-  const groupedChecked = await run({ issue: 7 }, reviewers({ scope: oneRepo, spec: { findings: [], checked: [{ item: 'spec read', at: 'docs/spec.md:1' }], elsewhere: [{ ac: 'AC-1', repo: 'agent-plugins' }, { ac: 'AC-2', repo: 'Agent-Plugins' }] } }))
-  assert.match(groupedChecked.result.spec.status, /not verifiable here: AC-1, AC-2 \(agent-plugins\)$/, 'one repo spelled two ways is one group')
+  assert.deepEqual(split.placeElsewhere(noise, HERE), { accepted: [ELSEWHERE], refused: { 'AC-2': 'notes-fork is the repo under review' }, note: 'AC-2 (agent-plugins)' }, 'an id the spec lacks, regex characters and all, is dropped')
+  assert.deepEqual(split.placeElsewhere([{ ac: 'AC-2', repo: 'notes-fork' }, { ac: 'AC-2', repo: '' }], HERE).refused, { 'AC-2': 'notes-fork is the repo under review' }, 'the first refusal is the one kept')
+  assert.equal(split.placeElsewhere([ELSEWHERE, { ac: 'AC-3', repo: 'notes-web' }], HERE).note, 'AC-2 (agent-plugins); AC-3 (notes-web)')
+  const oneRepo = readSpec('## In agent-plugins\n#### AC-1: one\n#### AC-2: two')
+  assert.equal(oneRepo.placeElsewhere([{ ac: 'AC-1', repo: 'agent-plugins' }, { ac: 'AC-2', repo: 'Agent-Plugins' }], HERE).note, 'AC-1, AC-2 (agent-plugins)', 'one repo spelled two ways is one group, under its first spelling')
+  assert.deepEqual(split.placeElsewhere(undefined, HERE), { accepted: [], refused: {}, note: '' })
 })
 
 test('meta is a pure literal naming every phase the script uses', () => {
