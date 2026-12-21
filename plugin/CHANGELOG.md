@@ -2,7 +2,7 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.87.0] - 2026-12-19
+## [0.88.0] - 2026-12-21
 
 ### Changed
 
@@ -13,6 +13,23 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 ### Fixed
 
 - `thin.py matrix` prints an empty matrix and exits 0 when the selection plans no mutant, where it used to crash on a journal it never wrote (OLI-551). That happened for `--tests` naming no covered test, and with `--operators stock` on lines that only thin's own operators mutate.
+
+## [0.87.1] - 2026-12-20
+
+### Fixed
+
+- `prereg.py` takes the template's placeholders from its parsed values, not its raw text, so a bracketed word in a template comment is no longer one (OLI-222). The decoys comment's `none: <why>` had made `<why>` a placeholder, so a registration that wrote `none: <why>` in its decoys or controls, as `prereg.py` itself advises, failed `check` as still holding it.
+- `compost:finish` compares the remote's `refs/notes/compost-verify` with the local one after pushing it, and says "verify stamp not on the remote" under Risk when they differ (OLI-221). A notes push from a cloud session could print success and leave no ref on the remote, and the PR said nothing.
+
+### Changed
+
+- `compost:deeper-ask` says what it does when a skill other than `compost:spec` loads it: return the four answers to that skill and ask nothing (OLI-417).
+
+## [0.87.0] - 2026-12-20
+
+### Added
+
+- Every comment a run posts names the compost release that posted it (OLI-517). A `compost-version: <version>` line goes directly above the `compost-session: <id>` line that already ends each comment, and `frontier.py version` prints the version from the plugin's own `plugin.json` (exit 1 with the reason when the manifest is missing or has no version). Reading the session tag is unchanged. The README's list of what compost writes says so.
 
 ## [0.86.3] - 2026-12-19
 
