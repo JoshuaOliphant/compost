@@ -7,7 +7,8 @@ import re
 import subprocess
 from pathlib import Path, PurePosixPath
 
-from casetools.store import Case, RequestSource, git, once_at_commit
+from casetools.at_commit import once_at_commit
+from casetools.store import Case, RequestSource, git
 
 TESTING_DOC = "docs/agents/testing.md"
 TEST_NAMES = ("test_*", "*_test.*", "*.test.*")

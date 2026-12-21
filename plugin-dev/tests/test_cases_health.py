@@ -14,7 +14,7 @@ from casetools import score as score_module
 from casetools.capture import capture
 from casetools.score import run_command, score
 from casetools.store import load_case, store_dir
-from conftest import BASE_TEST, MORE_TEST, dated_commit, run_git
+from conftest import BASE_TEST, MORE_TEST, dated_commit, hide_objects, run_git
 
 
 def captured(case_repo, fix):
@@ -335,10 +335,10 @@ def test_oli612_ac1_held_back_files_are_read_at_the_fix_once(case_repo):
         staged = {path: ((clone / path).read_bytes(), os.access(clone / path, os.X_OK)) for path in case.tests}
         for path in case.tests:
             (clone / path).unlink()
-        (case_repo.path / ".git").rename(case_repo.path / ".git-away")
+        hidden = hide_objects(case_repo.path)
         try:
             sandbox.stage_tests(clone, case_repo.path, case)
             again = {path: ((clone / path).read_bytes(), os.access(clone / path, os.X_OK)) for path in case.tests}
             assert again == staged and sandbox.altered_tests(clone, case_repo.path, case) == []
         finally:
-            (case_repo.path / ".git-away").rename(case_repo.path / ".git")
+            hidden.rename(case_repo.path / ".git")

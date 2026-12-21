@@ -9,8 +9,7 @@ import subprocess
 from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, TypeVar, cast
-from collections.abc import Callable
+from typing import Literal
 
 State = Literal["captured", "healthy", "unhealthy", "review", "admitted"]
 STATES: tuple[State, ...] = ("captured", "healthy", "unhealthy", "review", "admitted")
@@ -62,25 +61,6 @@ def now() -> str:
 def git(repo: Path, *args: str) -> str:
     """stdout of a git command in `repo`; raises CalledProcessError with stderr when it fails."""
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
-
-
-T = TypeVar("T")
-FULL_SHA = re.compile(r"[0-9a-f]{40}")
-_AT_COMMIT: dict[tuple[str, str, str], object] = {}
-
-
-def once_at_commit(repo: Path, commit: str, what: str, read: Callable[[], T]) -> T:
-    """`read()`, run once per process for `what` at `commit` in `repo` when `commit` is a full sha, whose files no ref
-    move can change. A ref or short sha is read afresh every time, and so is a None (nothing found there)."""
-    if not FULL_SHA.fullmatch(commit):
-        return read()
-    key = (str(repo), commit, what)
-    if key in _AT_COMMIT:
-        return cast(T, _AT_COMMIT[key])
-    found = read()
-    if found is not None:
-        _AT_COMMIT[key] = found
-    return found
 
 
 def repo_key(repo: Path) -> str:

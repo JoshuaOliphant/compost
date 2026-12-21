@@ -10,7 +10,7 @@ import pytest
 from casetools import store
 from casetools import capture as capturing
 from casetools.capture import capture
-from conftest import run_git
+from conftest import hide_objects, run_git
 
 
 def cli(repo, *args):
@@ -146,11 +146,6 @@ def test_list_shows_each_case_with_its_source(case_repo, request_file):
     assert f"{case_repo.merge[:12]}: captured  [OLI-9; 3 held-back files]" in said
     assert f"{case_repo.breaks_gate[:12]}: captured  [PR 11; 1 held-back files]" in said
     assert json.loads(cli(case_repo.path, "funnel")[1])["awaiting_check"] == 2
-
-
-def hide_objects(repo):
-    """Move the repo's git dir aside, so any read that still goes to git fails from here on."""
-    (repo / ".git").rename(repo / ".git-away")
 
 
 def test_oli612_ac1_a_file_at_a_full_sha_is_read_from_git_once(case_repo):

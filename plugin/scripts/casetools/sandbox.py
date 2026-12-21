@@ -13,7 +13,8 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-from casetools.store import Case, git, once_at_commit
+from casetools.at_commit import once_at_commit
+from casetools.store import Case, git
 
 UPLOAD_PACK = "git -c uploadpack.allowAnySHA1InWant=true upload-pack"
 
