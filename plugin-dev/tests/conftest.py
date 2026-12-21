@@ -190,6 +190,11 @@ def run_git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
+def hide_objects(repo: Path) -> Path:
+    """Move the repo's git dir aside, so any read that still goes to git fails; returns where it went."""
+    return (repo / ".git").rename(repo / ".git-away")
+
+
 def commit(repo: Path, files: dict[str, str], message: str) -> str:
     for name, text in files.items():
         path = repo / name

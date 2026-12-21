@@ -14,7 +14,7 @@ from casetools import score as score_module
 from casetools.capture import capture
 from casetools.score import run_command, score
 from casetools.store import load_case, store_dir
-from conftest import BASE_TEST, MORE_TEST, dated_commit, run_git
+from conftest import BASE_TEST, MORE_TEST, dated_commit, hide_objects, run_git
 
 
 def captured(case_repo, fix):
@@ -323,3 +323,22 @@ def test_check_cli_without_an_attempt_reports_each_case(case_repo, tmp_path, clo
     assert f"{case_repo.breaks_gate[:12]}: unhealthy (Lint: test ! -e BROKEN)" in out.getvalue()
     assert load_case(store_dir(case_repo.path), case_repo.merge[:12]).state == "healthy"
     assert not list(clones.glob("compost-case-*/calc"))
+
+
+def test_oli612_ac1_held_back_files_are_read_at_the_fix_once(case_repo):
+    script = case_repo.path / "tests" / "run_test.sh"
+    script.write_text("#!/bin/sh\nexit 0\n")
+    script.chmod(0o755)
+    case = captured(case_repo, dated_commit(case_repo.path, {"tests/test_mul.py": BASE_TEST}, "Add checks (#14)"))
+    with sandbox.clone_at(case_repo.path, case.start) as clone:
+        sandbox.stage_tests(clone, case_repo.path, case)
+        staged = {path: ((clone / path).read_bytes(), os.access(clone / path, os.X_OK)) for path in case.tests}
+        for path in case.tests:
+            (clone / path).unlink()
+        hidden = hide_objects(case_repo.path)
+        try:
+            sandbox.stage_tests(clone, case_repo.path, case)
+            again = {path: ((clone / path).read_bytes(), os.access(clone / path, os.X_OK)) for path in case.tests}
+            assert again == staged and sandbox.altered_tests(clone, case_repo.path, case) == []
+        finally:
+            hidden.rename(case_repo.path / ".git")
