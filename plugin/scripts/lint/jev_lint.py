@@ -28,12 +28,12 @@ import needs_uv  # noqa: F401  (re-execs under uv when typesafe-sdk is missing)
 from extract import Unit, extract_hunks, extract_source_units
 from jevtools import unavailable
 from jevtools.core import Cache, Jev, open_client, session
+from jevtools.registry import EXIT_BAD_INPUT
 from jevtools.unavailable import Unavailable
 from rules import RULES, Rule
 
 EXIT_CLEAN = 0
 EXIT_FINDINGS = 1
-EXIT_BAD_INPUT = 2
 EXIT_INCOMPLETE = 4
 DEFAULT_CONCURRENCY = 16
 SKIPPED_DIRS = {".venv", "venv", "node_modules", "__pycache__", ".git", "build", "dist"}

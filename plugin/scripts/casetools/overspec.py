@@ -25,7 +25,7 @@ def flag_overspec(
     trial = run_trial(repo, case, agent_cmd, timeout, transcripts)
     case.note(
         "attempt",
-        cost_usd=trial.cost_usd,
+        cost_usd=trial.session.cost_usd,
         seconds=trial.seconds,
         solved=trial.solved,
         reason=trial.reason,

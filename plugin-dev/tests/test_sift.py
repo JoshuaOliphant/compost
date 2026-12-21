@@ -1,35 +1,20 @@
 # ABOUTME: Tests sift.py: the candidate listing compost:sift reads, with its open-batch row, candidates oldest first,
 # ABOUTME: and skip reasons, from a Linear findings snapshot and from GitHub's issues endpoint behind its CLI.
+import ast
 import json
 from pathlib import Path
 
-import frontier
 import pytest
 import sift
+import tracker
+from conftest import Forge
 
 ORIGIN = "origin\tgit@github.com:me/proj.git (fetch)\norigin\tgit@github.com:me/proj.git (push)\n"
 
 
-class Forge:
-    """Answers the gh and git commands sift.py runs, from canned issues, the way the real CLIs print them."""
-
-    def __init__(self, issues=(), branches=(), remotes=ORIGIN, per_page=2):
-        self.issues, self.branches, self.remotes, self.per_page, self.calls = (
-            list(issues),
-            branches,
-            remotes,
-            per_page,
-            [],
-        )
-
-    def __call__(self, args: list[str]) -> str:
-        self.calls.append(args)
-        if args[:2] == ["git", "remote"]:
-            return self.remotes
-        if args[:2] == ["git", "ls-remote"]:
-            return "".join(f"abc123\trefs/heads/{name}\n" for name in self.branches)
-        pages = [self.issues[at : at + self.per_page] for at in range(0, len(self.issues), self.per_page)]
-        return "\n".join(json.dumps(page) for page in pages)
+def github_forge(listing=(), **fields):
+    """A Forge for sift's runs: the repo's origin remote, and `listing` as GitHub's open issues."""
+    return Forge(fields.pop("issues", {}), listing=listing, remotes=fields.pop("remotes", ORIGIN), **fields)
 
 
 def linear(identifier, filed="2026-12-01", **fields):
@@ -51,7 +36,9 @@ def linear(identifier, filed="2026-12-01", **fields):
 def listing(tmp_path, issues, branches=(), extra=(), capsys=None, blockers=None):
     path = tmp_path / "findings.json"
     path.write_text(json.dumps({"issues": issues} | ({} if blockers is None else {"blockers": blockers})))
-    code = sift.main(["candidates", "--tracker", "linear", "--snapshot", str(path), *extra], Forge(branches=branches))
+    code = sift.main(
+        ["candidates", "--tracker", "linear", "--snapshot", str(path), *extra], github_forge(branches=branches)
+    )
     return code, capsys.readouterr()
 
 
@@ -90,6 +77,23 @@ def test_ac1_linear_candidates_are_listed_oldest_first_with_the_day_filed(tmp_pa
         ({"state": None, "stateType": None}, [], "in state unknown"),
         ({"blockedBy": ["OLI-50", "OLI-51"]}, [], "blocked by OLI-50"),
         ({"blockedBy": ["OLI-77"]}, [], "blocked by OLI-77 (not in the snapshot)"),
+        ({"description": "Blocked by #50\n\n```\nBlocked by #52\n```"}, [], "blocked by OLI-50"),
+        ({"description": "Blocked by OLI-50\n\n```\nBlocked by OLI-52\n```"}, [], "blocked by OLI-50"),
+        (
+            {
+                "description": '## Blocked by\n\n- ENG-5: the export\n- <issue id="e6" label="ENG-6" href="https://x" />\n'
+            },
+            [],
+            "blocked by ENG-5 (not in the snapshot), ENG-6 (not in the snapshot)",
+        ),
+        (
+            {
+                "description": 'Blocked by <issue id="d2" label="OLI-50" '
+                'href="https://linear.app/oliphant/issue/OLI-50/store-the-findings" />'
+            },
+            [],
+            "blocked by OLI-50",
+        ),
         ({}, ["josh/oli-40-fix-it"], "has a branch josh/oli-40-fix-it"),
     ],
     ids=[
@@ -106,6 +110,10 @@ def test_ac1_linear_candidates_are_listed_oldest_first_with_the_day_filed(tmp_pa
         "no state at all",
         "an open blocker, a closed one dropped",
         "a blocker the snapshot leaves out",
+        "a blocker its description names",
+        "a blocker its description names by identifier",
+        "another team's blocker in a description section",
+        "a blocker Linear's own mention names",
         "a remote branch",
     ],
 )
@@ -113,9 +121,9 @@ def test_ac2_an_issue_that_is_not_a_single_finding_is_skipped_with_its_reason(
     tmp_path, capsys, fields, branches, reason
 ):
     issues = [
+        linear("OLI-51", state="Done", stateType="completed"),
         linear("OLI-40", **fields),
         linear("OLI-50", state="In Progress", stateType="started"),
-        linear("OLI-51", state="Done", stateType="completed"),
         linear("OLI-52", state="Duplicate", stateType=None),
     ]
     code, said = listing(tmp_path, issues, branches=branches, capsys=capsys)
@@ -177,9 +185,12 @@ def test_the_batch_and_hold_labels_can_be_named(tmp_path, capsys):
     ]
 
 
-def github(number, filed="2026-12-01", association="OWNER", **fields):
+def github(number, filed="2026-12-01", association="OWNER", repo="me/proj", **fields):
+    """An open issue as GitHub's issues endpoint lists it; `fields` override or add."""
     raw = {
         "number": number,
+        "repository_url": f"https://api.github.com/repos/{repo}",
+        "state": "open",
         "title": f"Finding {number}",
         "body": "",
         "labels": [],
@@ -199,7 +210,7 @@ FENCED = (
 
 def test_ac4_github_issues_are_listed_by_the_same_rules(capsys, monkeypatch):
     monkeypatch.delenv("GH_REPO", raising=False)
-    forge = Forge(
+    forge = github_forge(
         [
             github(1, "2026-11-01", body="## Slices\n- [ ] #3 Listed child\n- [x] #99 Closed child\n"),
             github(2, "2026-11-02", pull_request={"url": "https://api.github.com/repos/me/proj/pulls/2"}),
@@ -221,6 +232,7 @@ def test_ac4_github_issues_are_listed_by_the_same_rules(capsys, monkeypatch):
             github(18, "2026-11-18", body=FENCED),
         ],
         branches=["main", "13-fix-it"],
+        issues={10: {"sub_issues": [github(30), github(31)]}},
     )
     assert sift.main(["candidates", "--tracker", "github"], forge) == 0
     said = capsys.readouterr()
@@ -247,9 +259,28 @@ def test_ac4_github_issues_are_listed_by_the_same_rules(capsys, monkeypatch):
     assert ["gh", "api", "--paginate", "repos/me/proj/issues?state=open&per_page=100"] in forge.calls
 
 
+def test_a_native_sub_issue_in_another_repo_is_noted_and_its_parent_still_has_sub_issues(capsys, monkeypatch):
+    monkeypatch.delenv("GH_REPO", raising=False)
+    summary = {"total": 1, "completed": 0, "percent_completed": 0}
+    forge = github_forge(
+        [github(5, sub_issues_summary=summary)], issues={5: {"sub_issues": [github(7, repo="me/other")]}}
+    )
+    assert sift.main(["candidates", "--tracker", "github"], forge) == 0
+    said = capsys.readouterr()
+    assert said.out.splitlines() == ["#5 skip: has sub-issues"]
+    assert said.err == "sift.py: #5's sub-issue me/other#7 is in another repo; it is left out\n"
+
+
+def test_sift_reads_through_tracker_and_imports_nothing_from_frontier():
+    tree = ast.parse(Path(sift.__file__).read_text())
+    imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+    imported |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    assert "tracker" in imported and "frontier" not in imported
+
+
 def test_github_in_a_fork_says_which_repo_gh_would_read(capsys, monkeypatch):
     monkeypatch.delenv("GH_REPO", raising=False)
-    forge = Forge([github(5)], remotes=ORIGIN + "upstream\thttps://github.com/them/proj (fetch)\n")
+    forge = github_forge([github(5)], remotes=ORIGIN + "upstream\thttps://github.com/them/proj (fetch)\n")
     assert sift.main(["candidates", "--tracker", "github"], forge) == 0
     said = capsys.readouterr()
     assert said.out.splitlines() == ["#5 candidate: filed 2026-12-01, Finding 5"]
@@ -269,7 +300,7 @@ def test_github_in_a_fork_says_which_repo_gh_would_read(capsys, monkeypatch):
 def test_ac5_a_tracker_the_listing_cannot_read_is_a_usage_error_with_no_rows(tmp_path, capsys, args, message):
     snapshot = tmp_path / "findings.json"
     snapshot.write_text(json.dumps({"issues": [linear("OLI-20")]}))
-    forge = Forge([github(5)])
+    forge = github_forge([github(5)])
     assert sift.main(["candidates", *[str(snapshot) if a == "SNAP" else a for a in args]], forge) == 2
     said = capsys.readouterr()
     assert said.out == ""
@@ -280,7 +311,7 @@ def test_ac5_a_tracker_the_listing_cannot_read_is_a_usage_error_with_no_rows(tmp
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ("not json", "cannot read the findings snapshot"),
+        ("not json", "cannot read the Linear snapshot"),
         (json.dumps({"issues": [linear("OLI-20", createdAt=None)]}), "OLI-20 has no readable day it was filed"),
         (json.dumps({"issues": [linear("seventeen")]}), "not a Linear identifier"),
     ],
@@ -289,7 +320,7 @@ def test_ac5_a_tracker_the_listing_cannot_read_is_a_usage_error_with_no_rows(tmp
 def test_a_snapshot_the_listing_cannot_read_exits_one_with_no_rows(tmp_path, capsys, text, message):
     snapshot = tmp_path / "findings.json"
     snapshot.write_text(text)
-    assert sift.main(["candidates", "--tracker", "linear", "--snapshot", str(snapshot)], Forge()) == 1
+    assert sift.main(["candidates", "--tracker", "linear", "--snapshot", str(snapshot)], github_forge()) == 1
     said = capsys.readouterr()
     assert said.out == "" and message in said.err
 
@@ -298,7 +329,7 @@ def test_a_failed_command_exits_one(capsys, monkeypatch):
     monkeypatch.delenv("GH_REPO", raising=False)
 
     def failing(args):
-        raise frontier.FrontierError("gh api repos failed: no network")
+        raise tracker.TrackerError("gh api repos failed: no network")
 
     assert sift.main(["candidates", "--tracker", "github"], failing) == 1
     assert capsys.readouterr().err == "sift.py: gh api repos failed: no network\n"
