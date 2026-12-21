@@ -148,7 +148,6 @@ def test_list_shows_each_case_with_its_source(case_repo, request_file):
     assert json.loads(cli(case_repo.path, "funnel")[1])["awaiting_check"] == 2
 
 
-
 def gated(command: str) -> str:
     """A testing.md whose one gate runs `command`."""
     return f"## Gates\n\n| Gate | Command | Status |\n|---|---|---|\n| Suite | `{command}` | passing |\n"
