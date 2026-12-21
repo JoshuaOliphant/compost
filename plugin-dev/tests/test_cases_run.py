@@ -113,7 +113,7 @@ def test_a_trial_stopped_at_its_limit_keeps_its_session_and_is_no_broken_session
     (admitted,) = [case for case in load_cases(store) if case.state == "admitted"]
     agent = planned_agent(fix_patch(case_repo.path, admitted))
     agent.plan("0.5 solve slow", model="claude-test-1", claude_code="2.0.1")
-    found = trial.run_trial(case_repo.path, admitted, [agent.command], 1)
+    found = trial.run_trial(case_repo.path, admitted, [agent.command], 0.5)
     assert (found.reason, found.transcript) == ("timeout", None)
     assert found.session == trial.Session(None, "claude-test-1", "2.0.1", "no result") and found.broke is None
 
@@ -358,7 +358,7 @@ def test_oli489_ac1_a_trial_without_a_cost_receipt_is_counted_as_unknown(case_re
     # The first attempt solves the case and prints its receipt; the second hangs past the time limit and prints none.
     hang = f"[ -e {second} ] && sleep 20; touch {second}"
     agent = stub_agent(fix_patch(case_repo.path, admitted), cost=0.12, extra=hang)
-    code, said = run(case_repo, "--n", "2", "--timeout", "2", "--agent-cmd", agent)
+    code, said = run(case_repo, "--n", "2", "--timeout", "0.5", "--agent-cmd", agent)
     assert code == evalcases.OK
     assert "total: 1/2 solved; $0.12 reported; 1 cost unknown" in said
     saved = last_run(store)["arms"][""]
