@@ -87,6 +87,15 @@ agent and used with the repo's gates to judge an attempt. Kept outside the repos
 ruled on). In code: `casetools.store.Case`, driven by `scripts/evalcases.py`.
 _Avoid_: task, benchmark, fixture.
 
+**Judging rules**: what an eval case is scored by. They are read from `docs/agents/testing.md` as it
+stood at the case's fix commit: the setup step, the gates, the held-back test command and the test
+directories. When that commit has no testing.md, they come from the working tree's copy. When its
+copy has no `Held-back tests:` line, that line comes from the working tree. Every verdict on the case
+comes from one judge built on them: whether an attempt solves it, whether it is healthy, whether the
+grader's controls hold, and which held-back file a failing attempt fails on. In code:
+`casetools.rules.Rules` and `casetools.judge.Judge`.
+_Avoid_: scoring config, grader settings.
+
 **Reference set**: the admitted eval cases pinned for measuring releases, each recorded with a digest
 of its request, start commit and held-back tests. A release run measures only these, so cases
 admitted later change nothing until the next pin, and a pinned case that was edited, left the

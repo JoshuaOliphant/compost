@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from casetools.capture import test_modules
-from casetools.gates import held_back_command
-from casetools.health import OWN_WORK, check_health, run_controls, scored
+from casetools.health import check_health, run_controls
+from casetools.judge import Failed, Judge, OwnWork
+from casetools.rules import test_modules
 from casetools.store import Case, now
-from casetools.trial import run_trial
+from casetools.trial import TimedOut, Unscorable, run_trial
 
 
 class RulingError(Exception):
@@ -22,7 +22,8 @@ def flag_overspec(
     to `review` when anything is flagged, its request came from a PR description, the attempt read the answer, or it
     failed in a way no test file explains (it breaks a gate on its own, or left the clone unscorable); else to
     `admitted`. The attempt's cost is recorded in the case's history."""
-    trial = run_trial(repo, case, agent_cmd, timeout, transcripts)
+    judge = Judge(repo, case)
+    trial = run_trial(repo, case, agent_cmd, timeout, transcripts, judge)
     case.note(
         "attempt",
         cost_usd=trial.session.cost_usd,
@@ -33,27 +34,19 @@ def flag_overspec(
     )
     flagged: list[dict] = []
     unattributed = None
-    if trial.reason == "timeout":
-        flagged = [{"test": test, "output": "the attempt timed out"} for test in test_modules(case)]
-    elif trial.reason.startswith("unscorable"):
-        unattributed = trial.reason
-    elif trial.reason.startswith(OWN_WORK):
-        unattributed = f"the attempt fails its own gates: {trial.reason.removeprefix(OWN_WORK)}"
-        case.note("overspec", unattributed=unattributed)
-    elif not trial.solved:
-        modules = test_modules(case)
-        support = [path for path in case.tests if path not in modules]
-        command = held_back_command(repo, case.fix)
-        # With a held-back test command, the attempt already passed its own gates; only the held-back files are judged.
-        bare = None if command else scored(repo, case, case.start, trial.patch, only=support)
-        if bare is None or bare.solved:
-            for test in modules:
-                alone = scored(repo, case, case.start, trial.patch, only=[*support, test], command=command)
-                if not alone.solved:
-                    flagged.append({"test": test, "check": alone.first_failure, "output": alone.tail})
-        else:
-            unattributed = f"the attempt fails with no held-back test in place: {bare.first_failure}"
-            case.note("overspec", unattributed=unattributed, tail=bare.tail)
+    match trial.outcome:
+        case TimedOut():
+            flagged = [{"test": test, "output": "the attempt timed out"} for test in test_modules(case)]
+        case Unscorable():
+            unattributed = trial.reason
+        case Failed(kind=OwnWork(inner=inner)):
+            unattributed = f"the attempt fails its own gates: {inner.reason}"
+            case.note("overspec", unattributed=unattributed)
+        case Failed():
+            found = judge.attribute(trial.change)
+            flagged, unattributed = found.flagged, found.unattributed
+            if unattributed:
+                case.note("overspec", unattributed=unattributed, tail=found.tail)
     case.flagged = flagged
     to_review = bool(flagged) or case.request_source == "pr-description" or trial.contaminated or bool(unattributed)
     return case.move("review" if to_review else "admitted", "overspec", flagged=[entry["test"] for entry in flagged])
