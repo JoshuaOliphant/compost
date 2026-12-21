@@ -7,7 +7,7 @@ import re
 import subprocess
 from pathlib import Path, PurePosixPath
 
-from casetools.store import Case, RequestSource, git
+from casetools.store import Case, RequestSource, git, once_at_commit
 
 TESTING_DOC = "docs/agents/testing.md"
 TEST_NAMES = ("test_*", "*_test.*", "*.test.*")
@@ -17,13 +17,18 @@ TEST_SUPPORT = ("conftest.py",)
 
 def doc_at(repo: Path, commit: str, path: str = TESTING_DOC) -> str:
     """`path` as it stood at `commit`, falling back to the working tree's copy, else empty."""
+    shown = once_at_commit(repo, commit, f"show:{path}", lambda: committed(repo, commit, path))
+    if shown is not None:
+        return shown
+    current = repo / path
+    return current.read_text() if current.is_file() else ""
+
+
+def committed(repo: Path, commit: str, path: str) -> str | None:
     shown = subprocess.run(
         ["git", "-C", str(repo), "show", f"{commit}:{path}"], capture_output=True, text=True, check=False
     )
-    if shown.returncode == 0:
-        return shown.stdout
-    current = repo / path
-    return current.read_text() if current.is_file() else ""
+    return shown.stdout if shown.returncode == 0 else None
 
 
 def unfenced(doc: str) -> str:
