@@ -251,3 +251,35 @@ def test_guide_keeps_a_section_review_md_states_empty(repo):
     assert guide["evidence"].startswith("Every behaviour claim"), (
         "a section REVIEW.md leaves out still comes from the starter"
     )
+
+
+def test_a_hunk_line_that_reads_like_a_file_header_stays_in_its_file():
+    diff = (
+        "diff --git a/c.c b/c.c\n--- a/c.c\n+++ b/c.c\n@@ -1,0 +2 @@\n+++ count;\n"
+        "@@ -9 +10,0 @@\n--- comment\n@@ -20,0 +21 @@\n+x\n"
+    )
+    assert scope.changed_ranges(diff) == [{"file": "c.c", "lines": [[2, 2], [10, 11], [21, 21]]}]
+
+
+def test_a_level_one_heading_ends_the_section_before_it():
+    assert scope.sections("## Minor cap\n\n0\n\n# Appendix\n\nnotes\n## Skip\n\nvendor/\n") == {
+        "minor cap": "0",
+        "skip": "vendor/",
+    }
+
+
+def test_a_review_md_at_the_base_that_git_cannot_read_stops_the_scope(repo, monkeypatch):
+    (repo / "REVIEW.md").write_text(REVIEW_MD)
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "guide")
+    change(repo)
+    real = scope.git
+
+    def unreadable(where, *args):
+        if args[0] == "show" and args[1].endswith(":REVIEW.md"):
+            raise scope.GitError("fatal: could not fetch the blob")
+        return real(where, *args)
+
+    monkeypatch.setattr(scope, "git", unreadable)
+    with pytest.raises(scope.GitError, match="could not fetch"):
+        scope.facts(repo, "HEAD~1", "HEAD")

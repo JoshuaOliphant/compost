@@ -15,6 +15,7 @@ from pathlib import Path
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 HEADING = re.compile(r"^ {0,3}##[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+TITLE = re.compile(r"^ {0,3}#(?:[ \t]|$)")
 GUIDE_SECTIONS = {
     "failure": "failure",
     "minor cap": "minorCap",
@@ -56,12 +57,16 @@ def changed_ranges(diff: str) -> list[dict]:
     """New-side ranges per file from `git diff -U0`: [c, c+d-1], d left out meaning 1; a pure deletion gives [c, c+1]."""
     changed: list[dict] = []
     old = ""
+    header = True  # `---`/`+++` are file headers only between a `diff --git` line and its first hunk
     for line in diff.splitlines():
-        if line.startswith("--- "):
+        if line.startswith("diff --git "):
+            header = True
+        elif header and line.startswith("--- "):
             old = line[6:].rstrip("\t") if line.startswith("--- a/") else ""
-        elif line.startswith("+++ "):
+        elif header and line.startswith("+++ "):
             changed.append({"file": line[6:].rstrip("\t") if line.startswith("+++ b/") else old, "lines": []})
         elif match := HUNK.match(line):
+            header = False
             start, count = int(match[1]), 1 if match[2] is None else int(match[2])
             changed[-1]["lines"].append([start, start + 1] if count == 0 else [start, start + count - 1])
     return changed
@@ -69,9 +74,10 @@ def changed_ranges(diff: str) -> list[dict]:
 
 def sections(markdown: str) -> dict[str, str]:
     """Each `## ` heading's body, stripped, keyed by the heading in lower case without closing `#`s. As in CommonMark,
-    a heading may be indented up to three spaces, and a heading inside a fenced block is body text: a fence opens with
-    three or more backticks or tildes (not a backtick run with another backtick after it, which is inline code) and
-    closes only with a run of the same character at least as long with nothing after it."""
+    a heading may be indented up to three spaces, a `# ` heading ends the section before it, and a heading inside a
+    fenced block is body text: a fence opens with three or more backticks or tildes (not a backtick run with another
+    backtick after it, which is inline code) and closes only with a run of the same character at least as long with
+    nothing after it."""
     found: dict[str, list[str]] = {}
     current: list[str] | None = None
     fence = ""
@@ -84,6 +90,9 @@ def sections(markdown: str) -> dict[str, str]:
                 fence = marker
         elif not fence and (heading := HEADING.match(line)):
             current = found.setdefault(heading[1].lower(), [])
+            continue
+        elif not fence and TITLE.match(line):
+            current = None
             continue
         if current is not None:
             current.append(line)
@@ -99,11 +108,10 @@ def starter_guide() -> dict[str, str]:
 def guide(repo: Path, base_sha: str) -> dict:
     """The review guide in force: the base's root REVIEW.md, each section it leaves out taken from the starter."""
     defaults = starter_guide()
-    try:
-        stated = sections(git(repo, "show", f"{base_sha}:REVIEW.md"))
-        source = "REVIEW.md"
-    except GitError:
-        stated, source = {}, "defaults"
+    stated, source = {}, "defaults"
+    if git(repo, "ls-tree", "--name-only", base_sha, "--", "REVIEW.md").strip():
+        # The base has one: a read that fails (an unfetched blob) stops the scope rather than review without it.
+        stated, source = sections(git(repo, "show", f"{base_sha}:REVIEW.md")), "REVIEW.md"
     merged = {**defaults, **stated}
     result: dict = {"source": source}
     for heading, field in GUIDE_SECTIONS.items():

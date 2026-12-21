@@ -14,6 +14,10 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 - The scope agent's fallback of reading hunk headers and the default guide by hand. When `scope.py` fails, or the scope result has no guide, the review stops and returns the problem.
 - The rule prose the workflow restated in its prompts and schema descriptions, and the tests that pinned that prose across files.
 
+### Fixed
+
+- `scope.py` reads a diff line that starts with `+++ ` or `--- ` inside a hunk as a changed line, not as the next file's header. An added `++ count;` used to split the file's ranges, so a re-review could drop findings in its later hunks.
+
 ## [0.88.1] - 2026-12-21
 
 ### Changed
