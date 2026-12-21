@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.88.1] - 2026-12-21
+
+### Changed
+
+- `evalcases` reads each file at a full commit sha (a case's `testing.md`, its held-back tests and their modes) from git once per run instead of once per gate lookup, trial and control (OLI-612). Refs, short shas, and a file the commit doesn't have are still read afresh each time, so a `testing.md` that falls back to the working tree's copy still sees edits made during the run.
+
 ## [0.88.0] - 2026-12-21
 
 ### Changed
