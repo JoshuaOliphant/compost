@@ -22,7 +22,8 @@ def flag_overspec(
     to `review` when anything is flagged, its request came from a PR description, the attempt read the answer, or it
     failed in a way no test file explains (it breaks a gate on its own, or left the clone unscorable); else to
     `admitted`. The attempt's cost is recorded in the case's history."""
-    trial = run_trial(repo, case, agent_cmd, timeout, transcripts)
+    judge = Judge(repo, case)
+    trial = run_trial(repo, case, agent_cmd, timeout, transcripts, judge)
     case.note(
         "attempt",
         cost_usd=trial.session.cost_usd,
@@ -42,7 +43,7 @@ def flag_overspec(
             unattributed = f"the attempt fails its own gates: {inner.reason}"
             case.note("overspec", unattributed=unattributed)
         case Failed():
-            found = Judge(repo, case).attribute(trial.change)
+            found = judge.attribute(trial.change)
             flagged, unattributed = found.flagged, found.unattributed
             if unattributed:
                 case.note("overspec", unattributed=unattributed, tail=found.tail)

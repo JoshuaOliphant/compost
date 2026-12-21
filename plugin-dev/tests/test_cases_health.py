@@ -13,7 +13,7 @@ from casetools import health, sandbox
 from casetools import judge as judging
 from casetools import process
 from casetools.capture import capture
-from casetools.judge import NOTHING, Altered, Failed, Judge, NoGates, Setup
+from casetools.judge import NOTHING, Altered, Failed, GateFailed, Judge, NoGates, Setup
 from casetools.process import run_command
 from casetools.store import load_case, store_dir
 from conftest import BASE_TEST, MORE_TEST, dated_commit, hide_objects, run_git
@@ -153,6 +153,32 @@ def test_scoring_stops_at_a_failing_setup_step_and_without_gates(case_repo):
     case.fix = dated_commit(case_repo.path, {"docs/agents/testing.md": doc + "\nSetup: `exit 4`\n"}, "add a setup step")
     found = Judge(case_repo.path, case).verdict(NOTHING)
     assert (found, found.reason) == (Failed(Setup("exit 4"), ""), "setup: exit 4")
+
+
+def test_a_passing_setup_step_is_followed_by_the_gates(case_repo):
+    case = captured(case_repo, case_repo.merge)
+    doc = (case_repo.path / "docs/agents/testing.md").read_text()
+    gated = doc.replace("| Lint |", "| Fails | `false` | passing |\n| Lint |") + "\nSetup: `true`\n"
+    case.fix = dated_commit(case_repo.path, {"docs/agents/testing.md": gated}, "a setup step and a failing gate")
+    judge = Judge(case_repo.path, case)
+    found = judge.verdict(judge.reference())
+    assert (found, found.reason) == (Failed(GateFailed("Fails", "false"), ""), "Fails: false")
+
+
+def test_a_passing_setup_step_is_followed_by_the_held_back_test_command(covered_repo):
+    case = captured(covered_repo, covered_repo.fix)
+    doc = (
+        (covered_repo.path / "docs/agents/testing.md")
+        .read_text()
+        .replace("python3 -m unittest -q {tests}", "false {tests}")
+    )
+    case.fix = dated_commit(
+        covered_repo.path, {"docs/agents/testing.md": doc + "\nSetup: `true`\n"}, "setup, failing held-back"
+    )
+    judge = Judge(covered_repo.path, case)
+    found = judge.verdict(judge.reference())
+    held_back = GateFailed("held-back tests", "false tests/test_calc.py")
+    assert (found, found.reason) == (Failed(held_back, ""), "held-back tests: false tests/test_calc.py")
 
 
 def alive(pid_file: Path) -> bool:

@@ -7,10 +7,12 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 ### Changed
 
 - Eval cases read their judging rules once, from one module (OLI-547). `casetools.rules.Rules` holds a case's gates, setup step, held-back test command and test directories, read from `docs/agents/testing.md` at the fix commit. Capture, trial, health, overspec and the scorer digest all read them from there. The scorer digest changes once, so release rows recorded before this version can't be compared with later ones.
+- The scorer digest now covers each case's test directories too, since they decide which of an attempt's files count as tests.
 
 ### Fixed
 
 - Eval cases with successful setup steps now run the configured gates or held-back test command instead of repeating the final setup command. This can change verdicts and recorded failure reasons.
+- The request-only check judges which held-back test an attempt failed by the same rules its trial was scored with. It used to read them again, so a working-tree `testing.md` edited during the attempt could blame no test.
 
 ## [0.88.1] - 2026-12-21
 

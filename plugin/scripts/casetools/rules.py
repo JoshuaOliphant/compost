@@ -72,7 +72,12 @@ class Rules:
 
     @property
     def fingerprint(self) -> list:
-        return [list(self.setup), [[gate.name, gate.command] for gate in self.gates], self.held_back]
+        return [
+            list(self.setup),
+            [[gate.name, gate.command] for gate in self.gates],
+            self.held_back,
+            list(self.test_dirs),
+        ]
 
 
 def committed(repo: Path, commit: str, path: str) -> str | None:

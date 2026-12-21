@@ -159,10 +159,18 @@ def run_agent(command: list[str], request: str, cwd: Path, out: Path, timeout: f
             raise
 
 
-def run_trial(repo: Path, case: Case, agent_cmd: list[str], timeout: float, transcripts: Path | None = None) -> Trial:
+def run_trial(
+    repo: Path,
+    case: Case,
+    agent_cmd: list[str],
+    timeout: float,
+    transcripts: Path | None = None,
+    judge: Judge | None = None,
+) -> Trial:
     """One attempt at the case from a fresh single-history clone at its start: held-back files are absent (new) or at
-    their start version (changed). The transcript is kept under `transcripts` when given; the clone never outlives it."""
-    judge = Judge(repo, case)
+    their start version (changed). The transcript is kept under `transcripts` when given; the clone never outlives it.
+    `judge` scores it, so a caller that goes on judging the same change does so by the same rules."""
+    judge = judge or Judge(repo, case)
     with clone_at(repo, case.start) as clone:
         folder = transcripts or clone.parent
         folder.mkdir(parents=True, exist_ok=True)

@@ -90,9 +90,9 @@ def test_ac2_a_commit_without_testing_md_reads_the_working_trees(case_repo):
     assert Rules.read(case_repo.path, "f" * 40) == Rules((), (), None, ())
 
 
-def test_the_fingerprint_is_setup_gates_and_held_back_command():
+def test_the_fingerprint_is_setup_gates_held_back_command_and_test_directories():
     found = Rules(("npm ci",), (Gate("Suite", "pytest"),), "pytest {tests}", ("tests/",))
-    assert found.fingerprint == [["npm ci"], [["Suite", "pytest"]], "pytest {tests}"]
+    assert found.fingerprint == [["npm ci"], [["Suite", "pytest"]], "pytest {tests}", ["tests/"]]
 
 
 @pytest.mark.parametrize(
