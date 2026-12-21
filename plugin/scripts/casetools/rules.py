@@ -8,6 +8,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+from casetools.at_commit import once_at_commit
 from casetools.store import Case
 
 TESTING_DOC = "docs/agents/testing.md"
@@ -53,12 +54,11 @@ class Rules:
 
     @classmethod
     def read(cls, repo: Path, commit: str) -> Rules:
-        shown = subprocess.run(
-            ["git", "-C", str(repo), "show", f"{commit}:{TESTING_DOC}"], capture_output=True, text=True, check=False
-        )
+        """The rules at `commit`. A full sha's testing.md is read from git once per process (OLI-612)."""
+        at_commit = once_at_commit(repo, commit, f"show:{TESTING_DOC}", lambda: committed(repo, commit, TESTING_DOC))
         current = repo / TESTING_DOC
         working = current.read_text() if current.is_file() else None
-        return cls.parse(shown.stdout if shown.returncode == 0 else None, working)
+        return cls.parse(at_commit, working)
 
     def is_test(self, path: str) -> bool:
         """Under a test directory testing.md names, under a `tests/`-like directory, named like a test (`test_*`,
@@ -73,6 +73,14 @@ class Rules:
     @property
     def fingerprint(self) -> list:
         return [list(self.setup), [[gate.name, gate.command] for gate in self.gates], self.held_back]
+
+
+def committed(repo: Path, commit: str, path: str) -> str | None:
+    """`path` as it stood at `commit`, or None when git can't show it there."""
+    shown = subprocess.run(
+        ["git", "-C", str(repo), "show", f"{commit}:{path}"], capture_output=True, text=True, check=False
+    )
+    return shown.stdout if shown.returncode == 0 else None
 
 
 def gate_rows(table: str) -> list[Gate]:

@@ -2,13 +2,16 @@
 # ABOUTME: test files it added or changed; a test-less change leaves a note; capture never writes into the project.
 import io
 import json
+import shutil
+from pathlib import Path
 
 import evalcases
 import pytest
 from casetools import store
 from casetools import capture as capturing
 from casetools.capture import capture
-from conftest import run_git
+from casetools.rules import TESTING_DOC, Rules
+from conftest import hide_objects, run_git
 
 
 def cli(repo, *args):
@@ -143,3 +146,43 @@ def test_list_shows_each_case_with_its_source(case_repo, request_file):
     assert f"{case_repo.merge[:12]}: captured  [OLI-9; 3 held-back files]" in said
     assert f"{case_repo.breaks_gate[:12]}: captured  [PR 11; 1 held-back files]" in said
     assert json.loads(cli(case_repo.path, "funnel")[1])["awaiting_check"] == 2
+
+
+
+def gated(command: str) -> str:
+    """A testing.md whose one gate runs `command`."""
+    return f"## Gates\n\n| Gate | Command | Status |\n|---|---|---|\n| Suite | `{command}` | passing |\n"
+
+
+def test_oli612_ac1_a_file_at_a_full_sha_is_read_from_git_once(case_repo):
+    first = Rules.read(case_repo.path, case_repo.merge)
+    (case_repo.path / TESTING_DOC).write_text(gated("the working tree's copy"))
+    hide_objects(case_repo.path)
+    assert first.gates and Rules.read(case_repo.path, case_repo.merge) == first
+
+
+@pytest.mark.parametrize("named", ["ref", "short sha", "missing file"])
+def test_oli612_ac2_a_ref_a_short_sha_or_a_missing_file_is_read_afresh(case_repo, named):
+    commit = {"ref": "HEAD", "short sha": case_repo.merge[:12], "missing file": case_repo.merge}[named]
+    if named == "missing file":
+        run_git(case_repo.path, "rm", "-q", TESTING_DOC)
+        run_git(case_repo.path, "commit", "-q", "-m", "no testing.md")
+        commit = run_git(case_repo.path, "rev-parse", "HEAD")
+    (case_repo.path / TESTING_DOC).parent.mkdir(parents=True, exist_ok=True)
+    (case_repo.path / TESTING_DOC).write_text(gated("first"))
+    Rules.read(case_repo.path, commit)
+    (case_repo.path / TESTING_DOC).write_text(gated("second"))
+    hide_objects(case_repo.path)
+    assert Rules.read(case_repo.path, commit) == Rules.parse(None, gated("second"))
+
+
+def test_oli612_ac2_a_commit_fetched_after_a_failed_read_is_read_from_git(case_repo, tmp_path):
+    other = Path(shutil.copytree(case_repo.path, tmp_path / "other", symlinks=True))
+    (other / TESTING_DOC).write_text(gated("committed"))
+    run_git(other, "add", TESTING_DOC)
+    run_git(other, "commit", "-q", "-m", "gates")
+    sha = run_git(other, "rev-parse", "HEAD")
+    (case_repo.path / TESTING_DOC).write_text(gated("working"))
+    assert Rules.read(case_repo.path, sha) == Rules.parse(None, gated("working"))
+    run_git(case_repo.path, "fetch", "-q", str(other), "HEAD")
+    assert Rules.read(case_repo.path, sha) == Rules.parse(gated("committed"), gated("working"))

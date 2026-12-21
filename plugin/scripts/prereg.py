@@ -19,10 +19,13 @@ from pathlib import Path
 from statistics import mean
 from typing import TextIO
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from casetools.at_commit import FULL_SHA
+
 TEXT_FIELDS = ("question", "hypothesis", "prediction", "scorer", "stop", "budget")
 OPS = {">=": operator.ge, ">": operator.gt, "<=": operator.le, "<": operator.lt, "==": operator.eq}
 AGGREGATES = {"mean": mean, "sum": sum, "min": min, "max": max}
-SHA = re.compile(r"[0-9a-f]{40}")
 BARE_UNCHECKED = re.compile(r"unchecked\W*(why|todo|tbd|<[^<>]*>)?\W*", re.IGNORECASE)
 TEMPLATE = Path(__file__).resolve().parent.parent / "skills" / "experiment" / "references" / "prereg-template.toml"
 PASS, MISS, MALFORMED = 0, 1, 2
@@ -51,7 +54,7 @@ def problems(prereg: dict, *, current: bool = True) -> list[str]:
     subject = prereg.get("subject")
     if not isinstance(subject, dict) or not str(subject.get("repo", "")).strip():
         found.append("missing subject.repo")
-    if not isinstance(subject, dict) or not SHA.fullmatch(str(subject.get("ref", ""))):
+    if not isinstance(subject, dict) or not FULL_SHA.fullmatch(str(subject.get("ref", ""))):
         found.append("subject.ref must be the full 40-character SHA under test, not a branch or short SHA")
     if not isinstance(prereg.get("arms"), dict) or not prereg["arms"]:
         found.append("missing arms: name each arm and what it runs")
@@ -226,7 +229,7 @@ def judge(bar: dict, values: list[float] | float, n: int) -> tuple[bool, float, 
 def score(path: Path, results: dict, registered: str, out: TextIO) -> int:
     """Prints PASS or MISS per registered bar and overall; returns the exit code."""
     root, rel = located(path)
-    if not SHA.fullmatch(registered):
+    if not FULL_SHA.fullmatch(registered):
         raise Refused(f"--registered must be the full 40-character commit check printed, not {registered!r}")
     shown = git(root, "show", f"{registered}:{rel}")
     if shown.returncode:
