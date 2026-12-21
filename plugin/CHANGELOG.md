@@ -2,6 +2,17 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.87.1] - 2026-12-20
+
+### Fixed
+
+- `prereg.py` takes the template's placeholders from its parsed values, not its raw text, so a bracketed word in a template comment is no longer one (OLI-222). The decoys comment's `none: <why>` had made `<why>` a placeholder, so a registration that wrote `none: <why>` in its decoys or controls, as `prereg.py` itself advises, failed `check` as still holding it.
+- `compost:finish` compares the remote's `refs/notes/compost-verify` with the local one after pushing it, and says "verify stamp not on the remote" under Risk when they differ (OLI-221). A notes push from a cloud session could print success and leave no ref on the remote, and the PR said nothing.
+
+### Changed
+
+- `compost:deeper-ask` says what it does when a skill other than `compost:spec` loads it: return the four answers to that skill and ask nothing (OLI-417).
+
 ## [0.87.0] - 2026-12-20
 
 ### Added

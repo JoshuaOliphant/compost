@@ -46,6 +46,7 @@ seeing. Pick the smallest view that makes the key point clear.>
 - <Anything deferred, with the issue that tracks it.>
 - Flaky: <each e2e test from verify's Flaky list that passed only on its rerun, with its filed issue.>
 - <Coverage exclusions proposed and why the lines earn no test.>
+- <"verify stamp not on the remote", when step 5's check found the notes push missing.>
 - Gate drift: <each `gate_drift.py` gate change as kind, path, detail, with its ruling, and any base gate
   that failed on this branch>, or "None: the branch edits none of its own checks."
 

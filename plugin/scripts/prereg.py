@@ -113,8 +113,16 @@ def placeholders(value: object, where: str = "") -> list[tuple[str, str]]:
 
 
 def template_placeholders() -> set[str]:
-    """The `<...>` placeholders the skill's template holds; a shell redirect in a scorer command is not one."""
-    return set(re.findall(r"<[^<>]+>", TEMPLATE.read_text()))
+    """The `<...>` placeholders the template's values hold; a comment's bracketed word is not one, nor a redirect."""
+
+    def strings(value: object) -> list[str]:
+        if isinstance(value, dict):
+            return [text for item in value.values() for text in strings(item)]
+        if isinstance(value, list):
+            return [text for item in value for text in strings(item)]
+        return [value] if isinstance(value, str) else []
+
+    return {hole for text in strings(tomllib.loads(TEMPLATE.read_text())) for hole in re.findall(r"<[^<>]+>", text)}
 
 
 def bar_problems(bar: object) -> list[str]:
