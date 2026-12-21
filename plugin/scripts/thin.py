@@ -18,8 +18,9 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 from collections import defaultdict
-from collections.abc import Sequence
-from typing import Any, cast
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Literal, cast
 from decimal import Decimal
 from pathlib import Path
 
@@ -461,6 +462,124 @@ def check_baseline(tests: list[str], pytest_args: list[str], timeout: float | No
     return timeout or max(30.0, 10 * (time.monotonic() - started))
 
 
+class Coverage:
+    """Which tests run each line, from `coverage json --show-contexts`, with every path relative to the working directory.
+
+    Relative, because git names changed files that way and a journal must match from one run to the next.
+    """
+
+    def __init__(self, contexts: dict):
+        on_line = defaultdict(set)
+        for name, pairs in covered_lines(contexts).items():
+            for path, line in pairs:
+                on_line[(os.path.relpath(path), line)].add(name)
+        self.on_line: dict[tuple[str, int], set[str]] = dict(on_line)
+        self.import_time = {(os.path.relpath(path), int(line)) for path, info in contexts["files"].items()
+                            for line, names in info["contexts"].items() if "" in names}  # fmt: skip
+        self.tests = {test for tests in on_line.values() for test in tests}
+
+
+@dataclass(frozen=True)
+class Mutant:
+    """One mutant thin can make, the tests to run it against, and the mutated module those runs import."""
+
+    module: str
+    line: int
+    operator: str
+    occurrence: int
+    mutated: str  # the first line the mutant changes
+    covering: tuple[str, ...]
+    source: str = field(repr=False)
+
+    def row(self) -> dict:
+        return {"module": self.module, "operator": self.operator, "occurrence": self.occurrence, "line": self.line,
+                "mutated": self.mutated, "covering": list(self.covering)}  # fmt: skip
+
+
+def plan_mutants(targets: dict[tuple[str, int], Iterable[str]], own: bool,
+                 admit: Callable[[dict], bool] = lambda mutant: True) -> list[Mutant]:  # fmt: skip
+    """Each mutant on a target (module, line) that `admit` lets in and can be made, run against that line's tests."""
+    planned = []
+    for module in sorted({path for path, _ in targets}):
+        source = Path(module).read_text()
+        for mutant in mutants(module, own):
+            tests = targets.get((module, mutant["line"]))
+            if tests is None or not admit(mutant) or (mutated := mutate(source, mutant)) is None:
+                continue
+            planned.append(Mutant(module, mutant["line"], mutant["operator"], mutant["occurrence"],
+                                  first_difference(source, mutated), tuple(sorted(tests)), mutated))  # fmt: skip
+    return planned
+
+
+def plan_matrix(contexts: dict, only: list[str] | None, own: bool) -> tuple[list[str], list[Mutant]]:
+    """The selected tests, and each mutant on a line they cover, run against every test covering that line.
+
+    A threshold set at import, `FOUND = 0.7`, runs under no test: it is tried on its module's selected tests.
+    """
+    coverage = Coverage(contexts)
+    selected = coverage.tests & set(only) if only is not None else coverage.tests
+    wanted = {place: tests for place, tests in coverage.on_line.items() if tests & selected}
+    in_module = defaultdict(set)
+    for (module, _), tests in wanted.items():
+        in_module[module] |= tests
+    at_import = {(module, line): in_module[module] for module, line in coverage.import_time
+                 if module in in_module and (module, line) not in coverage.on_line}  # fmt: skip
+
+    def admit(mutant: dict) -> bool:
+        return (mutant["module"], mutant["line"]) in wanted or mutant["operator"] == "thin/NudgeThreshold"
+
+    return sorted(selected), plan_mutants(wanted | at_import, own, admit)
+
+
+def plan_survivors(contexts: dict, changed: dict[str, set[int]], own: bool) -> list[Mutant]:
+    """Each mutant on a changed line, run against the tests covering it.
+
+    A changed line no test runs, such as a module constant or a default argument that runs only at import, is tried
+    against the whole suite, since coverage credits import-time lines to no test.
+    """
+    coverage = Coverage(contexts)
+    targets = {(module, line): coverage.on_line.get((module, line), coverage.tests)
+               for module, lines in changed.items() for line in lines}  # fmt: skip
+    return plan_mutants(targets, own)
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """What one mutant's run came to. A crash or a timeout is no test's verdict, so it names no failing test."""
+
+    kind: Literal["killed", "survived", "timed_out", "crashed"]
+    failed: tuple[str, ...] = ()
+
+
+def outcome_of(report: Report | TimedOut | None) -> Outcome:
+    if isinstance(report, TimedOut):
+        return Outcome("timed_out")
+    if report is None or report.strays:  # no report, or a collection error: the run broke before any test judged
+        return Outcome("crashed")
+    return Outcome("killed", tuple(sorted(report.failed))) if report.failed else Outcome("survived")
+
+
+def covering_tests(planned: list[Mutant]) -> list[str]:
+    """Every test some planned mutant runs: what the baseline must see pass."""
+    return sorted({test for mutant in planned for test in mutant.covering})
+
+
+def run_mutants(planned: list[Mutant], pytest_args: list[str], timeout: float, workers: int, *, every_killer: bool,
+                on_outcome: Callable[[int, Outcome], None] | None = None) -> list[Outcome]:  # fmt: skip
+    """Run each mutant against its covering tests, all of them with `every_killer`, else up to the first failure.
+
+    `on_outcome(index, outcome)` is called as each run ends, so a caller keeps what a run that later dies found.
+    """
+    jobs = [(mutant.module, mutant.source, list(mutant.covering)) for mutant in planned]
+    args = pytest_args if every_killer else [*pytest_args, "-x"]
+
+    def finished(index: int, report: Report | TimedOut | None) -> None:
+        if on_outcome:
+            on_outcome(index, outcome_of(report))
+
+    return [outcome_of(report) for report in fork_runs(jobs, args, timeout, workers, finished)]
+
+
 JOURNAL = "matrix.jsonl"  # where `matrix` journals its rows, beside the contexts file it reads
 
 
@@ -480,10 +599,9 @@ def test_files(tests: list[str]) -> dict[str, str]:
     return {name: hashlib.sha256(Path(name).read_bytes()).hexdigest() if Path(name).is_file() else "" for name in files}
 
 
-def kill_matrix(contexts: dict, only: list[str] | None, pytest_args: list[str], timeout: float | None,
-                workers: int, log=print, own: bool = True, journal: Path | None = None,
-                resume: Sequence[dict] = ()) -> dict:  # fmt: skip
-    """Run each mutant on a line the selected tests cover against every test covering that line; record each killer.
+def kill_matrix(selected: list[str], planned: list[Mutant], pytest_args: list[str], timeout: float | None,
+                workers: int, log=print, journal: Path | None = None, resume: Sequence[dict] = ()) -> dict:  # fmt: skip
+    """Run each planned mutant against every test covering its line; record each killer.
 
     Only the selected tests are mutated over every line they run, so only they can be judged from the result. The
     tests must pass unmutated first: under a broken setup every run fails, every test kills every mutant, and the
@@ -495,36 +613,11 @@ def kill_matrix(contexts: dict, only: list[str] | None, pytest_args: list[str], 
     may have changed since. A row whose covering tests sit in a file that changed since the journal's stamp runs
     again too: its killers were found by the old tests.
     """
-    lines = covered_lines(contexts)
-    imported = {(path, int(line)) for path, info in contexts["files"].items()
-                for line, names in info["contexts"].items() if "" in names}  # fmt: skip
-    selected = set(only) if only is not None else set(lines)
-    on_line = defaultdict(set)
-    for name, pairs in lines.items():
-        for pair in pairs:
-            on_line[pair].add(name)
-    wanted = {pair for name in selected & set(lines) for pair in lines[name]}
-    everyone = sorted({test for pair in wanted for test in on_line[pair]})
-    if not everyone:  # with no node ids, pytest would run the whole suite
-        return {"selected": sorted(selected & set(lines)), "mutants": []}
+    if not planned:  # with no node ids, pytest would run the whole suite
+        return {"selected": selected, "mutants": []}
+    everyone = covering_tests(planned)
     timeout = check_baseline(everyone, pytest_args, timeout)
-    jobs, made = [], []
-    for module in sorted({path for path, _ in wanted}):
-        source = Path(module).read_text()
-        in_module = sorted({test for path, line in wanted if path == module for test in on_line[(path, line)]})
-        for mutant in mutants(module, own):
-            # A threshold set at import, `FOUND = 0.7`, runs under no test: try it on the module's selected tests.
-            place = (module, mutant["line"])
-            at_import = mutant["operator"] == "thin/NudgeThreshold" and place in imported and place not in on_line
-            if (module, mutant["line"]) not in wanted and not at_import:
-                continue
-            mutated = mutate(source, mutant)
-            if mutated is None:
-                continue
-            covering = in_module if at_import else sorted(on_line[(module, mutant["line"])])
-            jobs.append((module, mutated, covering))
-            made.append({k: v for k, v in mutant.items() if k != "args"}
-                        | {"mutated": first_difference(source, mutated), "covering": covering})  # fmt: skip
+    made = [mutant.row() for mutant in planned]
     earlier = {mutant_id(row): row for row in resume}
     stamp = test_files(everyone)
     before = stamp_path(journal) if journal is not None else None
@@ -547,13 +640,13 @@ def kill_matrix(contexts: dict, only: list[str] | None, pytest_args: list[str], 
     todo = [index for index, row in enumerate(rows) if row is None]
     done = 0
 
-    def finished(index: int, report: Report | TimedOut | None) -> None:
+    def finished(index: int, outcome: Outcome) -> None:
         nonlocal done
         row = made[todo[index]]
-        crashed = not isinstance(report, Report) or bool(report.strays)  # a broken run kills every covering test
-        row["killers"] = row["covering"] if crashed else sorted(report.failed)
-        if crashed:
-            row["crashed"] = True
+        broke = outcome.kind in ("crashed", "timed_out")  # a broken run kills every covering test
+        row["killers"] = row["covering"] if broke else list(outcome.failed)
+        if broke:
+            row[outcome.kind] = True
         rows[todo[index]] = row
         if journal is not None:
             with journal.open("a") as out:
@@ -563,8 +656,9 @@ def kill_matrix(contexts: dict, only: list[str] | None, pytest_args: list[str], 
         if done % 100 == 0 or done == len(todo):
             log(f"{done}/{len(todo)} mutants run")
 
-    fork_runs([jobs[index] for index in todo], pytest_args, timeout, workers, finished)
-    return {"selected": sorted(selected & set(lines)), "mutants": rows}
+    run_mutants([planned[index] for index in todo], pytest_args, timeout, workers, every_killer=True,
+                on_outcome=finished)  # fmt: skip
+    return {"selected": selected, "mutants": rows}
 
 
 def read_journal(path: Path) -> list[dict]:
@@ -583,7 +677,7 @@ def journaled(mutant: dict, earlier: dict[str, dict]) -> dict | None:
     the covering tests must match too.
     """
     row = earlier.get(mutant_id(mutant))
-    if row is None or {k: v for k, v in row.items() if k not in ("killers", "crashed")} != mutant:
+    if row is None or {k: v for k, v in row.items() if k not in ("killers", "crashed", "timed_out")} != mutant:
         return None
     return row
 
@@ -614,44 +708,23 @@ def first_difference(source: str, mutated: str) -> str:
     return next((new.strip() for old, new in pairs if old != new), "")
 
 
-def survivors(contexts: dict, changed: dict[str, set[int]], pytest_args: list[str], timeout: float | None, workers: int,
-              log=print, own: bool = False) -> dict:  # fmt: skip
-    """Run each mutant on a changed line, stopping at the first failing test, and report the ones no test notices.
-
-    A changed line no test runs, such as a module constant or a default argument that runs only at import,
-    is tried against the whole suite, since coverage credits import-time lines to no test.
-    """
-    on_line = defaultdict(set)
-    for name, pairs in covered_lines(contexts).items():
-        for path, number in pairs:
-            on_line[(os.path.relpath(path), number)].add(name)
-    everyone = sorted({name for names in on_line.values() for name in names})
-    jobs, made = [], []
-    for module in sorted(changed):
-        source = Path(module).read_text()
-        for mutant in mutants(module, own):
-            if mutant["line"] not in changed[module] or (mutated := mutate(source, mutant)) is None:
-                continue
-            jobs.append((module, mutated, sorted(on_line.get((module, mutant["line"]), everyone))))
-            made.append({k: v for k, v in mutant.items() if k != "args"}
-                        | {"mutated": first_difference(source, mutated)})  # fmt: skip
-    counts = {"changed_lines": sum(map(len, changed.values())), "mutants": len(jobs)}
-    outcomes = defaultdict(list)
+def survivors(planned: list[Mutant], pytest_args: list[str], timeout: float | None, workers: int,
+              log=print) -> dict:  # fmt: skip
+    """Run each planned mutant, stopping at its first failing test, and report the ones no test notices."""
     limit = 0.0
-    if jobs:  # with no node ids, the baseline would run the whole suite
-        limit = check_baseline(sorted({test for _, _, tests in jobs for test in tests}), pytest_args, timeout)
-    for row, report in zip(made, fork_runs(jobs, [*pytest_args, "-x"], limit, workers)):
-        if isinstance(report, TimedOut):
-            outcome = "timeouts"
-        elif report is None or report.strays:
-            outcome = "crashed"
-        else:
-            outcome = "killed" if report.failed else "survived_strings" if is_string(row) else "survived"
-        outcomes[outcome].append(row)
-        log(f"{mutant_id(row)} {outcome}")
+    if planned:  # with no node ids, the baseline would run the whole suite
+        limit = check_baseline(covering_tests(planned), pytest_args, timeout)
+    outcomes = defaultdict(list)
+    for mutant, outcome in zip(planned, run_mutants(planned, pytest_args, limit, workers, every_killer=False)):
+        row = mutant.row()
+        kind = {"timed_out": "timeouts"}.get(outcome.kind, outcome.kind)
+        if kind == "survived" and is_string(row):
+            kind = "survived_strings"
+        outcomes[kind].append(row)
+        log(f"{mutant_id(row)} {kind}")
     tried = len(outcomes["killed"]) + sum(len(outcomes[kind]) for kind in ("survived", "survived_strings", "timeouts"))
     return (
-        counts
+        {"mutants": len(planned)}
         | {kind: len(outcomes[kind]) for kind in ("killed", "survived", "timeouts", "crashed")}
         | {"score": len(outcomes["killed"]) / tried if tried else None}  # a crash is no test's miss, so it isn't tried
         | {"survivors": outcomes["survived"], "survived_strings": outcomes["survived_strings"]}
@@ -742,14 +815,14 @@ def main(argv: list[str] | None = None) -> int:
         result = candidates(json.loads(Path(args.contexts).read_text()))
     elif args.command == "survivors":
         try:
-            result = survivors(
-                json.loads(Path(args.contexts).read_text()),
-                changed_lines(args.base, args.paths),
+            changed = changed_lines(args.base, args.paths)
+            planned = plan_survivors(json.loads(Path(args.contexts).read_text()), changed, args.operators == "all")
+            result = {"changed_lines": sum(map(len, changed.values()))} | survivors(
+                planned,
                 shlex.split(args.pytest_args),
                 args.timeout,
                 args.workers,
                 log=lambda line: print(line, file=sys.stderr, flush=True),
-                own=args.operators == "all",
             )
         except BaselineError as error:
             print(f"thin: baseline failed: {error}", file=sys.stderr)
@@ -773,15 +846,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"thin: {journal} holds a killed run's rows: rerun with --resume {journal} to keep them, "
                   "or delete it to start over", file=sys.stderr)  # fmt: skip
             return 2
+        selected, planned = plan_matrix(json.loads(Path(args.contexts).read_text()), only, args.operators == "all")
         try:
             result = kill_matrix(
-                json.loads(Path(args.contexts).read_text()),
-                only,
+                selected,
+                planned,
                 shlex.split(args.pytest_args),
                 args.timeout,
                 args.workers,
                 log=lambda line: print(line, file=sys.stderr, flush=True),
-                own=args.operators == "all",
                 journal=journal,
                 resume=read_journal(journal) if args.resume else [],
             )
@@ -789,7 +862,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"thin: baseline failed: {error}", file=sys.stderr)
             return 2
         print(json.dumps(result, indent=1))
-        journal.unlink()  # the run finished and its rows are out, so a journal left here means a run that died
+        journal.unlink(missing_ok=True)  # the run finished and its rows are out: a journal left means a run died
         stamp_path(journal).unlink(missing_ok=True)
         return 0
     else:
