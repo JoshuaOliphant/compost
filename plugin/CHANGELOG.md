@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.89.1] - 2026-12-21
+
+### Fixed
+
+- `thin.py survivors` finds changed sources above the directory it runs in (OLI-422). It read the diff with `git diff --relative`, which drops every path outside the working directory, so from `plugin-dev/` the repo's own `--paths ../plugin/scripts` found no changed lines. It now reads the diff from the repo root and keys each path from the working directory.
+
 ## [0.89.0] - 2026-12-21
 
 ### Changed
