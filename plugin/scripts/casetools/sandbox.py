@@ -151,7 +151,9 @@ def fix_patch(repo: Path, case: Case, tests: bool = False) -> bytes:
 
 
 def apply_patch(clone: Path, patch: bytes) -> None:
+    """Apply `patch` to a fresh clone's working tree and index, so a file it adds is tracked as the fix commit
+    tracks it (a test may ask git for it)."""
     if patch.strip():
         subprocess.run(
-            ["git", "-C", str(clone), "apply", "--binary", "-"], input=patch, check=True, capture_output=True
+            ["git", "-C", str(clone), "apply", "--binary", "--index", "-"], input=patch, check=True, capture_output=True
         )
