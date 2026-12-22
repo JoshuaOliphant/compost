@@ -8,6 +8,10 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 - `thin.py survivors` finds changed sources above the directory it runs in (OLI-422). It read the diff with `git diff --relative`, which drops every path outside the working directory, so from `plugin-dev/` the repo's own `--paths ../plugin/scripts` found no changed lines. It now reads the diff from the repo root and keys each path from the working directory.
 
+### Changed
+
+- `compost:spec` step 1 searches the tracker for issues that name the area's terms, closed and canceled ones included, and carries each decision they record into the spec as a constraint or a settled decision (OLI-513). Before, nothing pointed it at an issue that had already deleted or canceled a mechanism, so a spec could propose a close cousin of one removed days earlier.
+
 ## [0.89.0] - 2026-12-21
 
 ### Changed
