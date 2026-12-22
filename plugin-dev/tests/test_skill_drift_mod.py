@@ -9,6 +9,8 @@ import pytest
 from conftest import PLUGIN_ROOT, skill_drift_judgments, skill_drift_step_questions
 from jevtools import core
 
+# What `claude plugin test` prints where settings or a policy turn hooks modules off, as in cloud sessions.
+HOOKS_OFF = "hooks modules are turned off here"
 needs_claude = pytest.mark.skipif(
     shutil.which("claude") is None and not os.environ.get("CI"),
     reason="the claude CLI runs the hooks module's tests; CI installs it, so there a missing CLI fails instead",
@@ -70,7 +72,10 @@ def test_the_hooks_module_validates_and_passes_its_engine_tests(command):
     result = subprocess.run(
         ["claude", "plugin", command, str(PLUGIN_ROOT)], capture_output=True, text=True, check=False
     )
-    assert result.returncode == 0, result.stdout + result.stderr
+    said = result.stdout + result.stderr
+    if result.returncode and HOOKS_OFF in said and not os.environ.get("CI"):
+        pytest.skip("hooks modules are turned off in this Claude Code; CI runs them, so there this fails instead")
+    assert result.returncode == 0, said
     if command == "validate":  # the plugin directory's checks: no TypeScript warning and no finding
         assert re.findall(r"error TS\d+.*", result.stdout) == []
         assert re.findall(r"\(([A-Z][A-Z_]{3,})\)", result.stdout) == []
