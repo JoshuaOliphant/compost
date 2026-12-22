@@ -71,9 +71,8 @@ Exclusions agreed so far:
 
 ## Mutation
 
-Tool: thin.py survivors, compost's own. Status: works only through a driver from `plugin-dev/` until
-OLI-422 lands (see Run below); last proved on its own code
-(JoshuaOliphant/claude-plugins#123).
+Tool: thin.py survivors, compost's own. Status: runs from `plugin-dev/` on the sources above it since
+OLI-422; last proved on its own code (JoshuaOliphant/claude-plugins#123).
 
 `compost:verify` runs this over the branch's diff and sorts every surviving mutant as unprotected
 behavior, equivalent, or excluded. The exclusions above apply to mutants too.
@@ -84,9 +83,6 @@ Run: the Python steps in compost's mutation reference
 (`uv run --group dev python -m pytest -q -p no:cacheprovider --cov-context=test --cov-report= --cov-fail-under=0`).
 Covers `plugin/scripts/` only; the TypeScript hooks and workflows
 get only `compost:build`'s walk by hand.
-`thin.py survivors` reads the diff with `git diff --relative`, which drops paths outside `plugin-dev/`,
-so until it takes sources above its directory, run it from a driver that supplies the changed lines of
-`../plugin/scripts` (OLI-422 tracks the fix).
 
 Tuning constants are sorted one at a time, not excluded as a
 pattern; where a limit has an edge that breaks behavior (0, negative), test the edge.
