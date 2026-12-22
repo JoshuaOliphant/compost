@@ -73,7 +73,7 @@ def test_the_hooks_module_validates_and_passes_its_engine_tests(command):
         ["claude", "plugin", command, str(PLUGIN_ROOT)], capture_output=True, text=True, check=False
     )
     said = result.stdout + result.stderr
-    if result.returncode and HOOKS_OFF in said and not os.environ.get("CI"):
+    if command == "test" and result.returncode and HOOKS_OFF in said and not os.environ.get("CI"):
         pytest.skip("hooks modules are turned off in this Claude Code; CI runs them, so there this fails instead")
     assert result.returncode == 0, said
     if command == "validate":  # the plugin directory's checks: no TypeScript warning and no finding
