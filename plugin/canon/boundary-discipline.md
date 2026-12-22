@@ -35,6 +35,10 @@ only be tested by standing that dependency up. Logic in a pure function is teste
   them. Two questions settle most cases: is this data crossing a boundary right now? If not,
   validating it again is redundant. Could this be a pure function the shell calls? If so,
   extract it.
+- An outcome or a state that one part of the code decides and other parts read crosses a seam
+  too. Give it a type where it is decided (an enum, a dataclass, a union of distinct shapes) and
+  pass that on, not a string each reader parses again: a string re-parsed by every reader is the
+  same check repeated at five depths.
 - Validate at the boundary by default. Add checks at every layer only on critical paths that are
   named as such.
 - Where an invariant can't live in a type (a list that stays sorted, a ledger that balances, two

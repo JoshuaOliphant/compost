@@ -265,6 +265,17 @@ def test_without_lsof_the_processes_come_from_proc(tmp_path, monkeypatch):
     assert not clone.exists() and sleeper.wait(timeout=5) == -signal.SIGKILL
 
 
+def test_oli531_ac1_a_patch_that_adds_a_file_leaves_it_tracked(case_repo):
+    fix = dated_commit(
+        case_repo.path, {"assets/icon.txt": "icon\n", "tests/test_mul.py": BASE_TEST}, "Add an icon (#15)"
+    )
+    case = captured(case_repo, fix)
+    with sandbox.clone_at(case_repo.path, case.start) as clone:
+        sandbox.apply_patch(clone, sandbox.fix_patch(case_repo.path, case))
+        assert run_git(clone, "ls-files", "--", "assets/icon.txt") == "assets/icon.txt"
+        assert (clone / "assets" / "icon.txt").read_text() == "icon\n"
+
+
 def test_held_back_files_keep_their_mode_and_non_ascii_names(case_repo):
     script = case_repo.path / "tests" / "run_test.sh"
     script.write_text("#!/bin/sh\nexit 0\n")

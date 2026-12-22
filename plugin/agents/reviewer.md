@@ -132,7 +132,7 @@ The essays live in `${CLAUDE_PLUGIN_ROOT}/canon/`. When the repo under review is
 
 When Jev is unavailable, choose from the essays a review most often leans on:
 
-- `boundary-discipline.md`: validate at the boundary, trust inside it.
+- `boundary-discipline.md`: validate at the boundary, trust inside it; an outcome or a state passed on as a string that each reader parses again.
 - `type-system-discipline.md`: types that make invalid states unrepresentable.
 - `deep-modules.md`: small interfaces over deep implementations; information hiding.
 - `seams.md`: where tests and substitutions attach.

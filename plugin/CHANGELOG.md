@@ -2,6 +2,16 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.89.2] - 2026-12-22
+
+### Fixed
+
+- An eval case's sandbox applies a fix or an attempt to the clone's index as well as its working tree, so a file the patch adds is tracked (OLI-531). Before, `git apply --binary` left new files untracked, so a fix whose test asks `git ls-files` for a file it adds failed its own control, and no attempt could solve the case.
+
+### Changed
+
+- `compost:build` step 8 asks for an outcome or a state that other code reads to get a type where it is decided, not a string each reader parses again, and the reviewer's boundary-discipline canon line names that smell, which `canon/boundary-discipline.md` now states (OLI-565).
+
 ## [0.89.1] - 2026-12-21
 
 ### Fixed

@@ -155,6 +155,9 @@ no test counts until you have seen it fail for the right reason.
    path alive. The old path and its callers go in the same commit. Wide mechanical renames that
    cannot land at once belong to `compost:slice` as an
    [expand-contract](../../canon/expand-contract.md) sequence, not to a shim here.
+   When the change adds an outcome or a state that other code reads, give it a type where it is
+   decided (an enum, a dataclass or a union), not a string each reader parses again
+   ([boundary discipline](../../canon/boundary-discipline.md)).
 
 9. **Instrument new boundaries.** When `docs/agents/observability.md` records a stack and the
    change adds a boundary (a request handler, an external call, a job or queue consumer, an agent

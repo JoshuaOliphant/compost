@@ -203,6 +203,7 @@ def test_the_stop_hook_command_reaches_jev_with_the_locked_sdk_from_any_director
         ran = stop_hook(transcript, os.environ["PATH"], tmp_path)
     finally:
         server.shutdown()
+        server.server_close()
     assert ran.returncode == 0, ran.stderr
     logged = (tmp_path / ".cache" / "compost" / "stop-guard.log").read_text()
     assert "ModuleNotFoundError" not in logged and "Unavailable" in logged
