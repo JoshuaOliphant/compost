@@ -795,8 +795,10 @@ def test_changed_lines_finds_sources_above_the_working_directory(toy_repo, tmp_p
     commit(tmp_path, {"src/up.py": "a = 1\nb = 2\n", "dev/conftest.py": "\n"}, "sources beside the tests")
     (tmp_path / "src" / "up.py").write_text("a = 1\nb = 3\n")
     (tmp_path / "src" / "fresh.py").write_text("n = 1\n")
+    (tmp_path / "dev" / "conftest.py").write_text("x = 1\n")
     monkeypatch.chdir(tmp_path / "dev")
     assert thin.changed_lines("HEAD", ["../src"]) == {"../src/up.py": {2}, "../src/fresh.py": {1}}
+    assert thin.changed_lines("HEAD", ["."]) == {"conftest.py": {1}}
 
 
 def test_survivors_runs_an_import_time_line_against_the_whole_suite(toy, tmp_path):

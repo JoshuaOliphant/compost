@@ -694,7 +694,7 @@ def changed_lines(base: str, paths: list[str]) -> dict[str, set[int]]:
     for line in git("diff", "-U0", "--no-relative", "--no-color", base, "--", *paths).splitlines():
         if line.startswith("+++ "):
             deleted = not line.startswith("+++ b/")
-            current = None if deleted else os.path.normpath(top + line[6:])
+            current = None if deleted else os.path.relpath(os.path.join(top, line[6:]))
         elif line.startswith("@@") and current and current.endswith(".py"):
             new = line.split()[2].lstrip("+").split(",")
             start, count = int(new[0]), int(new[1]) if len(new) > 1 else 1
