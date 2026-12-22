@@ -10,7 +10,7 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 ### Changed
 
-- `compost:build` step 8 asks for an outcome or a state that other code reads to get a type where it is decided, not a string each reader parses again, and the reviewer's boundary-discipline canon line names that smell (OLI-565).
+- `compost:build` step 8 asks for an outcome or a state that other code reads to get a type where it is decided, not a string each reader parses again, and the reviewer's boundary-discipline canon line names that smell, which `canon/boundary-discipline.md` now states (OLI-565).
 
 ## [0.89.1] - 2026-12-21
 
