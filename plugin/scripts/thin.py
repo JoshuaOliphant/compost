@@ -687,11 +687,14 @@ def git(*args: str) -> str:
 
 
 def changed_lines(base: str, paths: list[str]) -> dict[str, set[int]]:
-    """The Python lines under `paths` that differ from `base` in the working tree, untracked files whole."""
+    """The Python lines under `paths` that differ from `base` in the working tree, untracked files whole, each
+    keyed by its path from the working directory, also when the sources sit above it."""
     changed, current = defaultdict(set), None
-    for line in git("diff", "-U0", "--relative", "--no-color", base, "--", *paths).splitlines():
+    top = git("rev-parse", "--show-cdup").strip()  # the diff names paths from the repo root; this leads there
+    for line in git("diff", "-U0", "--no-relative", "--no-color", base, "--", *paths).splitlines():
         if line.startswith("+++ "):
-            current = line[6:] if line.startswith("+++ b/") else None  # None: the file was deleted
+            deleted = not line.startswith("+++ b/")
+            current = None if deleted else os.path.relpath(os.path.join(top, line[6:]))
         elif line.startswith("@@") and current and current.endswith(".py"):
             new = line.split()[2].lstrip("+").split(",")
             start, count = int(new[0]), int(new[1]) if len(new) > 1 else 1

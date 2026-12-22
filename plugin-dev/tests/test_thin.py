@@ -791,6 +791,16 @@ def test_changed_lines_are_the_diff_from_base_with_uncommitted_and_untracked_fil
     assert thin.changed_lines(base, ["age.py"]) == {"age.py": {2}}
 
 
+def test_changed_lines_finds_sources_above_the_working_directory(toy_repo, tmp_path, monkeypatch):
+    commit(tmp_path, {"src/up.py": "a = 1\nb = 2\n", "dev/conftest.py": "\n"}, "sources beside the tests")
+    (tmp_path / "src" / "up.py").write_text("a = 1\nb = 3\n")
+    (tmp_path / "src" / "fresh.py").write_text("n = 1\n")
+    (tmp_path / "dev" / "conftest.py").write_text("x = 1\n")
+    monkeypatch.chdir(tmp_path / "dev")
+    assert thin.changed_lines("HEAD", ["../src"]) == {"../src/up.py": {2}, "../src/fresh.py": {1}}
+    assert thin.changed_lines("HEAD", ["."]) == {"conftest.py": {1}}
+
+
 def test_survivors_runs_an_import_time_line_against_the_whole_suite(toy, tmp_path):
     (tmp_path / "age.py").write_text("LIMIT = 18\ndef adult(age):\n    return age >= LIMIT\n")
     toy["files"]["age.py"]["contexts"] = {"1": [""], "2": [""], "3": [f"{t}|run" for t in TOY_TESTS[:1]]}
