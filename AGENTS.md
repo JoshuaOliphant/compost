@@ -36,7 +36,7 @@ vocabulary is in `plugin/CONTEXT.md`; the workflow is described in `plugin/READM
 ## Model IDs
 
 Use the current family in examples and generated code: `claude-opus-5-5`, `claude-sonnet-5-5`,
-`claude-haiku-5-5`, and `claude-fable-5-1` for the most demanding reasoning. Subagent frontmatter
+`claude-haiku-5-5`, and `claude-fable-5-2` for the most demanding reasoning. Subagent frontmatter
 uses the aliases `opus` / `sonnet` / `haiku` / `fable`.
 
 ## Versioning
