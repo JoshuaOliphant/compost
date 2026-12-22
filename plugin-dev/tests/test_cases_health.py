@@ -266,7 +266,9 @@ def test_without_lsof_the_processes_come_from_proc(tmp_path, monkeypatch):
 
 
 def test_oli531_ac1_a_patch_that_adds_a_file_leaves_it_tracked(case_repo):
-    fix = dated_commit(case_repo.path, {"assets/icon.txt": "icon\n", "tests/test_mul.py": BASE_TEST}, "Add an icon (#15)")
+    fix = dated_commit(
+        case_repo.path, {"assets/icon.txt": "icon\n", "tests/test_mul.py": BASE_TEST}, "Add an icon (#15)"
+    )
     case = captured(case_repo, fix)
     with sandbox.clone_at(case_repo.path, case.start) as clone:
         sandbox.apply_patch(clone, sandbox.fix_patch(case_repo.path, case))
