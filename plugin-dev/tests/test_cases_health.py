@@ -276,6 +276,16 @@ def test_oli531_ac1_a_patch_that_adds_a_file_leaves_it_tracked(case_repo):
         assert (clone / "assets" / "icon.txt").read_text() == "icon\n"
 
 
+def test_oli629_ac4_the_fix_patch_ignores_an_external_diff_tool(case_repo, monkeypatch):
+    """A user's external diff tool (difftastic sets one) prints its own text in place of a patch."""
+    fix = dated_commit(case_repo.path, {"notes.txt": "kept\n", "tests/test_mul.py": BASE_TEST}, "Add notes (#16)")
+    case = captured(case_repo, fix)
+    monkeypatch.setenv("GIT_EXTERNAL_DIFF", "/bin/echo")
+    with sandbox.clone_at(case_repo.path, case.start) as clone:
+        sandbox.apply_patch(clone, sandbox.fix_patch(case_repo.path, case))
+        assert (clone / "notes.txt").read_text() == "kept\n"
+
+
 def test_held_back_files_keep_their_mode_and_non_ascii_names(case_repo):
     script = case_repo.path / "tests" / "run_test.sh"
     script.write_text("#!/bin/sh\nexit 0\n")

@@ -144,7 +144,8 @@ def fix_patch(repo: Path, case: Case, tests: bool = False) -> bytes:
     """The fix without its held-back tests (`git diff <start> <fix>` excluding them), or with them when `tests`."""
     excluded = [] if tests else [f":(top,literal,exclude){path}" for path in case.tests]
     return subprocess.run(
-        ["git", "-C", str(repo), "diff", "--binary", case.start, case.fix, "--", ":/", *excluded],
+        ["git", "-C", str(repo), "diff", "--binary", "--no-ext-diff", "--no-textconv", case.start, case.fix]
+        + ["--", ":/", *excluded],
         check=True,
         capture_output=True,
     ).stdout
