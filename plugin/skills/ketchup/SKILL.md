@@ -2,6 +2,7 @@
 name: ketchup
 description: Catches the user up on everything that changed since their last message, in plain words and small pictures, then lists every call waiting on them with what they need to make it from the reply alone. Use when the user types /compost:ketchup; only they know when they have been away.
 disable-model-invocation: true
+license: MIT
 ---
 
 # Ketchup

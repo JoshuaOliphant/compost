@@ -2,6 +2,7 @@
 name: wait-what
 description: Re-pitches whatever the user stopped following, with the premise they missed, in plain words and the glossary's terms. Use when the user types /compost:wait-what; only they know when they have lost the thread.
 disable-model-invocation: true
+license: MIT
 ---
 
 Wait, I don't understand where you've got to here. Re-pitch that: give me a little bit of context,

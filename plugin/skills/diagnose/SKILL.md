@@ -1,6 +1,7 @@
 ---
 name: diagnose
 description: Finds a bug's root cause by first building a fast, deterministic check that goes red on it, then testing ranked hypotheses one variable at a time. Use before proposing any fix, when something is broken, throwing, failing, flaky, slow, or regressed - "debug this", "diagnose", "why is this failing", "this test is flaky", "it broke after the upgrade", "it only fails after a restart", "this got slow" - or when a defect turns up mid-implementation.
+license: MIT
 ---
 
 # Diagnose

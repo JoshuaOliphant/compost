@@ -1,6 +1,7 @@
 ---
 name: prune
 description: Finds doc drift, where documentation says something the code no longer does, and settles it in the code's favour. What a doc says that the code could say moves into names, types, tests, or a comment at the point of use; the doc then goes, leaving only the core docs (README, AGENTS.md, CONTEXT.md, ADRs). Use when the user says "prune the docs", "the docs are stale", "check the docs against the code", "find doc drift", "we have too much documentation", "clean up docs/", or compost:setup offers it.
+license: MIT
 ---
 
 # Prune

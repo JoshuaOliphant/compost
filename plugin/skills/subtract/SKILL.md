@@ -1,6 +1,7 @@
 ---
 name: subtract
 description: Runs the five-step algorithm on a process, workflow, pipeline, skill, or feature in its fixed order - question every requirement and who owns it, delete every part that can go (if under a tenth of the deletions come back, it did not delete enough), simplify only what survived, then speed it up, then automate. Use when the user says "question the requirements", "what can we delete", "make the requirements less dumb", "strip this down", "simplify this process", "this workflow is too heavy", "run the algorithm on", or "before we automate this", or asks to speed up or automate something no one has yet tried to delete.
+license: MIT
 ---
 
 # Subtract

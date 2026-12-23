@@ -1,6 +1,7 @@
 ---
 name: fan-out
 description: Settles a contested design or an unclear cause by running several independent attempts in parallel, judging them against each other on a rubric, and synthesizing the winner. Use when one attempt would lock in the wrong shape or anchor on the first theory - "try a few approaches", "compare designs", "arena this", "swarm this", "race these", "design it twice", "which of these hypotheses holds", "get competing takes" - or when a ruling has more than one defensible answer.
+license: MIT
 ---
 
 # Fan out

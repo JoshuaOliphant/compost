@@ -1,6 +1,7 @@
 ---
 name: experiment
 description: Runs an eval, A/B, ablation, replay, or benchmark as a preregistered experiment, writing down and committing the hypothesis, the predicted result, the pass bar, the counted sets, controls, n, the exact commit under test, and a stop rule before anything runs, then scoring the result against what was written. Use before running an eval whose result will decide something - "does this prompt change help", "A/B these two versions", "run the evals on this branch", "rerun the replay", "ablate this mechanism", "is the new version better", "measure whether", "benchmark this" - or when a number is about to justify a merge, a revert, or a claim in a write-up.
+license: MIT
 ---
 
 # Experiment

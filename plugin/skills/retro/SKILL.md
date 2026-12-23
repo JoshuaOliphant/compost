@@ -1,6 +1,7 @@
 ---
 name: retro
 description: Looks back over a coding session and files the changes to the agent's environment (checks, pointers, instruction files, tooling, access) that would have made it go better. Use when the user says "retro", "run a retrospective", "what slowed you down", or "what should we change so this goes smoother next time"; when a run has just finished through compost:finish; and, without being asked, once a task is done that was harder than it should have been, such as the same mistake made twice, a long hunt for a file or fact, a fact you had to guess because you could not reach it, an error no check caught, or a tool call that cost far more than its answer.
+license: MIT
 ---
 
 # Retro

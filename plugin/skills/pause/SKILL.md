@@ -1,6 +1,7 @@
 ---
 name: pause
 description: Stops work at a safe point with everything committed and a resumable status comment on the parent issue, and picks paused work back up from the tracker and git. Use when the user says "pause", "stop here for today", "wrap up for now", "hand this off", "write a handoff", "pick up where we left off", "resume", "continue from yesterday", or when a session is about to end mid-run.
+license: MIT
 ---
 
 # Pause

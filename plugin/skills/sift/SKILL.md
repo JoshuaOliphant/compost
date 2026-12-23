@@ -1,6 +1,7 @@
 ---
 name: sift
 description: Picks the small findings out of the backlog, groups them under a fresh batch parent, and builds the batch to a draft pull request with compost:implement. Use when asked "sift the backlog", "work the small findings", "build the small backlog issues", or on the scheduled run.
+license: MIT
 ---
 
 # sift

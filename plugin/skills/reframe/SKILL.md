@@ -2,6 +2,7 @@
 name: reframe
 description: Gives the user the expert words for what they are building when they can't name it yet, ranked by how much each changes what gets built, each tied to their description and to a real source checked by opening it, plus words from neighboring fields that solved the same problem; then rewrites their description with them. Use when the user types /compost:reframe.
 disable-model-invocation: true
+license: MIT
 ---
 
 # Reframe
