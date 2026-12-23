@@ -23,6 +23,9 @@ own, and says so when gh would read another.
   `gh api repos/{owner}/{repo}/issues/<n>/comments --paginate --jq '.[] | .user.login, .body'`.
 - **List:** `gh api "repos/{owner}/{repo}/issues?state=open&labels=<label>" --paginate --jq '.[] | select(.pull_request | not) | {number, title, labels: [.labels[].name], assignees: [.assignees[].login]}'`.
   The issues endpoint returns pull requests too; the `select` drops them.
+- **Search:** `gh api -X GET search/issues -f q='repo:{owner}/{repo} is:issue <terms>' --jq '.items[] | {number, title, state, state_reason}'`.
+  With no `state:` qualifier it finds closed issues too; `state_reason` tells `completed` from
+  `not_planned`. Search returns at most 1,000 results and allows a few calls a minute.
 - **Comment:** `gh api repos/{owner}/{repo}/issues/<n>/comments -F body=@-` with a heredoc body.
 - **Labels:** `gh api repos/{owner}/{repo}/issues/<n>/labels -f "labels[]=..."` to add,
   `gh api -X DELETE repos/{owner}/{repo}/issues/<n>/labels/<label>` to remove.
