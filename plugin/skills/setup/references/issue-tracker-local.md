@@ -17,6 +17,8 @@ Specs, slices, and maps for this repo live as markdown files under `.scratch/`.
 - **"Post the parent issue":** write `spec.md` in a fresh feature directory.
 - **"Create an issue":** write the next numbered file in `issues/`.
 - **"Read the issue":** read the file at the referenced path or number.
+- **"Search":** `grep -ril "<term>" .scratch/` reads every spec and issue file, `Status: closed`
+  ones included; read each match's `## Comments`.
 - **"Comment":** append under `## Comments`.
 - **"Close":** set `Status: closed` and append the closing note as a comment.
 

@@ -17,6 +17,9 @@ Record the workspace, the team key, and (if the repo has one) the project here, 
   return comments.
 - **List:** `list_issues` with `team`, `project`, and `label`, `state`, `parentId`, `query` as
   needed. Follow `cursor` while `hasNextPage` is true.
+- **Search:** `list_issues` with `team`, `project`, `query: "<terms>"` and `includeArchived: true`,
+  and no `state`, so Done, Canceled and Duplicate issues come back too. Follow `cursor` while
+  `hasNextPage` is true.
 - **Comment:** `save_comment` with `issueId` and `body`.
 - **Labels:** `save_issue` with `id` and `addLabels` / `removeLabels`. Never pass `labels` on an
   update: it replaces the whole set. Create a missing label with `save_issue_label`.

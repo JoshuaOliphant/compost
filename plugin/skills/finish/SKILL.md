@@ -1,6 +1,7 @@
 ---
 name: finish
 description: Integrates reviewed work by testing it against the branch it will merge into, opening or updating the pull request, and merging or discarding only on the user's word. Use when the user says "finish this", "wrap it up", "open the PR", "update the PR", "ready to merge", "merge it", "clean up the worktree", or "throw this branch away".
+license: MIT
 ---
 
 # Finish

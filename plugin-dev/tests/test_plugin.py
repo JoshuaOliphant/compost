@@ -79,6 +79,12 @@ def test_skill_frontmatter_names_its_directory_and_says_when_to_use_it(skill_dir
     assert len(fields["description"]) <= 1024
 
 
+@pytest.mark.parametrize("skill_dir", SKILLS, ids=lambda path: path.name)
+def test_skill_frontmatter_names_the_plugins_license(skill_dir):
+    """A skill copied out of the plugin leaves plugin/LICENSE behind, so its own frontmatter says MIT."""
+    assert frontmatter(skill_dir).get("license") == "MIT"
+
+
 @pytest.mark.parametrize("agent", ["scope", "skeptic"])
 def test_workflow_helper_agents_are_lean(agent):
     fields = file_frontmatter(PLUGIN_ROOT / "agents" / f"{agent}.md")

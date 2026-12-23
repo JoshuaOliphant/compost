@@ -1,6 +1,7 @@
 ---
 name: thin
 description: Finds tests that no longer earn their place, where every bug they would catch another test already catches, and folds or deletes them on the user's word. Per-test coverage narrows the candidates, a full mutation kill matrix judges them, and a hand-made break confirms each one before it goes. Use when the user says "thin the tests", "we have too many tests", "find duplicate tests", "which tests are redundant", "minimize the test suite", "the suite is bloated", "agents keep writing the same test", or when a suite has grown faster than the code it covers.
+license: MIT
 ---
 
 # Thin

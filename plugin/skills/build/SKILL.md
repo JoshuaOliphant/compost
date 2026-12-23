@@ -1,6 +1,7 @@
 ---
 name: build
 description: Implements one unblocked issue in a worktree and fits its tests into the suite that already exists. Use when the user says "build #12", "work on this issue", "pick up the next ticket", "fix this and add tests", or "write the tests for this change", or when compost:implement hands over an issue.
+license: MIT
 ---
 
 # Build

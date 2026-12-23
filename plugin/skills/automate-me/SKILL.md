@@ -2,6 +2,7 @@
 name: automate-me
 description: Turns how the user works into a personal mode skill agents follow, mined from this project's past sessions and confirmed with the user, or refreshes the one they have. Use when the user types /compost:automate-me; only they know when their working style is worth capturing.
 disable-model-invocation: true
+license: MIT
 ---
 
 # Automate me

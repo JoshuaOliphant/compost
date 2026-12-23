@@ -1,6 +1,7 @@
 ---
 name: skill-drift
 description: Reviews the skill-drift log that the skill-drift mod writes, and turns skills that keep drifting across sessions into draft fixes. Use when asked "review skill drift", "which skills keep going wrong", or on the daily scheduled run.
+license: MIT
 ---
 
 # skill-drift

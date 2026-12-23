@@ -1,6 +1,7 @@
 ---
 name: turn
 description: Checks the skill repos compost was made from for upstream changes worth working in, finds popular skill repos it does not watch yet, and adds skill repos to watch as references. Use when asked "anything upstream worth pulling in?", "turn the pile", "check superpowers / Matt Pocock / pstack for updates", "any new skill repos worth watching?", "add this skill repo as a reference", or on the monthly scheduled run.
+license: MIT
 ---
 
 # turn

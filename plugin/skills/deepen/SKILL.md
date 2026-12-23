@@ -1,6 +1,7 @@
 ---
 name: deepen
 description: Designs deep modules, meaning small interfaces with a lot of behaviour behind them, seams where something really varies, and tests at the interface. Use when the user says "design this interface", "where should the seam go", "refactor this for testability", "this module is hard to test", "find deepening opportunities", "improve the architecture", "should this be a port and adapter", or when a bug has no seam for a regression test, or implementation hits a design question.
+license: MIT
 ---
 
 # Deepen

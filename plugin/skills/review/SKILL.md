@@ -1,6 +1,7 @@
 ---
 name: review
 description: Reviews a verified change with subagents on two axes, Standards and Spec, then works through the findings that survive. Run it after compost:verify passes on every issue, without being asked. Use when someone says "review this branch", "review my changes", "check this against the issue", "does the approach fit", or "I want to sign off on the diff myself".
+license: MIT
 ---
 
 # Review

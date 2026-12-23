@@ -2,6 +2,17 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.89.3] - 2026-12-23
+
+### Added
+
+- Every skill's frontmatter names its license, `license: MIT`, so a skill copied out of the plugin still says what it is under, and a test fails for any skill without it (OLI-615).
+- Each tracker reference that `compost:setup` copies gives a **Search** command that finds issues by their terms, closed and canceled ones included: GitHub's search API, `glab issue list --all --search`, Linear's `list_issues` with `query` and no state, and a search over `.scratch/` (OLI-618). `compost:spec` step 1 asks for that search. Repos already set up keep their copy until setup runs there again.
+
+### Fixed
+
+- An eval case's fix patch is built with `--no-ext-diff --no-textconv`, so a user's external diff tool (`GIT_EXTERNAL_DIFF`, as difftastic sets) no longer replaces the patch with its own text and fails every case (OLI-629).
+
 ## [0.89.2] - 2026-12-22
 
 ### Fixed

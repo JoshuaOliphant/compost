@@ -1,6 +1,7 @@
 ---
 name: deeper-ask
 description: Makes a request deeper, not bigger, by asking what a top practitioner would do, the rawest material, the methods and tools, and what independent check would show the result right, then rewriting the request to ask for exactly that. Use when the user says "deeper ask", "make this deeper, not bigger", "what would an expert do here", "what would show this is right", or "level this up"; compost:spec runs it on its own for Bounded and Architectural requests.
+license: MIT
 ---
 
 # Deeper ask
