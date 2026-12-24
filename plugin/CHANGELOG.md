@@ -6,7 +6,7 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 ### Changed
 
-- `compost:diagnose` is cut from 2,000 words to about 1,290 and from nine steps to six (OLI-509). Gone are the advice on debuggers and logs, the tracing bullets its reference already holds, the separate minimise step, and the rule to rank hypotheses when the cause is already plain. "Show the red before the first edit" is unchanged. One run each on ten hidden-test bugs: both versions fixed all ten and showed the bug failing before the first edit on all ten, as did five of five runs with no skill, so the runs show no harm rather than a gain. A review after the runs put back three rules the first cut had dropped.
+- `compost:diagnose` is cut from 2,000 words to about 1,340 and from nine steps to six (OLI-509). Gone are the advice on debuggers and logs, the tracing bullets its reference already holds, the separate minimise step, and the rule to rank hypotheses when the cause is already plain. "Show the red before the first edit" is unchanged. One run each on ten hidden-test bugs: both versions fixed all ten and showed the bug failing before the first edit on all ten, as did five of five runs with no skill, so the runs show no harm rather than a gain. Reviews after the runs put back five rules the first cut had dropped.
 
 ## [0.89.3] - 2026-12-23
 

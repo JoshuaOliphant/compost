@@ -22,10 +22,12 @@ after it. The why is in [fix root causes](../../canon/fix-root-causes.md) and
 
 2. **Build the feedback loop.** One command, already run, that drives the real code path, asserts the
    user's exact symptom, gives the same verdict every run, takes seconds, and runs unattended. A
-   flaky bug needs a pinned, high reproduction rate instead of one verdict. A flaky test is never
-   skipped, slept past, or retried until green: fix the cause this loop finds, or delete the test
-   with the reason in a ruling when none turns up. Ways to build one, from a failing test to an
-   agent eval to a script a person drives, are in [feedback loops](references/feedback-loops.md).
+   flaky bug needs a pinned, high reproduction rate instead of one verdict. An agent eval, where the
+   bug is what an agent did, is slow and flaky by nature: iterate on single trials, and judge each
+   cut and the fix by its rate over the same N. A flaky test is never skipped, slept past, or
+   retried until green: fix the cause this loop finds, or delete the test with the reason in a
+   ruling when none turns up. Ways to build one, from a failing test to an agent eval to a script a
+   person drives, are in [feedback loops](references/feedback-loops.md).
 
    **Show the red before the first edit.** Run the command and put its failing output where the user
    will see it (your reply, the issue, the PR, or the run transcript) before you edit any file the
@@ -41,11 +43,11 @@ after it. The why is in [fix root causes](../../canon/fix-root-causes.md) and
    worker), post that request as a ruling comment on the issue, list it in the PR's Risk section,
    and carry on with the rest of the work; the user decides at `compost:finish`.
 
-3. **Find the origin.** Where the error surfaces is rarely where it starts: shrink the scenario
-   until every remaining part is needed to go red, and follow the bad value back to the code that
-   first produced it. When the cause isn't plain by then, write 3 to 5 ranked hypotheses, each with
-   a prediction a probe can disprove, post them where the user can re-rank them, and test them
-   without waiting. Change one variable per probe, and start every debug line with one unique
+3. **Find the origin.** Where the error surfaces is rarely where it starts: shrink the scenario one
+   cut at a time, rerunning the loop after each, until every remaining part is needed to go red, and
+   follow the bad value back to the code that first produced it. When the cause isn't plain by then,
+   write 3 to 5 ranked hypotheses, each with a prediction a probe can disprove, post them where the
+   user can re-rank them, and test them without waiting. Change one variable per probe, and start every debug line with one unique
    prefix, such as `[DEBUG-a4f2]`, so one grep cleans up. [Tracing](references/tracing.md) covers a
    value passed down a deep call chain, a test that pollutes shared state, several components in one
    path, failures that only follow a restart, and similar code that works. For a performance
