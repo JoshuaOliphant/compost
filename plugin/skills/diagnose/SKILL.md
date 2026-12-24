@@ -1,6 +1,6 @@
 ---
 name: diagnose
-description: Finds a bug's root cause by first building a fast, deterministic check that goes red on it, then testing ranked hypotheses one variable at a time. Use before proposing any fix, when something is broken, throwing, failing, flaky, slow, or regressed - "debug this", "diagnose", "why is this failing", "this test is flaky", "it broke after the upgrade", "it only fails after a restart", "this got slow" - or when a defect turns up mid-implementation.
+description: Finds a bug's root cause by first building a fast, deterministic check that goes red on it, then tracing it back to where it starts, one variable at a time. Use before proposing any fix, when something is broken, throwing, failing, flaky, slow, or regressed - "debug this", "diagnose", "why is this failing", "this test is flaky", "it broke after the upgrade", "it only fails after a restart", "this got slow" - or when a defect turns up mid-implementation.
 license: MIT
 ---
 
@@ -12,22 +12,24 @@ after it. The why is in [fix root causes](../../canon/fix-root-causes.md) and
 
 ## Steps
 
-1. **Read before you touch anything.** The whole error, the recent changes to the paths involved,
-   `CONTEXT.md` and the ADRs for the area. When the error names a third-party API or follows an
-   upgrade, read that dependency's docs and changelog for the installed version
-   ([read the docs](../../canon/read-the-docs.md)). If `docs/agents/observability.md` is missing,
-   run `compost:setup`'s observability step first; when it records a stack, query it for the failing
-   run ([read the running system](../../canon/read-the-running-system.md)). Take every line number
-   you quote from that file read alone: `cat -n a b c` numbers across files.
+1. **Read before you touch anything.** The whole error, the recent changes to the paths involved
+   and to dependencies, config and environment, `CONTEXT.md` and the ADRs for the area. When the
+   error names a third-party API or follows an upgrade, read that dependency's docs and changelog
+   for the installed version ([read the docs](../../canon/read-the-docs.md)). If
+   `docs/agents/observability.md` is missing, run `compost:setup`'s observability step first; when
+   it records a stack, query it for the failing run
+   ([read the running system](../../canon/read-the-running-system.md)). Take every line number you
+   quote from that file read alone: `cat -n a b c` numbers across files.
 
-2. **Build the feedback loop.** One command, already run, that drives the real code path, asserts the
-   user's exact symptom, gives the same verdict every run, takes seconds, and runs unattended. A
-   flaky bug needs a pinned, high reproduction rate instead of one verdict. An agent eval, where the
-   bug is what an agent did, is slow and flaky by nature: iterate on single trials, and judge each
-   cut and the fix by its rate over the same N. A flaky test is never skipped, slept past, or
-   retried until green: fix the cause this loop finds, or delete the test with the reason in a
-   ruling when none turns up. Ways to build one, from a failing test to an agent eval to a script a
-   person drives, are in [feedback loops](references/feedback-loops.md).
+2. **Build the feedback loop.** One command, already run, that drives the real code path, asserts
+   the user's exact symptom, gives the same verdict every run, takes seconds, and runs unattended. A
+   flaky bug needs a pinned, high reproduction rate instead of one verdict, and each cut and the fix
+   are judged by the rate over the same N trials. An agent eval, where the bug is what an agent did,
+   is slow and flaky by nature: iterate on single trials and judge it by its rate too. A flaky test
+   is never skipped, slept past, or retried until green: fix the cause this loop finds, or delete
+   the test with the reason in a ruling when none turns up. Ways to build one, from a failing test
+   to an agent eval to a script a person drives ([`hitl-loop.sh`](scripts/hitl-loop.sh)), are in
+   [feedback loops](references/feedback-loops.md).
 
    **Show the red before the first edit.** Run the command and put its failing output where the user
    will see it (your reply, the issue, the PR, or the run transcript) before you edit any file the
@@ -47,16 +49,17 @@ after it. The why is in [fix root causes](../../canon/fix-root-causes.md) and
    cut at a time, rerunning the loop after each, until every remaining part is needed to go red, and
    follow the bad value back to the code that first produced it. When the cause isn't plain by then,
    write 3 to 5 ranked hypotheses, each with a prediction a probe can disprove, post them where the
-   user can re-rank them, and test them without waiting. Change one variable per probe, and start every debug line with one unique
-   prefix, such as `[DEBUG-a4f2]`, so one grep cleans up. [Tracing](references/tracing.md) covers a
-   value passed down a deep call chain, a test that pollutes shared state, several components in one
-   path, failures that only follow a restart, and similar code that works. For a performance
-   regression, measure a baseline first and vet each number against
-   [the benchmark checklist](references/benchmarks.md).
+   user can re-rank them, and test them without waiting. Change one variable per probe, and start
+   every debug line with one unique prefix, such as `[DEBUG-a4f2]`, so one grep cleans up.
+   [Tracing](references/tracing.md) covers a value passed down a deep call chain, a test that
+   pollutes shared state, several components in one path, failures that only follow a restart, and
+   similar code that works. For a performance regression, measure a baseline first and vet each
+   number against [the benchmark checklist](references/benchmarks.md).
 
    Independent hypotheses can be probed at once by subagents, each in its own worktree; probes that
    touch the same files or state run in order. An isolated worktree starts from the default branch,
-   not the code you are debugging, so give each the SHA under investigation and have it run
+   not the code you are debugging, so give each the loop command, its hypothesis and the SHA under
+   investigation, ask for the probe's output with the verdict, and have it run
    `git switch -C <branch> <SHA>` before probing.
 
 4. **Fix at the root, with a regression test at a real seam.** Handle the triggering state where the
