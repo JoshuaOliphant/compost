@@ -32,7 +32,9 @@ records. Order the work so each step can be checked before the next builds on it
    stops for approval, unless the ask that started this run said to build it; earlier rulings
    bind you, and a `compost:pause` status comment means you are resuming from its next action.
    Read [references/run-contract.md](references/run-contract.md) now: before anything that can stop
-   the run, print the contract's Stops block and check its prerequisites.
+   the run, print the contract's Stops block and check its prerequisites. When `testing.md`'s Limits
+   section says `Red stop: on` and `${CLAUDE_PLUGIN_ROOT}/scripts/stop_hook.py` is missing, say in the
+   run's first message that the red stop is not in force for this run.
    Read `CONTEXT.md` and the ADRs in `docs/adr/` for the issues' areas; `git log` and
    `git worktree list` show what already landed.
 
@@ -59,7 +61,15 @@ records. Order the work so each step can be checked before the next builds on it
    `git merge --ff-only origin/<default>` in the checkout that has it or
    `git fetch origin <default>:<default>` when none does, and branch from it; when uncommitted
    changes block that merge, branch from `origin/<default>` and rule on it too. A resumed run
-   fetches and merges a moved `origin/<default>` into the feature branch before any lane starts. Open a draft PR only when the tracker closes work
+   fetches and merges a moved `origin/<default>` into the feature branch before any lane starts. In the
+   worktree, record where the run works, with the ref the branch started from as the base:
+
+   ```bash
+   uv run ${CLAUDE_PLUGIN_ROOT}/scripts/stop_hook.py start --base origin/<default>
+   ```
+
+   It prints whether the [red stop](references/red-stop.md) is on. When it says "not in force", say so,
+   with its reason, in your next message. Open a draft PR only when the tracker closes work
    through PRs (its tracker doc says so) or the user asks, once the first issue lands (step 5), since the forge rejects a PR
    with no commits. Committing, pushing this branch, and the draft PR need no one's OK; merging the PR
    does.
@@ -163,6 +173,8 @@ records. Order the work so each step can be checked before the next builds on it
    - a prerequisite only a person can supply that is missing or unconfirmed.
 
    compost's Stop hook only nudges; [references/stop-guard.md](references/stop-guard.md) says how.
+   In a repo with the red stop on, the hook also sends you back when a fast gate fails: fix the cause
+   and keep the issue's red stop record, by [references/red-stop.md](references/red-stop.md).
 
    When the run repeats a mistake, record it with `compound-knowledge:compound-capture` if installed, else on the
    parent issue. A note is the lowest level of fix: when a check could catch the mistake, file an
