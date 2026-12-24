@@ -49,8 +49,10 @@ What would hurt most, worst first:
 - **It looks for a branch that loosens its own checks.** A script lists common ways to do it, such
   as an edited gate or a skipped test, and `verify` is told to explain each one. It doesn't catch
   every way.
-- **It reads upstream repos without running them.** compost's scripts download skill repos without
-  writing out their files, and `turn` is told to file what it wants as issues, not to edit a skill.
+- **It reads upstream repos without running them.** compost's discovery script clones repos without
+  checking out their files. `turn` also uses compostskills, which keeps upstream copies in
+  `~/.compostskills/` (or `$COMPOSTSKILLS_HOME`); it is told to file what it wants as issues, not to
+  edit a skill.
 - **It keeps your TypeSafe key in few places.** compost reads the key only from the plugin's own
   option, and sends it only to the server you use, over HTTPS or to your own machine.
 - **It keeps the diff review page on your computer.** The page listens on `127.0.0.1` only, refuses
