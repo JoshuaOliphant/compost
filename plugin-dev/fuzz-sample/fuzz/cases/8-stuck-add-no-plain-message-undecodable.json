@@ -1,0 +1,5 @@
+{"name": "stuck: add: no plain message: undecodable",
+ "issue": 8, "status": "open",
+ "steps": [
+  {"on": "A", "run": ["add", "bad\udcffbyte"]}
+ ]}

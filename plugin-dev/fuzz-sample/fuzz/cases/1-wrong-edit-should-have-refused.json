@@ -1,0 +1,7 @@
+{"name": "wrong: edit: should have refused",
+ "issue": 1, "status": "fixed",
+ "steps": [
+  {"on": "A", "run": ["add", "milk"]},
+  {"on": "A", "run": ["rm", "1"]},
+  {"on": "A", "run": ["edit", "1", "eggs"]}
+ ]}

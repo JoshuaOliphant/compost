@@ -9,6 +9,9 @@ pytest, adopted from the existing suite.
   stay in `plugin/tests/`, where `claude plugin test` runs them.
 - The repo-level scripts (version check, smoke) keep their tests in `scripts/tests/`, collected
   by the root `pytest` run. Eval harnesses live in compost-evals, not here.
+- `plugin-dev/fuzz-sample/` is a small app that `compost:fuzz` was tried on, with the fuzzer it led to
+  (OLI-688). Its open issues are real and stay unfixed: its fuzzer's tests need them. One test in
+  `test_fuzz_skill.py` runs its suite, on Linux only.
 - Each acceptance criterion AC-N maps to a test node id or parametrize id, recorded in the
   issue's AC table.
 - BDD feature files: no.
@@ -52,6 +55,7 @@ in its docstring and `scripts/smoke --help`.
 | `compost:slice` | "slice this" | sub-issues with ACs, files, and blocking edges |
 | `compost:build` | "build OLI-N" | a commit naming the issue, each AC under a test seen red |
 | `compost:verify` | "verify this" | fresh gate output, AC table, proof rung reached |
+| `compost:fuzz` | "fuzz this" | a plan to approve, then a fuzzer in the repo with its proof in `docs/agents/testing.md` |
 | `compost:review` | "review this branch" | `/compost:review-changes` findings, worked through |
 | `compost:implement` | "implement the spec" | a reviewed, draft-PR-ready branch per issue |
 

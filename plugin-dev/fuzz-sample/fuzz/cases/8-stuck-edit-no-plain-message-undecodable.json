@@ -1,0 +1,8 @@
+{"name": "stuck: edit: no plain message: undecodable",
+ "issue": 8, "status": "open",
+ "steps": [
+  {"on": "A", "run": ["add", "eggs"]},
+  {"on": "A", "run": ["export", "shared/A0.json"]},
+  {"on": "B", "run": ["merge", "shared/A0.json"]},
+  {"on": "B", "run": ["edit", "1", "bad\udcffbyte"]}
+ ]}

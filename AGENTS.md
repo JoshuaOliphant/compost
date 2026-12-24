@@ -22,6 +22,7 @@ compost/
 │   ├── LICENSE                       # MIT, a copy of the root LICENSE, which the plugin directory needs here
 │   └── pyproject.toml uv.lock        # runtime only: the Stop hook's pinned typesafe-sdk, run with uv --frozen
 ├── plugin-dev/                       # the plugin's dev group, Python tests, and 100% coverage gate
+│   └── fuzz-sample/                  # a small app with a fuzzer, built from compost:fuzz alone; its bugs are left in
 ├── scripts/check_version_bumps.py    # CI on PRs into main: version above main's, with a changelog entry
 ├── scripts/smoke                     # installs the working tree into a throwaway config and drives one turn
 ├── docs/agents/                      # how the compost skills work in this repo

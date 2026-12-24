@@ -1,0 +1,10 @@
+{"name": "lost: merge: older",
+ "issue": 4, "status": "open",
+ "steps": [
+  {"on": "A", "run": ["add", "milk"]},
+  {"on": "A", "run": ["export", "shared/A0.json"]},
+  {"on": "A", "run": ["edit", "1", "eggs"]},
+  {"on": "A", "run": ["export", "shared/A1.json"]},
+  {"on": "B", "run": ["merge", "shared/A1.json"]},
+  {"on": "B", "run": ["merge", "shared/A0.json"]}
+ ]}

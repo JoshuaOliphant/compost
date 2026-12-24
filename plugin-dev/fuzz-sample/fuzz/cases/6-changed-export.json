@@ -1,0 +1,5 @@
+{"name": "changed: export",
+ "issue": 6, "status": "open",
+ "steps": [
+  {"on": "A", "run": ["export", "shared/A3.new"], "cut": ["full", 4]}
+ ]}
