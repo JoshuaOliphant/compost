@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.89.4] - 2026-12-24
+
+### Changed
+
+- `compost:diagnose` is cut from 2,000 words to about 1,250 and from nine steps to six (OLI-509). Gone are the debugger and log advice and the tracing bullets its references already hold, the separate minimise step, and the long case for ranking hypotheses. "Show the red before the first edit" is unchanged. One run each on ten hidden-test bugs: both versions fixed all ten and showed the bug failing before the first edit on all ten.
+
 ## [0.89.3] - 2026-12-23
 
 ### Added
