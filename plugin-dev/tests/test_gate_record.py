@@ -126,6 +126,55 @@ def test_a_second_table_in_the_section_is_neither_run_nor_changed(repo):
     assert second in (where / gate_record.TESTING_DOC).read_text() and not (where / "ran").exists()
 
 
+EXAMPLE = "| Gate | Command |\n|---|---|\n| Lint | `touch ran` |\n"
+
+
+@pytest.mark.parametrize(
+    "fenced",
+    [
+        f"```\n{EXAMPLE}```\n",
+        f"~~~ a `quoted` word\n{EXAMPLE}~~~\n",
+        f"~~~\n```\n{EXAMPLE}~~~\n",
+        f"````\n```\n{EXAMPLE}````\n",
+        f"```\n``` still inside\n{EXAMPLE}```\n",
+        f"```\n{EXAMPLE}`````  \n",
+    ],
+    ids=[
+        "backticks",
+        "tildes whose info string has a backtick",
+        "another kind of fence inside",
+        "a shorter fence inside",
+        "a fence with an info string inside",
+        "closed by a longer fence",
+    ],
+)
+def test_a_table_in_a_fence_is_neither_read_nor_written(fenced):
+    text = doc(("Lint", "true")).replace("Run in order.\n", fenced)
+    assert [row.command for row in gate_record.rows(text)] == ["true"]
+    written = gate_record.write(text, [Row("Lint", "true", seconds=1, speed="fast")], {"Lint": "fast"})
+    assert fenced in written and written.count("| fast |") == 1
+
+
+def test_inline_code_of_three_backticks_opens_no_fence():
+    assert len(gate_record.rows(doc(("Lint", "true")).replace("Run in order.", "```x``` runs in order."))) == 1
+
+
+def test_only_the_gates_section_and_its_own_comment_are_written():
+    before = "## Notes\n\n<!-- fast_gates.py marked {} -->\n| Gate | Command |\n|---|---|\n| Lint | `one` |\n\n"
+    text = before + doc(("Lint", "true"))
+    written = gate_record.write(text, [Row("Lint", "true", seconds=1, speed="fast")], {"Lint": "fast"})
+    assert written.startswith(before + "# Tests") and written.endswith(AFTER) and written.count("| 1 s | fast |") == 1
+
+
+def test_an_indented_table_with_a_capitalized_mark_and_a_pipe_in_a_name_is_read_and_written():
+    text = "## Gates\n\n  | Gate | Command | Status | Speed |\n  |---|---|---|---|\n  | A\\|B | `true` | passing | Fast |\n"
+    [row] = gate_record.rows(text)
+    assert (row.name, row.speed) == ("A|B", "fast")
+    assert "| A\\|B | `true` | passing | slow | 9 s |\n" in gate_record.write(
+        text, [Row("A|B", "true", False, 9, "slow")], {}
+    )
+
+
 def test_two_gates_of_one_name_are_refused_before_anything_runs(repo, capsys):
     where = repo(doc(("Tests", "touch ran"), ("Tests", "true")))
     assert fast_gates.main(["time", "--repo", str(where)]) == 2
@@ -182,7 +231,7 @@ def test_ac14_every_fast_gate_runs_and_the_output_ends_with_the_list_of_failures
     assert fast_gates.main(["run", "--repo", str(where)]) == 1
     assert (where / "ran").exists() and not (where / "slow-ran").exists()
     out = capsys.readouterr().out
-    assert "unused import" in out and "bad type" in out
+    assert "\nLint failed:\nunused import\n\nTypes failed:\nbad type\n\nFailed:\n" in out
     assert "Not run, because they are slow: Suite" in out and "Passed: Format" in out
     assert out.endswith("Failed:\n- Lint: `echo unused import; exit 1`\n- Types: `echo bad type; exit 2`\n")
 
@@ -203,6 +252,25 @@ def test_a_run_past_the_budget_stops_there_and_says_so(repo, capsys, monkeypatch
     assert "took longer than 0.3 seconds" in capsys.readouterr().out and not (where / "ran").exists()
 
 
+def test_a_last_gate_cut_off_by_the_budget_is_out_of_time_and_not_failed(tmp_path):
+    result = gate_record.run_fast(fast(("Lint", "true"), ("Hangs", "sleep 30")), tmp_path, 0.3)
+    assert (result.ran, result.failed, result.timed_out) == (["Lint"], [], True)
+
+
+def test_a_broken_gate_marked_fast_by_hand_is_not_run(repo, capsys):
+    text = table(fast(("Lint", "true"), ("Types", "touch ran"))).replace(
+        "`touch ran` | passing", "`touch ran` | Broken"
+    )
+    where = repo(text)
+    assert fast_gates.main(["run", "--repo", str(where)]) == 0
+    assert "Not run, because they are slow: Types" in capsys.readouterr().out and not (where / "ran").exists()
+
+
+def test_a_run_with_no_gate_that_passed_says_none(repo, capsys):
+    fast_gates.main(["run", "--repo", str(repo(table(fast(("Lint", "false")))))])
+    assert "Passed: none\n" in capsys.readouterr().out
+
+
 def test_a_gate_whose_turn_comes_after_the_budget_is_not_started(tmp_path):
     started, before_lint, before_late = 0, 1, 11
     ticks = iter([started, before_lint, before_late])
@@ -220,9 +288,10 @@ def test_ac16_timing_says_when_no_gate_fits_the_budget(repo, capsys, monkeypatch
 
 def test_a_gate_sees_neither_the_plugins_key_nor_uvs_interpreter(tmp_path, monkeypatch):
     monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY", "secret")
+    monkeypatch.setenv("COVERAGE_PROCESS_START", "/dev/coveragerc")
     monkeypatch.setenv("VIRTUAL_ENV", "/uv/env")
     monkeypatch.setenv("PATH", "/uv/env/bin:/usr/bin:/bin")
-    leaks = 'echo "$CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY$VIRTUAL_ENV$PATH" > seen'
+    leaks = 'echo "$CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY$COVERAGE_PROCESS_START$VIRTUAL_ENV$PATH" > seen'
     gate_record.run_fast(fast(("Lint", leaks)), tmp_path)
     assert (tmp_path / "seen").read_text() == "/usr/bin:/bin\n"
 
