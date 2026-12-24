@@ -80,6 +80,14 @@ def test_skill_frontmatter_names_its_directory_and_says_when_to_use_it(skill_dir
 
 
 @pytest.mark.parametrize("skill_dir", SKILLS, ids=lambda path: path.name)
+def test_skill_description_reaches_claude_whole(skill_dir):
+    """Unquoted, YAML reads ` #` as a comment, so `"build #12"` cut the description off at `"build` (OLI-509)."""
+    written = re.search(r"^description: (.*)$", (skill_dir / "SKILL.md").read_text(), re.M).group(1)
+    quoted = written.startswith("'") and written.endswith("'")
+    assert frontmatter(skill_dir)["description"] == (written[1:-1].replace("''", "'") if quoted else written)
+
+
+@pytest.mark.parametrize("skill_dir", SKILLS, ids=lambda path: path.name)
 def test_skill_frontmatter_names_the_plugins_license(skill_dir):
     """A skill copied out of the plugin leaves plugin/LICENSE behind, so its own frontmatter says MIT."""
     assert frontmatter(skill_dir).get("license") == "MIT"
