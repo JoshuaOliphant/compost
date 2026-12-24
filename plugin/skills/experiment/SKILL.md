@@ -15,7 +15,7 @@ commit. `compost:diagnose` runs the same loop for a bug; this skill runs it for 
 why is in [prove it works](../../canon/prove-it-works.md), under Numbers.
 
 The mechanical part lives in `scripts/prereg.py`: `check` refuses an incomplete, unpinned, or
-uncommitted preregistration, or one whose prediction lists no basis or whose scorer faces no decoys, and `score` judges a run's results by the bars in the registration
+uncommitted preregistration, or one whose prediction lists no basis, whose decoys carry no evidence, or whose judge has no written rule, and `score` judges a run's results by the bars in the registration
 commit, so editing the file afterwards changes nothing.
 
 ## Steps
@@ -68,9 +68,12 @@ commit, so editing the file afterwards changes nothing.
      floor, and give a multi-part change an ablation arm per part you might cut
      ([arms, judges, and adherence](references/arms-and-judges.md)).
    - **decoys**: inputs the scorer must reject or score low (a known-bad output, a planted wrong
-     answer, a case that only looks right), how many, and how they were made. Give them a set and a
-     bar, so a scorer that passes them fails the experiment instead of crediting the arm. Write
-     `"none: <why>"` only when the scorer can't be fooled, such as a test that passes or fails.
+     answer, a case that only looks right), how many, and how they were made. Run each against the
+     subject before you register and give it a `[[decoys]]` entry with the evidence that showed it
+     false, as `[[basis]]` does for a claim, or `unchecked:` and the reason. A decoy nobody ran is a
+     guess that it is false. Give them a set and a bar, so a scorer that passes them fails the
+     experiment instead of crediting the arm. Write `decoys = ["none: <why>"]` only when the scorer
+     can't be fooled, such as a test that passes or fails.
    - **sets**: the members of every set a bar counts, listed by id. "The wrong claims" is not a
      set; ten case ids are. A set defined after the run is the commonest way a bar moves. A bar
      names its set with `set = "<name>"`; `check` refuses a set that isn't listed and `score`

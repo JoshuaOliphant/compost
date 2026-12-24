@@ -4,7 +4,7 @@
 # dependencies = []
 # ///
 # ABOUTME: compost:experiment's preregistration: `check` refuses a prereg.toml that is incomplete, unpinned, or uncommitted,
-# ABOUTME: or whose prediction lists no basis or its scorer no decoys;
+# ABOUTME: or whose prediction lists no basis, its scorer no checked decoys, or its judge no rule;
 # ABOUTME: `score` judges a run's results JSON by the bars as committed at registration, so later edits can't move them.
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ TEXT_FIELDS = ("question", "hypothesis", "prediction", "scorer", "stop", "budget
 OPS = {">=": operator.ge, ">": operator.gt, "<=": operator.le, "<": operator.lt, "==": operator.eq}
 AGGREGATES = {"mean": mean, "sum": sum, "min": min, "max": max}
 BARE_UNCHECKED = re.compile(r"unchecked\W*(why|todo|tbd|<[^<>]*>)?\W*", re.IGNORECASE)
+NONE_REASON = re.compile(r"none\s*:\s*\S.*", re.IGNORECASE | re.DOTALL)
 TEMPLATE = Path(__file__).resolve().parent.parent / "skills" / "experiment" / "references" / "prereg-template.toml"
 PASS, MISS, MALFORMED = 0, 1, 2
 
@@ -76,9 +77,12 @@ def problems(prereg: dict, *, current: bool = True) -> list[str]:
             found.append(f"bars[{index}]: set {bar['set']!r} is not a list in [sets]")
     if current:
         found.extend(basis_problems(prereg.get("basis")))
-        decoys = prereg.get("decoys")
-        if not isinstance(decoys, list) or not decoys or not all(isinstance(d, str) and d.strip() for d in decoys):
-            found.append('missing decoys: inputs the scorer must reject or score low, or one entry "none: <why>"')
+        found.extend(decoy_problems(prereg.get("decoys")))
+        judge = prereg.get("judge")
+        if not isinstance(judge, str) or not judge.strip():
+            found.append(
+                'missing judge: the rule a reader or judge model scores by, or "none: <why>" when no one reads'
+            )
     found.extend(f"{where} still holds the template placeholder {hole}" for where, hole in placeholders(prereg))
     return found
 
@@ -94,13 +98,39 @@ def basis_problems(basis: object) -> list[str]:
         if not isinstance(entry, dict):
             found.append(f"basis[{index}]: must be a table")
             continue
-        for key in ("claim", "evidence"):
-            if key in entry and not isinstance(entry[key], str):
-                found.append(f"basis[{index}]: {key} must be a string")
-            elif not str(entry.get(key, "")).strip():
-                found.append(f"basis[{index}]: missing {key}")
-        if isinstance(entry.get("evidence"), str) and BARE_UNCHECKED.fullmatch(entry["evidence"].strip()):
-            found.append(f"basis[{index}]: unchecked evidence needs its reason in words after unchecked:")
+        found.extend(evidenced(f"basis[{index}]", entry, "claim"))
+    return found
+
+
+def decoy_problems(decoys: object) -> list[str]:
+    """What is missing from the inputs the scorer must reject: each a `[[decoys]]` table with the evidence that showed it
+    false, or `unchecked:` and the reason, unless the one entry is `"none: <why>"`."""
+    missing = 'missing decoys: inputs the scorer must reject or score low, or one entry "none: <why>"'
+    if not isinstance(decoys, list) or not decoys or all(isinstance(d, str) and not d.strip() for d in decoys):
+        return [missing]
+    if len(decoys) == 1 and isinstance(decoys[0], str) and NONE_REASON.fullmatch(decoys[0].strip()):
+        return []
+    found = []
+    for index, entry in enumerate(decoys):
+        if not isinstance(entry, dict):
+            found.append(
+                f'decoys[{index}]: a decoy is a [[decoys]] table with decoy and evidence, or the one entry "none: <why>"'
+            )
+            continue
+        found.extend(evidenced(f"decoys[{index}]", entry, "decoy"))
+    return found
+
+
+def evidenced(where: str, entry: dict, subject: str) -> list[str]:
+    """What `entry` lacks of its `subject` and the evidence read for it, or `unchecked:` and the reason."""
+    found = []
+    for key in (subject, "evidence"):
+        if key in entry and not isinstance(entry[key], str):
+            found.append(f"{where}: {key} must be a string")
+        elif not str(entry.get(key, "")).strip():
+            found.append(f"{where}: missing {key}")
+    if isinstance(entry.get("evidence"), str) and BARE_UNCHECKED.fullmatch(entry["evidence"].strip()):
+        found.append(f"{where}: unchecked evidence needs its reason in words after unchecked:")
     return found
 
 

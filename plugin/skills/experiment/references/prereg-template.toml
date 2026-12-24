@@ -13,10 +13,9 @@ n = 2
 # What tells you the instrument works: a no-plugin arm, the base commit, clean controls.
 controls = ["<control>"]
 
-# Inputs the scorer must reject or score low, how many, and how they were made: a known-bad output,
-# a planted wrong answer, a case that only looks right. A scorer that passes them measures nothing.
-# Put their ids in a [sets] list and bar on them. "none: <why>" when the scorer can't be fooled.
-decoys = ["<decoy>"]
+# The rule a reader or judge model follows when the scorer leaves it a call (what counts as a match,
+# how a free-text reason is sorted), fixed before the run. "none: <why>" when no one reads.
+judge = "<the rule a reader or judge model follows, or none: why>"
 
 [decision]
 pass = "<what you will do if every bar passes>"
@@ -50,3 +49,12 @@ aggregate = "each"
 [[basis]]
 claim = "<a claim the prediction rests on>"
 evidence = "<what you read that shows it, or unchecked: why>"
+
+# One [[decoys]] per input the scorer must reject or score low: a known-bad output, a planted wrong
+# answer, a case that only looks right. A scorer that passes them measures nothing. Run each against
+# the subject before registering and write what showed it false as evidence, or "unchecked: " and the
+# reason. Put their ids in a [sets] list and bar on them. When the scorer can't be fooled, replace
+# this table with decoys = ["none: <why>"].
+[[decoys]]
+decoy = "<decoy>"
+evidence = "<what showed it false at the subject, or unchecked: why>"
