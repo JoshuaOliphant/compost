@@ -181,7 +181,7 @@ it reaches and keeps.
     400), about 5,000 tokens a turn, and your next message for the correction check.
   - TypeSafe's own retention of what it receives is set by TypeSafe.
 - **Python packages** (`pypi.org`, `files.pythonhosted.org`): the Stop hook runs
-  `scripts/stop_guard.py` with `uv run --frozen` against this folder's `uv.lock`, so its first run
+  `scripts/stop_hook.py` with `uv run --frozen` against this folder's `uv.lock`, so its first run
   downloads the locked packages (typesafe-sdk and its dependencies) into uv's cache. It reads no
   uv config file, so index and certificate
   settings have to come from uv's environment variables. If uv can't start or install them, the hook

@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --directory \"${CLAUDE_PLUGIN_ROOT}\" --project \"${CLAUDE_PLUGIN_ROOT}\" --frozen --isolated --no-dev --no-build --no-config --no-python-downloads --quiet \"${CLAUDE_PLUGIN_ROOT}/scripts/stop_guard.py\" || exit 1",
+            "command": "uv run --directory \"${CLAUDE_PLUGIN_ROOT}\" --project \"${CLAUDE_PLUGIN_ROOT}\" --frozen --isolated --no-dev --no-build --no-config --no-python-downloads --quiet \"${CLAUDE_PLUGIN_ROOT}/scripts/stop_hook.py\" || exit 1",
             "timeout": 30
           }
         ]

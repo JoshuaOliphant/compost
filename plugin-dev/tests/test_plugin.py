@@ -842,15 +842,15 @@ def stop_hook_command():
     return command
 
 
-def test_the_stop_hook_runs_stop_guard_from_the_plugins_own_lock_and_names_no_other_variable():
+def test_the_stop_hook_runs_stop_hook_from_the_plugins_own_lock_and_names_no_other_variable():
     command = stop_hook_command()
     words = shlex.split(command.removesuffix(" || exit 1"))
     assert words[:2] == ["uv", "run"]
     assert set(UV_LOCKED_FLAGS) <= set(words)
     assert words[words.index("--directory") + 1] == words[words.index("--project") + 1] == "${CLAUDE_PLUGIN_ROOT}"
-    assert words[-1] == "${CLAUDE_PLUGIN_ROOT}/scripts/stop_guard.py"
+    assert words[-1] == "${CLAUDE_PLUGIN_ROOT}/scripts/stop_hook.py"
     assert set(re.findall(r"\$\{?(\w+)", command)) == {"CLAUDE_PLUGIN_ROOT"}
-    assert "# /// script" not in (PLUGIN_ROOT / "scripts" / "stop_guard.py").read_text()
+    assert "# /// script" not in (PLUGIN_ROOT / "scripts" / "stop_hook.py").read_text()
 
 
 def test_the_typesafe_key_is_a_sensitive_optional_userconfig_option():

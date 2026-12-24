@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import stop_guard
+import stop_hook
 from conftest import StubClient, noul
 from jevtools.unavailable import Unavailable
 
@@ -37,7 +38,7 @@ def said(message_id: str, text: str, **extra) -> dict:
 @pytest.fixture
 def log(tmp_path, monkeypatch):
     path = tmp_path / "logs" / "stop-guard.log"
-    monkeypatch.setattr(stop_guard, "LOG", path)
+    monkeypatch.setattr(stop_hook, "LOG", path)
     return path
 
 
@@ -58,19 +59,19 @@ def judging(waits: float, allowed: float):
 @pytest.mark.parametrize("loaded", [LOADS_IMPLEMENT, SLASH_IMPLEMENT], ids=["skill tool", "typed command"])
 def test_a_question_mid_implement_is_sent_back_with_the_ruling_instruction(transcript, loaded):
     path = transcript(loaded, said("m1", "Which library do you prefer?"))
-    verdict = stop_guard.decide({"transcript_path": path, "stop_hook_active": False}, judging(0.9, 0.1))
+    verdict = stop_hook.decide({"transcript_path": path, "stop_hook_active": False}, judging(0.9, 0.1))
     assert verdict == {"decision": "block", "reason": stop_guard.reason()}
     assert "post a ruling as an issue comment" in verdict["reason"]
 
 
 def test_an_allowed_stop_goes_through(transcript):
     path = transcript(SLASH_IMPLEMENT, said("m1", "All issues landed. Shall I merge to main?"))
-    assert stop_guard.decide({"transcript_path": path}, judging(0.9, 0.9)) is None
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.9)) is None
 
 
 def test_a_stop_hook_continuation_is_never_blocked_again(tmp_path):
     hook = {"transcript_path": str(tmp_path / "never-read.jsonl"), "stop_hook_active": True}
-    assert stop_guard.decide(hook, judging(1.0, 0.0)) is None
+    assert stop_hook.decide(hook, judging(1.0, 0.0)) is None
 
 
 @pytest.mark.parametrize(
@@ -80,14 +81,14 @@ def test_a_stop_hook_continuation_is_never_blocked_again(tmp_path):
 )
 def test_sessions_that_never_loaded_implement_are_left_alone(transcript, entries):
     client = StubClient(lambda state, questions: {})
-    assert stop_guard.decide({"transcript_path": transcript(*entries)}, lambda: client) is None
+    assert stop_hook.decide({"transcript_path": transcript(*entries)}, lambda: client) is None
     assert client.calls == []
 
 
 def test_the_final_message_comes_from_the_hook_input_when_given(transcript):
     client = StubClient(lambda state, questions: {"waits": noul(0.1), "allowed": noul(0.1)})
     path = transcript(LOADS_IMPLEMENT, said("m1", "from the transcript"))
-    stop_guard.decide({"transcript_path": path, "last_assistant_message": "from the hook"}, lambda: client)
+    stop_hook.decide({"transcript_path": path, "last_assistant_message": "from the hook"}, lambda: client)
     assert client.calls[0][0]["message"] == "from the hook"
 
 
@@ -103,19 +104,19 @@ def test_the_final_message_is_the_last_main_thread_reply_read_from_the_transcrip
         said("s1", "A subagent's reply.", isSidechain=True),
         raw="not json\n[1, 2]\n",
     )
-    stop_guard.decide({"transcript_path": path}, lambda: client)
+    stop_hook.decide({"transcript_path": path}, lambda: client)
     assert client.calls[0][0]["message"] == "Two options: dateparser or pendulum.\nWhich library do you prefer?"
 
 
 def test_a_turn_with_no_text_is_not_judged(transcript):
     client = StubClient(lambda state, questions: {})
-    assert stop_guard.decide({"transcript_path": transcript(LOADS_IMPLEMENT)}, lambda: client) is None
+    assert stop_hook.decide({"transcript_path": transcript(LOADS_IMPLEMENT)}, lambda: client) is None
     assert client.calls == []
 
 
 def test_main_prints_the_block_for_claude_code(transcript, capsys, log):
     path = transcript(LOADS_IMPLEMENT, said("m1", "Which library do you prefer?"))
-    assert stop_guard.main(io.StringIO(json.dumps({"transcript_path": path})), judging(0.9, 0.1)) == 0
+    assert stop_hook.main(io.StringIO(json.dumps({"transcript_path": path})), judging(0.9, 0.1)) == 0
     assert json.loads(capsys.readouterr().out)["decision"] == "block"
     assert not log.exists()
 
@@ -123,7 +124,7 @@ def test_main_prints_the_block_for_claude_code(transcript, capsys, log):
 def test_main_reads_stdin_and_prints_nothing_when_the_stop_is_allowed(transcript, capsys, monkeypatch):
     path = transcript(LOADS_IMPLEMENT, said("m1", "Done: PR #52 is up and the suite is green."))
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"transcript_path": path})))
-    assert stop_guard.main(client_factory=judging(0.05, 0.3)) == 0
+    assert stop_hook.main(client_factory=judging(0.05, 0.3)) == 0
     assert capsys.readouterr().out == ""
 
 
@@ -135,14 +136,16 @@ def refuse():
     ("stdin", "client_factory", "logged"),
     [
         ("not json", judging(1.0, 0.0), "allowed the stop after JSONDecodeError"),
-        (json.dumps({}), judging(1.0, 0.0), "allowed the stop after KeyError"),
+        (json.dumps({}), judging(1.0, 0.0), "allowed the stop: no transcript on disk"),
+        (json.dumps({"transcript_path": ""}), judging(1.0, 0.0), "allowed the stop: no transcript on disk"),
+        (json.dumps({"transcript_path": "/"}), judging(1.0, 0.0), "allowed the stop: no transcript on disk"),
         (None, refuse, "allowed the stop after Unavailable: no TypeSafe key is set"),
     ],
-    ids=["bad hook json", "no transcript path", "no key"],
+    ids=["bad hook json", "no transcript path", "empty transcript path", "a directory", "no key"],
 )
 def test_any_failure_allows_the_stop_silently_and_logs_one_line(transcript, capsys, log, stdin, client_factory, logged):
     hook = stdin or json.dumps({"transcript_path": transcript(LOADS_IMPLEMENT, said("m1", "Which one?"))})
-    assert stop_guard.main(io.StringIO(hook), client_factory) == 0
+    assert stop_hook.main(io.StringIO(hook), client_factory) == 0
     assert capsys.readouterr().out == ""
     [line] = log.read_text().splitlines()
     assert logged in line
@@ -206,19 +209,19 @@ def user(content, **extra) -> dict:
 )
 def test_finish_or_a_pause_the_user_asked_for_ends_the_run_so_a_stop_after_it_is_never_judged(transcript, entries):
     client = StubClient(lambda state, questions: {})
-    assert stop_guard.decide({"transcript_path": transcript(*entries)}, lambda: client) is None
+    assert stop_hook.decide({"transcript_path": transcript(*entries)}, lambda: client) is None
     assert client.calls == []
 
 
 def test_a_pause_the_agent_starts_on_its_own_leaves_the_run_guarded(transcript):
     path = transcript(LOADS_IMPLEMENT, said("m1", "#13 landed."), LOADS_PAUSE, NOTIFIED, WAITS)
-    assert stop_guard.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
 
 
 @pytest.mark.parametrize("ended", [LOADS_FINISH, SLASH_PAUSE], ids=["after finish", "after pause"])
 def test_an_implement_load_after_the_run_ended_starts_a_new_run(transcript, ended):
     path = transcript(LOADS_IMPLEMENT, ended, SLASH_IMPLEMENT, said("m1", "Which library do you prefer?"))
-    assert stop_guard.decide({"transcript_path": path}, judging(0.9, 0.1)) == {
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1)) == {
         "decision": "block",
         "reason": stop_guard.reason(),
     }
@@ -240,7 +243,7 @@ def test_an_implement_load_after_the_run_ended_starts_a_new_run(transcript, ende
 def test_a_stop_answering_a_message_typed_during_the_run_is_allowed(transcript, question):
     client = StubClient(lambda state, questions: {})
     path = transcript(LOADS_IMPLEMENT, said("m1", "Working on #78."), question, WAITS)
-    assert stop_guard.decide({"transcript_path": path}, lambda: client) is None
+    assert stop_hook.decide({"transcript_path": path}, lambda: client) is None
     assert client.calls == []
 
 
@@ -271,17 +274,17 @@ def test_a_stop_answering_a_message_typed_during_the_run_is_allowed(transcript, 
 )
 def test_user_entries_claude_code_writes_do_not_count_as_typed(transcript, injected):
     path = transcript(LOADS_IMPLEMENT, injected, said("m1", "Which library do you prefer?"))
-    assert stop_guard.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
 
 
 def test_a_notification_after_the_answered_message_puts_the_run_back_on_its_own(transcript):
     path = transcript(LOADS_IMPLEMENT, user("Go on."), said("m1", "On it."), NOTIFIED, WAITS)
-    assert stop_guard.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
 
 
 def test_a_message_typed_before_the_run_started_does_not_attend_it(transcript):
     path = transcript(user("Implement #78 please."), SLASH_IMPLEMENT, said("m1", "Which library do you prefer?"))
-    assert stop_guard.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
 
 
 # A Claude Projects thread delivers the user's message as one entry wrapped whole in a <wake>, so no text survives
@@ -295,7 +298,7 @@ WOKEN = (
 def test_a_wrapped_message_the_user_sent_attends_the_run(transcript):
     client = StubClient(lambda state, questions: {})
     path = transcript(LOADS_IMPLEMENT, said("m1", "PR #52 is up."), user(WOKEN, origin={"kind": "human"}), WAITS)
-    assert stop_guard.decide({"transcript_path": path}, lambda: client) is None
+    assert stop_hook.decide({"transcript_path": path}, lambda: client) is None
     assert client.calls == []
 
 
@@ -306,12 +309,12 @@ def test_a_wrapped_message_the_user_sent_attends_the_run(transcript):
 )
 def test_a_prompt_whose_origin_is_not_human_is_not_the_users_whatever_its_text(transcript, origin):
     path = transcript(LOADS_IMPLEMENT, user("Should the ledger live under scripts/?", origin=origin), WAITS)
-    assert stop_guard.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
 
 
 def test_a_wrapped_message_with_no_origin_keeps_the_text_rule(transcript):
     path = transcript(LOADS_IMPLEMENT, user(WOKEN), WAITS)
-    assert stop_guard.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
 
 
 @pytest.mark.parametrize(
@@ -323,11 +326,11 @@ def test_jev_and_the_sdk_load_only_when_there_is_a_message_to_judge(transcript, 
     # The hook runs on every turn of every session, and importing Jev and the SDK is most of its start.
     hook = json.dumps({"transcript_path": transcript(*entries), "stop_hook_active": False})
     probe = (
-        "import io, pathlib, sys; import stop_guard; stop_guard.LOG = pathlib.Path(sys.argv[1]);"
-        f" stop_guard.main(io.StringIO({hook!r}), client_factory=lambda: (_ for _ in ()).throw(RuntimeError('no live Jev in a unit test')));"
+        "import io, pathlib, sys; import stop_hook; stop_hook.LOG = pathlib.Path(sys.argv[1]);"
+        f" stop_hook.main(io.StringIO({hook!r}), client_factory=lambda: (_ for _ in ()).throw(RuntimeError('no live Jev in a unit test')));"
         " print(sorted(m for m in ('jev', 'jevtools', 'typesafe_sdk') if m in sys.modules))"
     )
-    scripts = Path(stop_guard.__file__).parent
+    scripts = Path(stop_hook.__file__).parent
     loaded = subprocess.run(
         [sys.executable, "-c", probe, str(tmp_path / "stop-guard.log")],
         cwd=scripts,
@@ -422,7 +425,7 @@ def test_contract_stops_are_the_latest_loads_first_block_narrowed_by_the_transcr
 def test_the_contract_stops_implement_printed_reach_jev_and_the_reason(transcript):
     client = StubClient(lambda state, questions: {"waits": noul(0.9), "allowed": noul(0.1)})
     path = transcript(LOADS_IMPLEMENT, said("m1", CONTRACT), said("m2", "Which library do you prefer?"))
-    verdict = stop_guard.decide({"transcript_path": path}, lambda: client)
+    verdict = stop_hook.decide({"transcript_path": path}, lambda: client)
     allowed = client.calls[0][0]["allowed_stops"]
     assert allowed[-1] == "picking the payment provider"
     assert allowed.count("merging to the repository's default branch") == 1
