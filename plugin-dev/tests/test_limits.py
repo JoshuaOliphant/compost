@@ -72,9 +72,10 @@ def run(*argv: str, expect: int = 0, **given) -> None:
     ],
     ids=["secrets", "CI", "held-back tests"],
 )
-def test_ac21_a_yes_writes_the_groups_rules_to_the_committed_settings(repo, answer, denied, line):
+def test_ac21_a_yes_writes_the_groups_rules_to_the_committed_settings(repo, answer, denied, line, capsys):
     (repo / "evals" / "held_back").mkdir(parents=True)
     run("answer", *answer)
+    assert capsys.readouterr().out == f"{line.split(':')[0]}: {limits.COMMITTED} denies {', '.join(denied)}.\n"
     assert json.loads((repo / limits.COMMITTED).read_text()) == {"permissions": {"deny": denied}}
     assert (repo / limits.COMMITTED).stat().st_mode & 0o777 == 0o644
     assert recorded(repo) == line
@@ -136,6 +137,15 @@ def test_ac19_a_ci_file_added_after_the_lock_is_named_and_covered_on_a_yes(repo,
     run("answer", "ci", "yes")
     run("report")
     assert "doesn't cover" not in capsys.readouterr().out
+    assert permissions(repo / limits.COMMITTED)["deny"] == ["Edit(**/.github/workflows/**)", "Edit(**/.gitlab-ci.yml)"]
+
+
+def test_a_second_yes_keeps_the_lock_of_a_ci_system_whose_files_are_gone(repo):
+    run("answer", "ci", "yes")
+    (repo / WORKFLOW).unlink()
+    (repo / WORKFLOW).parent.rmdir()
+    (repo / ".gitlab-ci.yml").write_text("test: {}\n")
+    run("answer", "ci", "yes")
     assert permissions(repo / limits.COMMITTED)["deny"] == ["Edit(**/.github/workflows/**)", "Edit(**/.gitlab-ci.yml)"]
 
 
@@ -291,6 +301,8 @@ def test_ac28_and_ac29_rules_are_listed_with_their_file_and_removed_from_the_nam
     assert json.loads(committed.read_text())["model"] == "opus"
     run("drop", "Bash(git push:*)", "--from", "committed", expect=2)
     assert "allows no Bash(git push:*)" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        limits.main(["drop", "Bash(git push:*)"])
 
 
 def test_a_settings_file_that_is_a_symlink_keeps_pointing_where_it_did(repo, tmp_path):
@@ -325,9 +337,12 @@ def test_ac18_a_report_changes_nothing_and_says_what_it_would_offer(repo, capsys
 
 
 def test_ac17_and_ac19_an_answer_is_recorded_and_not_asked_again(repo, capsys):
+    commit(repo, {".env.example": "KEY=\n"}, "example")
     run("answer", "secrets", "yes")
     run("answer", "ci", "no")
+    capsys.readouterr()
     run("answer", "red-stop", "yes")
+    assert "is on for runs whose branch starts from this commit" in capsys.readouterr().out
     assert gate_record.red_stop_on((repo / gate_record.TESTING_DOC).read_text())
     assert recorded(repo) == "Secrets lock: written\nCI lock: declined\nRed stop: on"
     capsys.readouterr()
@@ -335,10 +350,24 @@ def test_ac17_and_ac19_an_answer_is_recorded_and_not_asked_again(repo, capsys):
     run("report")
     out = capsys.readouterr().out
     assert "Red stop: on, settled." in out and "Secrets lock: written, settled." in out
-    assert "CI lock: declined, settled." in out and "would" not in out
+    assert "CI lock: declined, settled." in out and "would" not in out and "doesn't cover" not in out
     assert (repo / limits.COMMITTED).read_text() == written
     run("answer", "red-stop", "no")
     assert recorded(repo) == "Secrets lock: written\nCI lock: declined\nRed stop: off"
+    assert capsys.readouterr().out == "Left off.\n"
+
+
+def test_the_report_names_no_tracked_secret_file_where_there_is_none(repo, capsys):
+    run("report")
+    assert "which git tracks" not in capsys.readouterr().out
+
+
+def test_an_answer_leaves_an_example_line_in_a_fence_alone(repo):
+    path = repo / gate_record.TESTING_DOC
+    example = "```\nCI lock: written\n```\n"
+    path.write_text(f"{path.read_text()}\n## Limits\n\n{example}")
+    run("answer", "ci", "no")
+    assert recorded(repo) == f"{example}CI lock: declined"
 
 
 def test_ac16_a_repo_with_no_fast_gate_is_not_offered_the_red_stop(repo, capsys):
@@ -370,7 +399,8 @@ def test_ac30_the_report_names_the_mode_the_session_is_in(repo, tmp_path, monkey
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "abc")
     session = tmp_path / "config" / "projects" / "p" / "abc.jsonl"
     session.parent.mkdir(parents=True)
-    session.write_text('{"type":"user","permissionMode":"default"}\n{"type":"user","permissionMode":"auto"}\n')
+    modes = ("default", "plan", "auto")
+    session.write_text("".join(f'{{"type":"user","permissionMode":"{mode}"}}\n' for mode in modes))
     run("report")
     assert "This session's permission mode: auto." in capsys.readouterr().out
     session.write_text("{}\n")
@@ -500,11 +530,19 @@ def test_a_lock_that_covers_no_file_yet_and_no_lock_at_all_start_no_session(repo
     assert "not proven, since the repo has no file it covers yet" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("printed", ["", '{"type": "result", "is_error": true, "result": "Not logged in"}'])
-def test_a_session_that_did_not_finish_proves_nothing_and_leaves_nothing_behind(repo, printed, capsys):
+@pytest.mark.parametrize(
+    ("printed", "shown"),
+    [
+        ("", ""),
+        ('{"type": "user"}\n{"type": "result", "is_error": true, "result": "Not logged in"}', "Not logged in"),
+        (f'{"x" * 400}\n{{"type": "user"}}', "x" * 283 + '\n{"type": "user"}'),
+    ],
+    ids=["no output", "an error", "no result"],
+)
+def test_a_session_that_did_not_finish_proves_nothing_and_leaves_nothing_behind(repo, printed, shown, capsys):
     run("answer", "secrets", "yes")
     run("prove", start=lambda prompt, where: printed, expect=2)
-    assert "did not finish" in capsys.readouterr().err and throwaways(repo) == []
+    assert capsys.readouterr().err.endswith(f"did not finish: {shown}\n") and throwaways(repo) == []
 
 
 def test_the_session_runs_the_users_claude_and_a_missing_one_is_an_error(repo, tmp_path, monkeypatch):
