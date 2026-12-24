@@ -51,8 +51,8 @@ def case_digest(repo: Path, case: Case) -> str:
 
 
 def scorer_modules() -> list[Path]:
-    """The modules that judge and run a trial: judge.py, trial.py and every casetools module they import, directly or
-    through each other, found by reading their imports."""
+    """The modules that judge and run a trial: judge.py, trial.py and every module of the plugin's own scripts they
+    import, directly or through each other, found by reading their imports."""
     found: set[Path] = set()
     pending = [CASETOOLS / name for name in SCORER_ENTRIES]
     while pending:
@@ -60,20 +60,25 @@ def scorer_modules() -> list[Path]:
         if module in found:
             continue
         found.add(module)
-        pending.extend(CASETOOLS / f"{name}.py" for name in imported(module))
+        pending.extend(imported(module))
     return sorted(found)
 
 
-def imported(module: Path) -> list[str]:
-    names = []
+def imported(module: Path) -> list[Path]:
+    """The files of `module`'s imports that live in casetools or beside it in scripts/; any other import is a library."""
+    names, siblings = [], []
     for node in ast.walk(ast.parse(module.read_text())):
         if isinstance(node, ast.ImportFrom) and node.module == "casetools":
             names.extend(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("casetools."):
             names.append(node.module.split(".")[1])
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            siblings.append(node.module)
         elif isinstance(node, ast.Import):
             names.extend(alias.name.split(".")[1] for alias in node.names if alias.name.startswith("casetools."))
-    return names
+            siblings.extend(alias.name for alias in node.names)
+    beside = [CASETOOLS.parent / f"{name}.py" for name in siblings]
+    return [CASETOOLS / f"{name}.py" for name in names] + [file for file in beside if file.is_file()]
 
 
 def scorer_digest(repo: Path, cases: list[Case]) -> str:

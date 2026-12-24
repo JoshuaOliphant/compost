@@ -4,6 +4,18 @@ A worked example of step 4 in `compost:build`: one acceptance criterion placed i
 pytest suite. The first attempt adds a file beside the suite. The second changes one expectation,
 adds rows to a table, and extends a factory.
 
+## Contents
+
+- [The issue](#the-issue)
+- [What the suite already has](#what-the-suite-already-has)
+- [Before: a test added beside the suite](#before-a-test-added-beside-the-suite)
+- [After: the criterion fitted in](#after-the-criterion-fitted-in)
+- [Name the break, derive the value](#name-the-break-derive-the-value)
+- [See it fail for the right reason](#see-it-fail-for-the-right-reason)
+- [The production change](#the-production-change)
+- [Mutation check](#mutation-check)
+- [When nothing fits](#when-nothing-fits)
+
 ## The issue
 
 > **#42 Tokens expire at their expiry instant**

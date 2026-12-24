@@ -47,6 +47,10 @@ seeing. Pick the smallest view that makes the key point clear.>
 - Flaky: <each e2e test from verify's Flaky list that passed only on its rerun, with its filed issue.>
 - <Coverage exclusions proposed and why the lines earn no test.>
 - <"verify stamp not on the remote", when step 5's check found the notes push missing.>
+- Red stop: <per issue with a `## Red stop record` comment: "sent back <n> times on <gates>", and "gave up with
+  <gates> failing" when it did, green since or not; left out when no issue has one.>
+- Locked files: <each change a ruling says the run wanted and a lock refused: the file, the change, and why; left out
+  when there is none.>
 - Gate drift: <each `gate_drift.py` gate change as kind, path, detail, with its ruling, and any base gate
   that failed on this branch>, or "None: the branch edits none of its own checks."
 

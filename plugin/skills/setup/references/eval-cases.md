@@ -101,8 +101,9 @@ named as not comparable and starts a new series.
    - **Folder:** the project the pinned cases came from.
    - **Schedule:** the user's choice. The prompt pulls main first, so each firing that finds a
      new commit there pays for one run, and a firing that finds none runs no trial.
-   - **Permission mode:** one that runs commands without asking. Click **Run now** once and
-     answer each prompt with "always allow".
+   - **Permission mode:** Auto. A classifier then reads each command no rule settles, so nothing waits
+     on a prompt. Click **Run now** once to see a run through. When it asks something, answer for that
+     run alone: a standing yes becomes an allow rule, and auto mode never sees what a rule already allows.
 
 ```text
 Run `git -C <clone> pull --ff-only` so the clone is at the latest main. Then run

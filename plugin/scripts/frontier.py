@@ -3,9 +3,7 @@
 # ABOUTME: tracker and git alone. CLI: `session`, `version`, `issues PARENT`, `claim DECISION`, reading the tracker through tracker.py.
 import argparse
 import json
-import os
 import re
-import secrets
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -26,6 +24,7 @@ from tracker import (
     open_tracker,
     parse_time,
     run_command,
+    session_id,
 )
 
 LEASE = timedelta(days=1)
@@ -143,20 +142,6 @@ def claim_winner(comments: Sequence[Comment], now: datetime) -> str | None:
             events.append((when, who, "claim" if found else None))
     holder, _, latest = hold(events)
     return holder if holder and latest and now - latest < LEASE else None
-
-
-def session_id(run: Run) -> str:
-    """COMPOST_SESSION when set (a second session in the same clone sets its own), else this clone's id.
-
-    The clone's id is made once and kept in its common git dir, so it outlives a compacted context and reads the
-    same from the main checkout and every worktree of the clone (the run moves into a feature worktree).
-    """
-    if os.environ.get("COMPOST_SESSION"):
-        return os.environ["COMPOST_SESSION"]
-    path = Path(run(["git", "rev-parse", "--git-common-dir"]).strip()) / "compost-session"
-    if not path.exists():
-        path.write_text(f"s-{secrets.token_hex(4)}\n")
-    return path.read_text().strip()
 
 
 def plugin_version(root: Path) -> str:
