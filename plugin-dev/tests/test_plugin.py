@@ -14,6 +14,7 @@ import struct
 import subprocess
 from pathlib import Path
 
+import gate_record
 import pile
 import pytest
 import stamp
@@ -850,15 +851,15 @@ def stop_hook_command():
     return command
 
 
-def test_the_stop_hook_runs_stop_guard_from_the_plugins_own_lock_and_names_no_other_variable():
+def test_the_stop_hook_runs_stop_hook_from_the_plugins_own_lock_and_names_no_other_variable():
     command = stop_hook_command()
     words = shlex.split(command.removesuffix(" || exit 1"))
     assert words[:2] == ["uv", "run"]
     assert set(UV_LOCKED_FLAGS) <= set(words)
     assert words[words.index("--directory") + 1] == words[words.index("--project") + 1] == "${CLAUDE_PLUGIN_ROOT}"
-    assert words[-1] == "${CLAUDE_PLUGIN_ROOT}/scripts/stop_guard.py"
+    assert words[-1] == "${CLAUDE_PLUGIN_ROOT}/scripts/stop_hook.py"
     assert set(re.findall(r"\$\{?(\w+)", command)) == {"CLAUDE_PLUGIN_ROOT"}
-    assert "# /// script" not in (PLUGIN_ROOT / "scripts" / "stop_guard.py").read_text()
+    assert "# /// script" not in (PLUGIN_ROOT / "scripts" / "stop_hook.py").read_text()
 
 
 def test_the_typesafe_key_is_a_sensitive_optional_userconfig_option():
@@ -1255,3 +1256,80 @@ def test_ac16_the_tracker_docs_give_the_batch_role_the_label_sift_looks_for(doc)
 
     labels = doc.read_text().split("\n## Labels\n", 1)[1].split("\n## ", 1)[0]
     assert re.findall(r"^\| Batch \| `([a-z-]+)` \|", labels, flags=re.MULTILINE) == [sift.BATCH_LABEL]
+
+
+SETUP_TESTING = PLUGIN_ROOT / "skills" / "setup" / "references" / "testing.md"
+
+
+def test_ac13_setup_times_the_gates_it_recorded_and_its_template_carries_the_columns():
+    command = "scripts/fast_gates.py time"
+    assert command in (PLUGIN_ROOT / "skills" / "setup" / "SKILL.md").read_text()
+    text = SETUP_TESTING.read_text()
+    assert command in text and "a rerun keeps it" in text
+    template = text.split("## Template for docs/agents/testing.md", 1)[1].split("````markdown\n", 1)[1]
+    found = gate_record.rows(template)
+    assert [row.name for row in found] == ["Suite", "Coverage", "Lint", "Format", "Types"]
+    assert "| Status | Time | Speed |" in template
+    # A mark copied from the template would read as the user's own, and no timing would ever change it.
+    assert {row.speed for row in found} == {""}
+
+
+def test_ac15_the_verify_command_still_runs_every_gate_whatever_its_mark():
+    text = (PLUGIN_ROOT / "skills" / "verify" / "references" / "verify-command.md").read_text()
+    contract = " ".join(text.split("## Retiring a row", 1)[0].split())
+    for phrase in (
+        "runs every gate in order and exits non-zero on the first failure",
+        "the verify command ignores them",
+        "checks every issue's AC table",
+    ):
+        assert phrase in contract
+
+
+@pytest.mark.parametrize(
+    ("path", "phrases"),
+    [
+        (
+            "implement/SKILL.md",
+            [
+                "`grep -q stop_hook.py ${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json` fails, say in the run's first message that "
+                "the red stop is not in force for this run",
+                'When it says "not in force", say so, with its reason, in your next message',
+                "scripts/stop_hook.py start --base origin/<default>",
+            ],
+        ),
+        (
+            "implement/references/red-stop.md",
+            [
+                "One comment on the issue you are working, for the whole run",
+                "edit that same comment at each later one and at a give-up, never adding a second",
+                "- Sent back: 2",
+                "- Gave up: no",
+                "- Failing at the last send-back: Lint, Types",
+                "set it to `yes, green since`",
+                "With a pull request already open, put the same line under Risk in its body",
+                "Never get past a send-back by weakening, skipping or removing a check",
+            ],
+        ),
+        (
+            "finish/SKILL.md",
+            [
+                "Read the comments of every issue in the work for one headed `## Red stop record`",
+                "how many times the run was sent back, whether it gave up, and the gates that were failing",
+            ],
+        ),
+        (
+            "finish/references/pr-body.md",
+            ['"sent back <n> times on <gates>", and "gave up with <gates> failing" when it did'],
+        ),
+        ("sift/SKILL.md", ["Where the repo's red stop is on it holds for the whole pass"]),
+    ],
+    ids=["ac20-implement", "ac33-record", "ac34-finish", "ac34-pr-body", "sift"],
+)
+def test_the_skills_keep_the_red_stops_side_of_a_run(path, phrases):
+    text = " ".join((PLUGIN_ROOT / "skills" / path).read_text().split())
+    assert [phrase for phrase in phrases if phrase not in text] == []
+
+
+def test_finish_looks_for_the_heading_the_record_is_posted_under():
+    record = (PLUGIN_ROOT / "skills" / "implement" / "references" / "red-stop.md").read_text()
+    assert "```markdown\n## Red stop record\n" in record

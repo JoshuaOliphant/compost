@@ -114,7 +114,8 @@ only). It reads Linear from a snapshot and GitHub through `gh`, and writes nothi
    out through `compost:finish`. The draft pull request is the end of the pass: never merge it,
    and never mark it ready for review. When `compost:finish` stops for the merge decision, the
    pass is over. A finding the work shows is not small leaves the batch by the batch's own run
-   contract.
+   contract. Where the repo's red stop is on it holds for the whole pass, and
+   `compost:implement`'s [red stop](../implement/references/red-stop.md) says what a send-back asks for.
 
 9. **Write the digest** as the pass's last message:
    - the batch and its pull request, each with its link, or that no batch was opened and why;

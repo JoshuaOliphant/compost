@@ -2,6 +2,24 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.90.0] - 2026-12-24
+
+### Added
+
+- The red stop, off by default (OLI-512, OLI-650). In a repo whose `docs/agents/testing.md` says `Red stop: on` under Limits, an unattended `compost:implement` or `compost:sift` run that tries to stop with a fast gate failing is sent back with the failed gates and the end of their output. It is sent back at most three times in a row, then may stop with a notice to you naming the gates. The gates and the switch are read at the run's base, so a branch can't turn it off. A tree unchanged since its last green check is not checked again, and a stop is left alone when it answers a message you typed, when a worker is still running, or when the branch has no change. It fails open: out of time or on an error of its own, the run may stop. Every verdict leaves one line in `~/.cache/compost/stop-guard.log`.
+- `scripts/fast_gates.py` (OLI-649). `time` runs each recorded gate once and writes its Time and Speed into the Gates table: a gate is `fast` when it fits in what is left of two minutes, in the table's order. A mark you change by hand is kept. `run` runs every fast gate and ends with the list of the ones that failed. `compost:setup` runs `time` after it records the gates. The repo's own verify command still runs every gate.
+- `compost:implement` and `compost:sift` record the checkout and base they work on, say when the red stop is on but not in force, and keep one red stop record comment on the issue (OLI-651). `compost:finish` states it under Risk.
+
+### Changed
+
+- The Stop hook runs `scripts/stop_hook.py`, one entry point for the stop guard and the red stop, with a 200 second limit (OLI-648). The stop guard's judgment and its single nudge are unchanged, and a send-back from the red stop doesn't use the nudge up.
+
+### Fixed
+
+- A session whose hook input names no transcript on disk logs `allowed the stop: no transcript on disk` instead of an error (OLI-592 in part: the hook still can't judge such a session).
+- A message you type while the agent is working counts as yours. Claude Code records it apart from the ones that start a turn, so the stop guard took a turn that answered it for an unattended one, and `compost:pause` after it didn't end the run.
+- A project command that compost runs from a `uv run` script no longer finds uv's own Python first on PATH, in eval case gates and fast gates alike. Eval case scoring changes its digest once, so release rows from before this version start a new series.
+
 ## [0.89.5] - 2026-12-24
 
 ### Changed

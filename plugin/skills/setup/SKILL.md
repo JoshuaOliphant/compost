@@ -93,7 +93,9 @@ edits the user made by hand.
    `compost:verify` will run: the suite command, the coverage command and threshold (100% line
    coverage unless the project already sets one), linters, type checkers, and anything CI treats
    as required. Run each gate once. Record the ones that pass as gates; record a gate that fails
-   or doesn't run as broken, with its output's first error, rather than dropping it. Record the
+   or doesn't run as broken, with its output's first error, rather than dropping it. With
+   `testing.md` written, run `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/fast_gates.py time`, which records how
+   long each gate takes and marks the fast ones. Record the
    mutation tool the same way: adopt one already configured, or offer the stack's default from
    [mutation testing](../verify/references/mutation.md), and run it once over the last commit
    that changed source. Then record how to run the app, under `## Run`: a smoke command that

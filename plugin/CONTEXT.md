@@ -134,6 +134,33 @@ differently from implement's default (Departures). Written by `compost:spec`. In
 in `jevtools.meta`.
 _Avoid_: run plan, run config.
 
+**Red stop**: what sends an unattended `compost:implement` or `compost:sift` run back when it tries to
+stop with a fast gate failing. On only where the gate record at the run's base says so. It sits beside
+the stop guard behind one Stop hook: the stop guard judges what the last message waits on, the red stop
+what the gates say. In code: `red_stop.py`.
+_Avoid_: stop gate, verify hook, quality gate.
+
+**Send-back**: one stop the red stop refused, with the failed gates in the message. A run gets three in a
+row at most, counted again from zero once a check passes.
+_Avoid_: block, bounce, retry.
+
+**Give-up**: the stop the red stop lets through after the third send-back in a row, gates still failing.
+Recorded on the issue, and the run is not sent back again until a check passes.
+_Avoid_: timeout, failure.
+
+**Gate record**: what `docs/agents/testing.md` says about a repo's gates: the Gates table, with each gate's
+time and mark, and the Limits section with the red stop's switch. In code: `gate_record.py`.
+_Avoid_: gate config, checks file.
+
+**Red stop record**: the one comment per run, headed `## Red stop record`, that says how often the run was
+sent back, whether it gave up and on which gates. `compost:finish` copies it under Risk.
+_Avoid_: red stop log.
+
+**Fast gate**: a recorded gate marked `fast` in `docs/agents/testing.md`: in recorded order, its time fit in
+what was left of two minutes. The red stop runs only these; `compost:verify` runs every gate. In code:
+`gate_record.py`.
+_Avoid_: quick check, smoke test.
+
 **Readiness record**: the comment on a parent issue, headed `## Readiness`, listing each readiness check
 item and whether it passed: the short check for bounded work, the full one for architectural work.
 It ends with the numbered defaults-to-veto list. Rewritten, not appended, when the check runs again.

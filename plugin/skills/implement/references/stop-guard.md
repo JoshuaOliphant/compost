@@ -11,7 +11,7 @@ list (resuming loads implement again, which starts a new run). A turn answering 
 user typed may wait on them. When `compost:finish` loads mid-run (the user asked for the PR
 early), load `compost:implement` again before you go on, or the rest of the run is unguarded. The
 hook sends a stop back once and lets the next one through, so it is a nudge, not a gate: keeping
-to the list is still on you.
+to the list is still on you. A send-back from the [red stop](red-stop.md) doesn't use up that one nudge.
 
 The hook learns the contract's extra stops from the block step 1 prints
 ([run contract](run-contract.md)), not from the tracker: it reads the first `Run contract stops:`
