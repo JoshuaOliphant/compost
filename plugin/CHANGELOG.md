@@ -2,6 +2,21 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.91.0] - 2026-12-24
+
+### Added
+
+- `compost:setup` offers limits for unattended runs, one at a time and none on by default (OLI-512, OLI-652 to OLI-654): the red stop, a lock on reading `.env` files, a lock on editing CI workflows, and a lock on a folder of held-back tests that you name. A lock is a deny rule in the repo's `.claude/settings.json`, and it holds inside build worktrees too. Answers are kept under `## Limits` in `docs/agents/testing.md` and not asked again. Files on this machine that look like secrets are locked in the uncommitted local settings.
+- Setup lists the allow rules in the repo's, the local and your own settings that would let an irreversible command run without a question (a force-push, a merge, a release, a delete), and removes one from one file on a yes.
+- `scripts/limits.py` does all of it: `report` changes nothing, `answer`, `lock-file` and `drop` apply one answer each, and `prove` has a fresh headless session try every written lock and undoes what gets through.
+- Setup's red stop offer follows a recorded eval verdict. None is recorded yet, so it recommends neither way.
+
+### Changed
+
+- A run refused at a locked file leaves it, posts a ruling naming the change it wanted, and `compost:finish` lists it under Risk.
+- `gate_drift.py` lists changes to the committed `.claude/settings.json`'s permission rules and hooks, and to files under `.claude/hooks/`.
+- The instructions for scheduling `compost:sift`, `compost:skill-drift` and the release eval start runs in auto mode and no longer tell you to answer prompts with "always allow", which made rules that auto mode can't see past.
+
 ## [0.90.0] - 2026-12-24
 
 ### Added

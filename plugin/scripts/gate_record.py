@@ -16,6 +16,7 @@ TESTING_DOC = "docs/agents/testing.md"
 # Seconds the fast gates may take together, both when setup marks them and when a stop runs them.
 BUDGET = 120.0
 FAST, SLOW = "fast", "slow"
+RED_STOP = "Red stop"
 # Under the table: the marks the program gave, so a later run can tell the ones the user changed.
 MARKED = re.compile(r"^<!-- fast_gates\.py marked (.*) -->$", re.MULTILINE)
 TIME_COLUMN, SPEED_COLUMN = "Time", "Speed"
@@ -243,4 +244,31 @@ def failure_list(failed: list[Failure]) -> str:
 
 def red_stop_on(doc: str) -> bool:
     """Whether the repo turned the red stop on: `Red stop: on` in the doc's Limits section, and nothing else."""
-    return re.search(r"^Red stop:[ \t]*on[ \t.]*$", section(unfenced(doc), "Limits"), re.MULTILINE) is not None
+    return limit(doc, RED_STOP) == "on"
+
+
+def limit(doc: str, name: str) -> str | None:
+    """The answer the Limits section records for one limit, None while it is undecided."""
+    found = re.search(rf"^{re.escape(name)}:[ \t]*(.*?)[ \t.]*$", section(unfenced(doc), "Limits"), re.MULTILINE)
+    return found.group(1) or None if found else None
+
+
+def set_limit(doc: str, name: str, answer: str) -> str:
+    """`doc` with one limit's line in its Limits section written, in place of every line it had there, blank ones too.
+    A limit with no line yet goes last in the section, and the section last in the doc."""
+    line = f"{name}: {answer}\n"
+    lines = prose_lines(doc if doc.endswith("\n") else f"{doc}\n")
+    heads = [at for at, (text, prose) in enumerate(lines) if prose and text.startswith("## ")]
+    start = next((at for at in heads if lines[at][0].rstrip() == "## Limits"), None)
+    if start is None:
+        return f"{doc.rstrip()}\n\n## Limits\n\n{line}"
+    end = next((at for at in heads if at > start), len(lines))
+    section = lines[start + 1 : end]
+    old = [at for at, (text, prose) in enumerate(section) if prose and text.startswith(f"{name}:")]
+    kept = [text for at, (text, _) in enumerate(section) if at not in old]
+    if not old:
+        body = "".join(kept).strip("\n")
+        kept = ["\n", f"{body}\n" if body else "", *(["\n"] if end < len(lines) else [])]
+    kept.insert(old[0] if old else 2, line)
+    texts = [text for text, _ in lines]
+    return "".join([*texts[: start + 1], *kept, *texts[end:]])

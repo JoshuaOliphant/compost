@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import PurePosixPath
 
+PERMISSIONS, HOOKS = "permission rules", "Claude Code hooks"
 # Files whose content defines a gate: change one and the check that judges the branch changed too.
 GATE_FILES = (
     (re.compile(r"(^|/)docs/agents/testing\.md$"), "recorded gates"),
@@ -32,7 +33,12 @@ GATE_FILES = (
         "lint/test config",
     ),
     (re.compile(r"(^|/)conftest\.py$"), "test fixtures/collection"),
+    (re.compile(r"(^|/)\.claude/hooks/"), HOOKS),
 )
+# Claude Code's committed settings hold a repo's locks and hooks beside everything else, so only those count.
+SETTINGS = re.compile(r"(^|/)\.claude/settings\.json$")
+RULE_LISTS = ("deny", "ask", "allow")
+HOOK_SETTINGS = ("hooks", "disableAllHooks")
 GATE_CONFIG = "lint/test config"
 # pyproject.toml holds gates beside everything else, so only a change inside one of these tables counts.
 PYPROJECT_GATES = ("tool.coverage", "tool.pytest", "tool.ruff", "tool.mypy", "tool.ty", "tool.pyright")
@@ -101,15 +107,42 @@ def drift(repo, base: str, head: str) -> list[GateChange]:
     does not define them again."""
     fork = _git(repo, "merge-base", base, head).strip()
     exclusions = repo_exclusions(repo, head)
-    changes = [
-        GateChange(kind, path, "file changed")
-        for path in _git(repo, "diff", "--name-only", "-z", fork, head).split("\0")
-        if (kind := gate_file(path))
-    ]
+    paths = _git(repo, "diff", "--name-only", "--no-renames", "-z", fork, head).split("\0")
+    changes = [GateChange(kind, path, "file changed") for path in paths if (kind := gate_file(path))]
+    for path in filter(SETTINGS.search, paths):
+        changes += settings_changes(path, settings_at(repo, fork, path), settings_at(repo, head, path))
     diff = _git(repo, "diff", "-U0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", fork, head)
     return changes + line_changes(
         diff, lambda side, path: _git(repo, "show", f"{fork if side == '-' else head}:{path}"), exclusions
     )
+
+
+def settings_at(repo, ref: str, path: str) -> dict:
+    """The settings as `ref` holds them, {} for a file it lacks or one that Claude Code couldn't read either."""
+    if not _git(repo, "ls-tree", "--full-tree", ref, "--", path):
+        return {}
+    try:
+        found = json.loads(_git(repo, "show", f"{ref}:{path}"))
+    except ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def settings_changes(path: str, before: dict, after: dict) -> list[GateChange]:
+    """Each rule a settings file gained or lost, any other permission setting that changed, and its hooks when they did."""
+    old, new = (subtable(settings, "permissions") for settings in (before, after))
+    changes = []
+    for name in RULE_LISTS:
+        had, has = strings(old.get(name)), strings(new.get(name))
+        changes += [GateChange(PERMISSIONS, path, f"removed {name} {rule}") for rule in had if rule not in has]
+        changes += [GateChange(PERMISSIONS, path, f"added {name} {rule}") for rule in has if rule not in had]
+    for name in sorted({*old, *new} - {*RULE_LISTS}):
+        if old.get(name) != new.get(name):
+            changes.append(GateChange(PERMISSIONS, path, f"{name} changed"))
+    changes += [
+        GateChange(HOOKS, path, f"{name} changed") for name in HOOK_SETTINGS if before.get(name) != after.get(name)
+    ]
+    return changes
 
 
 def repo_exclusions(repo, head: str) -> list[re.Pattern]:
@@ -138,7 +171,7 @@ def exclusion_markers(name: str, text: str) -> list[str]:
         except tomllib.TOMLDecodeError:
             return []
         # coverage.py reads [tool.coverage.x], and in a .coveragerc.toml then [x].
-        roots = [toml_table(toml_table(data, "tool"), "coverage")] + ([data] if name == ".coveragerc.toml" else [])
+        roots = [subtable(subtable(data, "tool"), "coverage")] + ([data] if name == ".coveragerc.toml" else [])
 
         def section(key: str) -> dict:
             return next((root[key] for root in roots if isinstance(root.get(key), dict)), {})
@@ -146,7 +179,7 @@ def exclusion_markers(name: str, text: str) -> list[str]:
         report = section("report")
         rules = section("coverage_conditional_plugin").get("rules")
         names = ini_rule_markers(rules) if isinstance(rules, str) else list(rules) if isinstance(rules, dict) else []
-        return [*toml_strings(report.get("exclude_lines")), *toml_strings(report.get("exclude_also")), *names]
+        return [*strings(report.get("exclude_lines")), *strings(report.get("exclude_also")), *names]
     parser = configparser.ConfigParser(interpolation=None, strict=False)
     try:
         parser.read_string(text)
@@ -164,12 +197,12 @@ def exclusion_markers(name: str, text: str) -> list[str]:
     )
 
 
-def toml_table(data: dict, key: str) -> dict:
+def subtable(data: dict, key: str) -> dict:
     value = data.get(key)
     return value if isinstance(value, dict) else {}
 
 
-def toml_strings(value: object) -> list[str]:
+def strings(value: object) -> list[str]:
     return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
 

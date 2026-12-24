@@ -1,6 +1,7 @@
 # The red stop
 
-A repo turns on the red stop with the line `Red stop: on` under `## Limits` in `docs/agents/testing.md`.
+A repo turns on the red stop with the line `Red stop: on` under `## Limits` in `docs/agents/testing.md`,
+which `compost:setup` offers.
 Then, when an unattended implement or sift run tries to stop, compost's Stop hook runs the gates marked
 `fast` and sends the run back if one fails. It reads the record at the run's base, so an edit on your
 branch changes nothing. It is off everywhere else.

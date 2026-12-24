@@ -47,6 +47,7 @@ in its docstring and `scripts/smoke --help`.
 | Stop guard | the Stop hook in `plugin/hooks/hooks.json` | exit 0, or 1 when uv can't start it; blocks only an unattended implement run's wait on the user |
 | Red stop | the same hook, in a repo whose `testing.md` says `Red stop: on` | an unattended run with a failing fast gate is sent back, three times in a row at most; `plugin-dev/tests/test_engine.py` drives it in the real Claude Code |
 | `compost:setup` | "set up compost" | `docs/agents/*.md` written, including `## Run` in `testing.md` |
+| Limits | `uv run plugin/scripts/limits.py report` in a repo with a `testing.md` | what setup would offer and what is settled, nothing changed; `plugin-dev/tests/test_engine.py` has the real Claude Code refused at a lock |
 | `compost:spec` | "spec this out" | a parent issue labelled `spec` with Given/When/Then ACs |
 | `compost:slice` | "slice this" | sub-issues with ACs, files, and blocking edges |
 | `compost:build` | "build OLI-N" | a commit naming the issue, each AC under a test seen red |

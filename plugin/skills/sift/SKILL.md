@@ -135,8 +135,11 @@ A local scheduled task in Claude Desktop (Routines, New routine, Local):
 - **Folder:** the repo's checkout, with the worktree toggle on so each run starts clean.
 - **Schedule:** daily. A pass that finds a built batch waiting on its pull request only reports
   it, so a daily run costs little while the user hasn't merged.
-- **Permission mode:** one that edits without asking. Click **Run now** once, answer each
-  prompt with "always allow", and later runs go through unattended.
+- **Permission mode:** Auto. A classifier then reads each command no rule settles, so nothing waits on a
+  prompt. Click **Run now** once to see a pass through. When it asks something, answer for that run alone:
+  a standing yes becomes an allow rule, and auto mode never sees what a rule already allows.
+
+A cron job starts it the same way: `claude -p --permission-mode auto "/compost:sift"`.
 
 A cloud routine works too, since a pass reads only the tracker and the repo. It needs three things
 in its environment:

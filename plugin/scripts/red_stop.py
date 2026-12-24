@@ -17,6 +17,7 @@ from uuid import uuid4
 
 import gate_record
 from casetools.backfill import default_ref
+from claude_config import config_dir, session_transcript
 from gate_record import Result
 from tracker import known_session
 from transcript import loads, typed, unattended
@@ -353,7 +354,6 @@ def obstacle(session: str, fast: list[str], environ: Mapping[str, str], root: Pa
         return "the installed compost ships no Stop hook"
     if not fast:
         return f"{gate_record.TESTING_DOC} marks no gate fast at the base"
-    config = Path(environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
-    if not session or not any(config.glob(f"projects/*/{session}.jsonl")):
+    if not session_transcript(session, config_dir(environ)):
         return "this session keeps no transcript on disk, so the Stop hook can't tell a run is on"
     return None

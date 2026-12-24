@@ -60,7 +60,8 @@ sessions. The unit `compost:skill-drift` acts on; a lone hit is not one.
 
 **Gate change**: one edit a branch makes to a check that judges it, as `scripts/gate_drift.py`
 reports it: a changed gate file, an added weakener (a skip, a suppression, a lowered threshold),
-a test file left with fewer assertions, or a removed test. `compost:verify` needs a ruling for each one, and `compost:finish` lists them
+a test file left with fewer assertions, a removed test, or a changed permission rule or hook in the committed
+Claude Code settings. `compost:verify` needs a ruling for each one, and `compost:finish` lists them
 under Risk.
 _Avoid_: hit (that is a skill-drift judgment).
 
@@ -148,8 +149,13 @@ _Avoid_: block, bounce, retry.
 Recorded on the issue, and the run is not sent back again until a check passes.
 _Avoid_: timeout, failure.
 
+**Lock**: a deny rule `compost:setup` writes on a yes, so that Claude Code refuses to read a secret or edit a CI
+workflow or a held-back test. Three groups: secrets, CI, held-back tests. A run that meets one posts a ruling
+and never routes around it. In code: `limits.py`; `lock_proof.py` tries each from a fresh session.
+_Avoid_: guard, block, permission.
+
 **Gate record**: what `docs/agents/testing.md` says about a repo's gates: the Gates table, with each gate's
-time and mark, and the Limits section with the red stop's switch. In code: `gate_record.py`.
+time and mark, and the Limits section with the red stop's switch and each lock's answer. In code: `gate_record.py`.
 _Avoid_: gate config, checks file.
 
 **Red stop record**: the one comment per run, headed `## Red stop record`, that says how often the run was
