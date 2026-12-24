@@ -2,6 +2,7 @@
 # ABOUTME: and score judges results by the bars as committed, so an amended bar, a stale ref, or a different n can't pass.
 import io
 import json
+import re
 
 import prereg
 import pytest
@@ -436,7 +437,7 @@ def test_oli667_ac2_a_decoy_with_its_evidence_or_a_none_passes(decoys):
     assert prereg.problems(prereg.tomllib.loads(VALID) | {"decoys": decoys}) == []
 
 
-@pytest.mark.parametrize("judge", ["", "  ", 3])
+@pytest.mark.parametrize("judge", ["", "  ", 3, "none", "None:"])
 def test_oli668_ac4_check_refuses_a_registration_with_no_judge_rule(judge):
     found = prereg.problems(prereg.tomllib.loads(VALID) | {"judge": judge})
     assert any("missing judge" in line for line in found), found
@@ -445,3 +446,12 @@ def test_oli668_ac4_check_refuses_a_registration_with_no_judge_rule(judge):
 def test_oli668_ac4_a_judge_rule_in_words_passes():
     rule = "a report matches a known bug when it names the bug's file and the wrong behaviour"
     assert prereg.problems(prereg.tomllib.loads(VALID) | {"judge": rule}) == []
+
+
+def test_oli667_ac3_the_templates_none_decoys_line_replaces_its_table_as_a_top_level_key():
+    """The template says to swap its [[decoys]] table for decoys = ["none: <why>"]; the line must land top-level."""
+    template = (PLUGIN_ROOT / "skills" / "experiment" / "references" / "prereg-template.toml").read_text()
+    table = re.search(r"\[\[decoys\]\]\n(?:\w+ = .*\n)+", template)
+    swapped = prereg.tomllib.loads(template.replace(table.group(0), 'decoys = ["none: the scorer is a test"]\n'))
+    assert swapped["decoys"] == ["none: the scorer is a test"]
+    assert not any(line.startswith(("missing decoys", "decoys[")) for line in prereg.problems(swapped))

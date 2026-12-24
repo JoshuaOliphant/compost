@@ -17,6 +17,15 @@ controls = ["<control>"]
 # how a free-text reason is sorted), fixed before the run. "none: <why>" when no one reads.
 judge = "<the rule a reader or judge model follows, or none: why>"
 
+# One [[decoys]] per input the scorer must reject or score low: a known-bad output, a planted wrong
+# answer, a case that only looks right. A scorer that passes them measures nothing. Run each against
+# the subject before registering and write what showed it false as evidence, or "unchecked: " and the
+# reason. Put their ids in a [sets] list and bar on them. When the scorer can't be fooled, replace
+# this table with decoys = ["none: <why>"] here, above [decision], where TOML keeps it top-level.
+[[decoys]]
+decoy = "<decoy>"
+evidence = "<what showed it false at the subject, or unchecked: why>"
+
 [decision]
 pass = "<what you will do if every bar passes>"
 miss = "<what you will do if any bar misses>"
@@ -50,11 +59,3 @@ aggregate = "each"
 claim = "<a claim the prediction rests on>"
 evidence = "<what you read that shows it, or unchecked: why>"
 
-# One [[decoys]] per input the scorer must reject or score low: a known-bad output, a planted wrong
-# answer, a case that only looks right. A scorer that passes them measures nothing. Run each against
-# the subject before registering and write what showed it false as evidence, or "unchecked: " and the
-# reason. Put their ids in a [sets] list and bar on them. When the scorer can't be fooled, replace
-# this table with decoys = ["none: <why>"].
-[[decoys]]
-decoy = "<decoy>"
-evidence = "<what showed it false at the subject, or unchecked: why>"

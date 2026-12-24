@@ -72,8 +72,11 @@ commit, so editing the file afterwards changes nothing.
      subject before you register and give it a `[[decoys]]` entry with the evidence that showed it
      false, as `[[basis]]` does for a claim, or `unchecked:` and the reason. A decoy nobody ran is a
      guess that it is false. Give them a set and a bar, so a scorer that passes them fails the
-     experiment instead of crediting the arm. Write `decoys = ["none: <why>"]` only when the scorer
-     can't be fooled, such as a test that passes or fails.
+     experiment instead of crediting the arm. Write `decoys = ["none: <why>"]`, with the other
+     top-level keys above `[decision]`, only when the scorer can't be fooled, such as a test that
+     passes or fails.
+   - **judge**: the rule from step 2 that a reader or judge model scores by, or `"none: <why>"`
+     when the scorer leaves no call to a reader.
    - **sets**: the members of every set a bar counts, listed by id. "The wrong claims" is not a
      set; ten case ids are. A set defined after the run is the commonest way a bar moves. A bar
      names its set with `set = "<name>"`; `check` refuses a set that isn't listed and `score`

@@ -27,6 +27,7 @@ TEXT_FIELDS = ("question", "hypothesis", "prediction", "scorer", "stop", "budget
 OPS = {">=": operator.ge, ">": operator.gt, "<=": operator.le, "<": operator.lt, "==": operator.eq}
 AGGREGATES = {"mean": mean, "sum": sum, "min": min, "max": max}
 BARE_UNCHECKED = re.compile(r"unchecked\W*(why|todo|tbd|<[^<>]*>)?\W*", re.IGNORECASE)
+BARE_NONE = re.compile(r"none\W*", re.IGNORECASE)
 NONE_REASON = re.compile(r"none\s*:\s*\S.*", re.IGNORECASE | re.DOTALL)
 TEMPLATE = Path(__file__).resolve().parent.parent / "skills" / "experiment" / "references" / "prereg-template.toml"
 PASS, MISS, MALFORMED = 0, 1, 2
@@ -43,7 +44,8 @@ def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
 def problems(prereg: dict, *, current: bool = True) -> list[str]:
     """Every way `prereg` falls short of a registration, as one line each; empty when it is complete.
 
-    `current=False` judges a file registered before `[[basis]]` and `decoys` were asked for, as `score` must."""
+    `current=False` judges a file registered before `[[basis]]`, checked `[[decoys]]` and `judge` were asked for, as
+    `score` must."""
     found = [
         f"missing {name}: say it in words before the run"
         for name in TEXT_FIELDS
@@ -79,7 +81,7 @@ def problems(prereg: dict, *, current: bool = True) -> list[str]:
         found.extend(basis_problems(prereg.get("basis")))
         found.extend(decoy_problems(prereg.get("decoys")))
         judge = prereg.get("judge")
-        if not isinstance(judge, str) or not judge.strip():
+        if not isinstance(judge, str) or not judge.strip() or BARE_NONE.fullmatch(judge.strip()):
             found.append(
                 'missing judge: the rule a reader or judge model scores by, or "none: <why>" when no one reads'
             )

@@ -38,10 +38,13 @@ hand decides.
 
    ```bash
    T=${TMPDIR:-/tmp}/thin && mkdir -p "$T"
-   pytest --cov=<package> --cov-context=test --cov-report= --cov-fail-under=0 -p no:cacheprovider
+   COVERAGE_CORE=ctrace pytest --cov=<package> --cov-context=test --cov-report= --cov-fail-under=0 -p no:cacheprovider
    coverage json --show-contexts --fail-under 0 -o "$T/contexts.json"
    uv run ${CLAUDE_PLUGIN_ROOT}/scripts/thin.py candidates "$T/contexts.json" > "$T/candidates.json"
    ```
+
+   `COVERAGE_CORE=ctrace` keeps every test on each line: on Python 3.14 coverage's default `sysmon`
+   core credits a line to the first test that ran it only.
 
    A candidate runs the same lines as another test, or a subset of them. `tests` counts the tests
    that ran a measured line; compare it with `pytest --collect-only -q`. The rest test files,
