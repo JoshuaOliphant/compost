@@ -148,6 +148,14 @@ _Avoid_: block, bounce, retry.
 Recorded on the issue, and the run is not sent back again until a check passes.
 _Avoid_: timeout, failure.
 
+**Gate record**: what `docs/agents/testing.md` says about a repo's gates: the Gates table, with each gate's
+time and mark, and the Limits section with the red stop's switch. In code: `gate_record.py`.
+_Avoid_: gate config, checks file.
+
+**Red stop record**: the one comment per run, headed `## Red stop record`, that says how often the run was
+sent back, whether it gave up and on which gates. `compost:finish` copies it under Risk.
+_Avoid_: red stop log.
+
 **Fast gate**: a recorded gate marked `fast` in `docs/agents/testing.md`: in recorded order, its time fit in
 what was left of two minutes. The red stop runs only these; `compost:verify` runs every gate. In code:
 `gate_record.py`.

@@ -1,4 +1,8 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
 # ABOUTME: Times a repo's recorded gates and marks the fast ones (`time`), or runs all the fast ones (`run`).
 # ABOUTME: Reads and writes docs/agents/testing.md through gate_record.py. Stdlib only.
 """CLI: `fast_gates.py time` runs each gate in docs/agents/testing.md once and writes its Time and Speed there.
@@ -33,7 +37,7 @@ def time_gates(doc: Path, recorded: list[gate_record.Row], repo: Path) -> int:
     marked = gate_record.mark(recorded, timed)
     doc.write_text(gate_record.write(doc.read_text(), marked))
     for row in marked:
-        print(f"{row.name}: {'not timed' if row.seconds is None else f'{row.seconds:g} s'}, {row.speed}")
+        print(f"{row.name}: {'not timed' if row.seconds is None else f'{row.seconds:g} s'}, {row.speed or 'no mark'}")
     if not any(row.fast for row in marked):
         print(f"No gate fits in {gate_record.BUDGET:g} seconds, so the red stop has nothing to run in this repo.")
     return report(failed)

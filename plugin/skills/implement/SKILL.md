@@ -33,8 +33,8 @@ records. Order the work so each step can be checked before the next builds on it
    bind you, and a `compost:pause` status comment means you are resuming from its next action.
    Read [references/run-contract.md](references/run-contract.md) now: before anything that can stop
    the run, print the contract's Stops block and check its prerequisites. When `testing.md`'s Limits
-   section says `Red stop: on` and `${CLAUDE_PLUGIN_ROOT}/scripts/stop_hook.py` is missing, say in the
-   run's first message that the red stop is not in force for this run.
+   section says `Red stop: on` and `grep -q stop_hook.py ${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json` fails, say
+   in the run's first message that the red stop is not in force for this run.
    Read `CONTEXT.md` and the ADRs in `docs/adr/` for the issues' areas; `git log` and
    `git worktree list` show what already landed.
 
@@ -68,8 +68,9 @@ records. Order the work so each step can be checked before the next builds on it
    uv run ${CLAUDE_PLUGIN_ROOT}/scripts/stop_hook.py start --base origin/<default>
    ```
 
-   It prints whether the [red stop](references/red-stop.md) is on. When it says "not in force", say so,
-   with its reason, in your next message. Open a draft PR only when the tracker closes work
+   With no remote the base is `<default>`. An error means nothing was recorded: fix the base and run it
+   again. It prints whether the [red stop](references/red-stop.md) is on. When it says "not in force",
+   say so, with its reason, in your next message. Open a draft PR only when the tracker closes work
    through PRs (its tracker doc says so) or the user asks, once the first issue lands (step 5), since the forge rejects a PR
    with no commits. Committing, pushing this branch, and the draft PR need no one's OK; merging the PR
    does.

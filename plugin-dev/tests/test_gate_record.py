@@ -1,8 +1,13 @@
 # ABOUTME: Tests testing.md's gate record: times and fast marks (AC-13), running every fast gate and listing failures
 # ABOUTME: (AC-14, AC-16), the Limits line that turns the red stop on, and that a gate never sees the plugin's key.
+import os
+import subprocess
+import sys
+
 import fast_gates
 import gate_record
 import pytest
+from conftest import PLUGIN_ROOT
 from gate_record import Row
 
 HEADER = "# Tests and gates\n\n## Gates\n\nRun in order.\n\n| Gate | Command | Status |\n|---|---|---|\n"
@@ -48,7 +53,7 @@ def test_ac13_a_gate_is_fast_when_it_fits_in_what_the_gates_before_it_left(times
 
 def test_ac13_a_broken_or_untimed_gate_is_never_fast():
     marked = gate_record.mark([Row("Types", "ty", broken=True), Row("Lint", "ruff")], {"Types": 1.0})
-    assert marks(marked) == {"Types": "slow", "Lint": "slow"}
+    assert marks(marked) == {"Types": "", "Lint": ""} and not any(row.fast for row in marked)
 
 
 @pytest.mark.parametrize(
@@ -67,6 +72,15 @@ def test_ac13_a_broken_or_untimed_gate_is_never_fast():
             {"Suite": 10, "E2E": 30},
             {"Suite": "fast", "E2E": "fast"},
         ),
+        (
+            [Row("Suite", "x", seconds=100, speed="slow"), Row("E2E", "y", seconds=30, speed="slow")],
+            {"Suite": 100, "E2E": 30},
+            {"Suite": "slow", "E2E": "fast"},
+        ),
+        ([Row("Types", "x", speed="fast")], {"Types": 130}, {"Types": "fast"}),
+        ([Row("Types", "x", speed="slow")], {}, {"Types": "slow"}),
+        ([Row("Types", "x", broken=True, seconds=5, speed="fast")], {}, {"Types": ""}),
+        ([Row("Types", "x", broken=True, seconds=5, speed="slow", by_hand=True)], {}, {"Types": "slow"}),
     ],
     ids=[
         "slow by hand",
@@ -74,10 +88,33 @@ def test_ac13_a_broken_or_untimed_gate_is_never_fast():
         "a hand-made slow mark leaves its budget to the next gate",
         "a mark its old time explains is not by hand",
         "a gate the budget ran out for is not by hand",
+        "a change by hand frees its budget for the gate it had crowded out",
+        "fast by hand before it was ever timed",
+        "slow by hand before it was ever timed",
+        "a gate that broke since it was marked is not by hand",
+        "a hand-made mark outlives a break",
     ],
 )
 def test_ac13_a_mark_changed_by_hand_is_kept_on_a_rerun(recorded, timed, expected):
     assert marks(gate_record.mark(recorded, timed)) == expected
+
+
+def test_ac13_a_hand_made_mark_outlives_every_rerun_whatever_its_time(repo):
+    text = table([Row("Suite", "x", seconds=50, speed="slow")])
+    for seconds in (130, 50):
+        text = gate_record.write(text, gate_record.mark(gate_record.rows(text), {"Suite": seconds}))
+        assert f"| {seconds} s | slow, by hand |" in text
+
+
+def test_only_the_gates_table_gets_the_new_columns():
+    text = doc(("Lint", "true")).replace(
+        "\nSetup: none\n", "\nSetup: none\n\n| Env | Value |\n|---|---|\n| Lint | `x` |\n"
+    )
+    written = gate_record.write(text, [Row("Lint", "true", seconds=1, speed="fast")])
+    assert (
+        "| Env | Value |\n|---|---|\n| Lint | `x` |\n" in written
+        and "| Lint | `true` | passing | 1 s | fast |" in written
+    )
 
 
 def test_ac13_timing_writes_each_gates_duration_and_mark_and_changes_nothing_else(repo, capsys):
@@ -104,9 +141,9 @@ def test_a_gate_that_fails_while_timed_gets_no_time_and_is_listed(repo, capsys):
     where = repo(doc(("Suite", "echo two broke; exit 3"), ("Lint", "true")))
     assert fast_gates.main(["time", "--repo", str(where)]) == 1
     suite, lint = gate_record.rows((where / gate_record.TESTING_DOC).read_text())
-    assert (suite.seconds, suite.speed, lint.speed) == (None, "slow", "fast")
+    assert (suite.seconds, suite.speed, lint.speed) == (None, "", "fast")
     out = capsys.readouterr().out
-    assert "Suite: not timed, slow" in out and "two broke" in out
+    assert "Suite: not timed, no mark" in out and "two broke" in out
     assert out.endswith("Failed:\n- Suite: `echo two broke; exit 3`\n")
 
 
@@ -167,6 +204,20 @@ def test_a_gate_sees_neither_the_plugins_key_nor_uvs_interpreter(tmp_path, monke
     leaks = 'echo "$CLAUDE_PLUGIN_OPTION_TYPESAFE_API_KEY$VIRTUAL_ENV$PATH" > seen'
     gate_record.run_fast(fast(("Lint", leaks)), tmp_path)
     assert (tmp_path / "seen").read_text() == "/usr/bin:/bin\n"
+
+
+def test_a_gate_finds_the_tools_of_the_virtualenv_its_repo_has_activated(repo):
+    """`uv run` takes a repo's own .venv for the script's unless the script brings its header, and a gate would then lose
+    that .venv from its PATH."""
+    where = repo(doc(("Lint", "mytool")))
+    venv = where / ".venv"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True)
+    (venv / "bin" / "mytool").write_text("#!/bin/sh\n")
+    (venv / "bin" / "mytool").chmod(0o755)
+    env = {**os.environ, "VIRTUAL_ENV": str(venv), "PATH": f"{venv / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+    command = ["uv", "run", "--quiet", str(PLUGIN_ROOT / "scripts" / "fast_gates.py"), "time"]
+    ran = subprocess.run(command, cwd=where, env=env, capture_output=True, text=True, check=False)
+    assert (ran.returncode, ran.stdout.splitlines()[-1].endswith("fast")) == (0, True), ran.stdout + ran.stderr
 
 
 @pytest.mark.parametrize(

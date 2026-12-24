@@ -37,17 +37,20 @@ def decide(hook: dict, client_factory=None) -> dict | None:
     state = red_stop.load_state(session)
     before = json.dumps(vars(state))
     verdict = red_stop.check(hook, entries, state)
+    # The last send-back promised that the next stop goes through, so a give-up is not nudged either.
+    may_nudge = (state.nudge_left or not continuing) and not (verdict and verdict.notice)
+    nudge = tried(lambda: stop_guard.judge(hook, entries, client_factory)) if may_nudge else None
+    state.nudge_left = bool(may_nudge and verdict and verdict.reason and not nudge)
+    if json.dumps(vars(state)) != before:
+        try:
+            red_stop.save_state(session, state)
+        except OSError as error:
+            # Unsaved, the send-backs would never add up to three.
+            verdict = red_stop.broke(verdict.place, error) if verdict else None
     if verdict:
         log(red_stop.line(verdict, session))
-    sent_back = verdict.reason if verdict else None
-    nudge = None
-    if state.nudge_left or not continuing:
-        nudge = tried(lambda: stop_guard.judge(hook, entries, client_factory))
-        state.nudge_left = bool(sent_back) and not nudge
-    if json.dumps(vars(state)) != before:
-        red_stop.save_state(session, state)
     answer = {}
-    if reasons := [reason for reason in (sent_back, nudge) if reason]:
+    if reasons := [reason for reason in (verdict.reason if verdict else None, nudge) if reason]:
         answer = {"decision": "block", "reason": "\n\n".join(reasons)}
     if verdict and verdict.notice:
         answer["systemMessage"] = verdict.notice

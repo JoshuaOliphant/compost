@@ -1265,7 +1265,7 @@ def test_ac13_setup_times_the_gates_it_recorded_and_its_template_carries_the_col
         "Coverage": "slow",
         "Lint": "fast",
         "Format": "fast",
-        "Types": "slow",
+        "Types": "",
     }
     assert [row.speed for row in gate_record.mark(found, {})] == [row.speed for row in found]
 
@@ -1287,7 +1287,8 @@ def test_ac15_the_verify_command_still_runs_every_gate_whatever_its_mark():
         (
             "implement/SKILL.md",
             [
-                "say in the run's first message that the red stop is not in force for this run",
+                "`grep -q stop_hook.py ${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json` fails, say in the run's first message that "
+                "the red stop is not in force for this run",
                 'When it says "not in force", say so, with its reason, in your next message',
                 "scripts/stop_hook.py start --base origin/<default>",
             ],
@@ -1300,6 +1301,8 @@ def test_ac15_the_verify_command_still_runs_every_gate_whatever_its_mark():
                 "- Sent back: 2",
                 "- Gave up: no",
                 "- Failing at the last send-back: Lint, Types",
+                "set it to `yes, green since`",
+                "With a pull request already open, put the same line under Risk in its body",
                 "Never get past a send-back by weakening, skipping or removing a check",
             ],
         ),

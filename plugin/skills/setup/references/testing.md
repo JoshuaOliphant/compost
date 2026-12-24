@@ -54,7 +54,7 @@ It runs every gate once and fills the table's Time and Speed columns. A gate is 
 the table's order, its time fits in what is left of two minutes; one that doesn't fit is `slow`, and
 the gates after it are still considered. The fast gates are what the red stop runs when an unattended
 run tries to stop, so order the table with the quick, telling gates first. The user can change a mark by
-hand, and a rerun keeps it. `fast_gates.py run` runs the fast gates by hand and lists what failed.
+hand; a rerun keeps it and writes `, by hand` after it. A gate that failed gets no mark. `fast_gates.py run` runs the fast gates by hand and lists what failed.
 
 ## Finding the smoke command
 
@@ -129,7 +129,7 @@ runs only the fast ones.
 | Coverage | `uv run pytest --cov --cov-report=term-missing --cov-fail-under=100` | passing | 190 s | slow |
 | Lint | `uv run ruff check .` | passing | 0.4 s | fast |
 | Format | `uv run ruff format --check .` | passing | 0.3 s | fast |
-| Types | `uv run ty check` | broken: <first error> | | slow |
+| Types | `uv run ty check` | broken: <first error> | | |
 
 Setup: <`uv sync --group dev` | `npm ci` | none>, what a fresh clone runs before its gates.
 Held-back tests: <`uv run pytest --no-cov {tests}` | none>, the suite run over just the files in `{tests}`, with no coverage threshold.

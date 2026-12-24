@@ -239,6 +239,15 @@ def test_a_pause_the_agent_starts_on_its_own_does_not_end_the_run(start):
     assert run.stop(LOADS_IMPLEMENT, LOADS_PAUSE, DONE)["decision"] == "block"
 
 
+def test_ac4_a_give_up_goes_through_even_when_its_message_waits_on_the_user(start):
+    run = start()
+    run.write("LINT")
+    for _ in range(3):
+        assert run.stop()["decision"] == "block"
+    answer = run.stop(LOADS_IMPLEMENT, WAITS, client=judging(0.9, 0.1))
+    assert "decision" not in answer and "still failing: Lint" in answer["systemMessage"]
+
+
 def test_ac7_a_send_back_leaves_the_stop_guard_its_one_nudge(start):
     run = start()
     run.write("LINT")
@@ -280,10 +289,31 @@ def test_ac9_a_record_with_no_fast_gate_lets_the_run_stop(start):
 def test_ac9_an_error_of_its_own_lets_the_run_stop_and_names_the_error(start):
     run = start()
     red_stop.write_json(
-        red_stop.session_file(SESSION, "place"), {"tree": str(run.repo), "base": "origin/never-existed"}
+        red_stop.session_file(SESSION, "place"), {"tree": str(run.repo), "base": "origin/never-existed", "run": None}
     )
     assert run.stop() is None and run.verdicts == ["error"]
     assert "RedStopError: git merge-base failed" in run.log.read_text()
+
+
+def test_ac9_a_count_it_cannot_save_lets_the_run_stop_and_names_the_error(start):
+    run = start()
+    run.write("LINT")
+    red_stop.STATES.write_text("a file where the folder should be")
+    assert run.stop() is None and run.verdicts == ["error"]
+    assert "FileExistsError" in run.log.read_text()
+
+
+def test_a_stop_it_leaves_alone_says_nothing_when_the_count_cannot_be_saved(start):
+    run = start(limits="")
+    red_stop.STATES.write_text("a file where the folder should be")
+    assert run.stop(LOADS_IMPLEMENT, WAITS, client=judging(0.9, 0.1))["decision"] == "block"
+
+
+def test_an_error_outside_a_repo_still_leaves_its_line(start, monkeypatch, tmp_path):
+    run = start()
+    monkeypatch.setattr(red_stop, "workplace", lambda session, cwd: 1 / 0)
+    assert run.stop(cwd=str(tmp_path)) is None
+    assert f"; run none; repo {tmp_path}; ZeroDivisionError" in run.log.read_text()
 
 
 def test_an_error_before_the_checkout_is_known_names_where_the_session_was(start, monkeypatch):
@@ -350,7 +380,10 @@ def test_ac32_each_verdict_leaves_one_line_with_who_where_and_what_failed(start)
 
 def test_ac32_a_second_session_in_the_clone_is_logged_under_its_own_tag(start, monkeypatch):
     run = start()
+    (run.repo / ".git" / "compost-session").write_text("s-first\n")
     monkeypatch.setenv("COMPOST_SESSION", "s-second")
+    red_stop.start("main", run.repo, {"CLAUDE_CODE_SESSION_ID": SESSION})
+    monkeypatch.delenv("COMPOST_SESSION")  # set for that one call, so the hook never sees it
     run.stop()
     assert "; run s-second; " in run.log.read_text()
 
@@ -405,6 +438,39 @@ def test_a_switch_the_projects_own_settings_name_counts_for_nothing(switched, tm
     (project / ".claude" / "settings.json").write_text(json.dumps({"env": {red_stop.SWITCH: "/elsewhere.md"}}))
     switched.write("LINT")
     assert switched.stop() is None and switched.ran == []
+
+
+def test_a_switch_spelled_with_an_escape_in_the_projects_settings_counts_for_nothing(switched):
+    (switched.repo / ".claude").mkdir()
+    name = red_stop.SWITCH.replace("E", "\\u0045")
+    (switched.repo / ".claude" / "settings.local.json").write_text(f'{{"env": {{"{name}": "/elsewhere.md"}}}}')
+    switched.write("LINT")
+    assert switched.stop() is None and switched.ran == []
+
+
+@pytest.mark.parametrize("settings", ["not json", "{}"])
+def test_the_switch_reads_settings_that_do_not_name_it_and_distrusts_ones_it_cannot_read(switched, settings):
+    (switched.repo / ".claude").mkdir()
+    (switched.repo / ".claude" / "settings.json").write_text(settings)
+    switched.write("LINT")
+    assert bool(switched.stop()) == (settings == "{}")
+
+
+def test_the_eval_switch_works_in_a_trials_clone_which_has_no_branch_and_no_remote(switched, tmp_path):
+    trial = tmp_path / "trial"
+    trial.mkdir()
+    run_git(trial, "init", "-q")
+    run_git(trial, "fetch", "-q", str(switched.repo), "HEAD")
+    run_git(trial, "checkout", "-q", "--detach", "FETCH_HEAD")
+    (trial / "LINT").write_text("x\n")
+    assert switched.stop(cwd=str(trial))["decision"] == "block"
+
+
+def test_a_repo_with_no_default_branch_to_be_found_is_left_alone(start):
+    run = start()
+    run.write("LINT")
+    run_git(run.repo, "branch", "-q", "-m", "main", "trunk")
+    assert run.stop() is None and run.verdicts == []
 
 
 def test_the_base_is_origins_default_branch_when_the_run_recorded_none(start, tmp_path):
@@ -481,8 +547,17 @@ class TestStart:
             (root / "hooks" / "hooks.json").write_text(json.dumps(hooks))
         assert "the installed compost ships no Stop hook" in said(start(LINT), root=root)
 
-    def test_a_base_that_does_not_exist_is_an_error(self, start, monkeypatch, capsys):
+    def test_a_base_that_does_not_exist_is_an_error_and_leaves_the_red_stop_working(self, start, monkeypatch, capsys):
         run = start()
+        run.write("LINT")
         monkeypatch.chdir(run.repo)
-        assert stop_hook.main(argv=["start", "--base", "nope"]) == 1
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", SESSION)
+        assert stop_hook.main(argv=["start", "--base", "origin/main"]) == 1
         assert "git merge-base failed" in capsys.readouterr().err
+        assert run.stop()["decision"] == "block"
+
+    def test_under_the_eval_switch_it_says_what_the_named_record_runs(self, switched, said):
+        assert (
+            said(switched, **{red_stop.SWITCH: str(switched.home.parent / "eval-record.md")})
+            == "red stop: on, runs Lint"
+        )

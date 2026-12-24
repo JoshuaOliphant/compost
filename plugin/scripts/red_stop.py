@@ -14,7 +14,9 @@ from enum import StrEnum
 from pathlib import Path
 
 import gate_record
+from casetools.backfill import default_ref
 from gate_record import Result
+from tracker import known_session
 from transcript import loads, typed, unattended
 
 STATES = Path.home() / ".cache" / "compost" / "red-stop"
@@ -34,7 +36,7 @@ class RedStopError(Exception):
     pass
 
 
-class Outcome(StrEnum):
+class StopOutcome(StrEnum):
     PASSED = "passed"
     SENT_BACK = "sent back"
     GAVE_UP = "gave up"
@@ -49,8 +51,8 @@ class Outcome(StrEnum):
 class Verdict:
     """What the red stop decided. `reason` sends the run back; `notice` goes to the user as the run stops."""
 
-    outcome: Outcome
-    tree: Path
+    outcome: StopOutcome
+    place: Place
     failed: list[str] = field(default_factory=list)
     reason: str | None = None
     notice: str | None = None
@@ -59,10 +61,12 @@ class Verdict:
 
 @dataclass(frozen=True)
 class Place:
-    """Where a run works: the root of its checkout, and the ref its branch started from."""
+    """Where a run works: the root of its checkout, the ref its branch started from (None when no default branch can be
+    found), and the compost session that recorded it (None when the run recorded nothing)."""
 
     tree: Path
-    base: str
+    base: str | None
+    run: str | None = None
 
 
 @dataclass
@@ -132,22 +136,21 @@ def workers_running(hook: dict) -> bool:
 
 
 def workplace(session: str, cwd: str | None) -> Place | None:
-    """The tree and base the run recorded when it set up its branch, else the stop's own checkout and the default
-    branch. None outside a git repository."""
+    """What the run recorded when it set up its branch, else the stop's own checkout and the default branch. None
+    outside a git repository."""
     try:
         recorded = json.loads(session_file(session, "place").read_text())
         if Path(recorded["tree"]).is_dir():
-            return Place(Path(recorded["tree"]), recorded["base"])
+            return Place(Path(recorded["tree"]), recorded["base"], recorded["run"])
     except (OSError, ValueError, KeyError):
         pass
     top = quiet_git(Path(cwd), "rev-parse", "--show-toplevel") if cwd and Path(cwd).is_dir() else None
-    base = default_branch(Path(top)) if top else None
-    return Place(Path(top), base) if top and base else None
+    return Place(Path(top), default_branch(Path(top))) if top else None
 
 
 def default_branch(tree: Path) -> str | None:
-    named = quiet_git(tree, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-    candidates = [named] if named else ["origin/main", "origin/master", "main", "master"]
+    named = default_ref(tree)
+    candidates = [named] if named != "HEAD" else ["origin/main", "origin/master", "main", "master"]
     return next((ref for ref in candidates if quiet_git(tree, "rev-parse", "--verify", "--quiet", ref)), None)
 
 
@@ -178,13 +181,24 @@ def eval_record(environ: Mapping[str, str], tree: Path) -> str | None:
         return None
     projects = {tree, Path(environ.get("CLAUDE_PROJECT_DIR") or tree)}
     files = [project / ".claude" / name for project in projects for name in SETTINGS]
-    if any(file.is_file() and SWITCH in file.read_text(errors="replace") for file in files):
+    if any(file.is_file() and names_switch(file.read_text(errors="replace")) for file in files):
         return None
     return Path(path).read_text()
 
 
+def names_switch(settings: str) -> bool:
+    """Whether a settings file mentions the switch, read as JSON so an escaped letter can't hide it. A file that doesn't
+    parse counts as naming it."""
+    try:
+        return SWITCH in json.dumps(json.loads(settings))
+    except ValueError:
+        return True
+
+
 def record_at_base(place: Place) -> tuple[str, str]:
     """The commit the run's branch forked from, and testing.md as it stood there (empty when it had none)."""
+    if place.base is None:
+        return "", ""
     fork = git(place.tree, "merge-base", place.base, "HEAD")
     return fork, quiet_git(place.tree, "show", f"{fork}:{gate_record.TESTING_DOC}") or ""
 
@@ -200,8 +214,11 @@ def check(hook: dict, entries: list[dict], state: State) -> Verdict | None:
         place = workplace(str(hook.get("session_id")), hook.get("cwd"))
         return judge(place, state, start) if place else None
     except Exception as error:  # noqa: BLE001 - the red stop fails open: whatever breaks it, the run may stop.
-        tree = place.tree if place else Path(str(hook.get("cwd")))
-        return Verdict(Outcome.ERROR, tree, error=f"{type(error).__name__}: {error}")
+        return broke(place or Place(Path(str(hook.get("cwd"))), None), error)
+
+
+def broke(place: Place, error: Exception) -> Verdict:
+    return Verdict(StopOutcome.ERROR, place, error=f"{type(error).__name__}: {error}")
 
 
 def judge(place: Place, state: State, start: int) -> Verdict | None:
@@ -221,30 +238,30 @@ def judge(place: Place, state: State, start: int) -> Verdict | None:
         return hashlib.sha256(f"{tree_id}\n{gates}".encode()).hexdigest()
 
     if not any(row.fast for row in recorded):
-        return Verdict(Outcome.NO_FAST_GATE, place.tree)
+        return Verdict(StopOutcome.NO_FAST_GATE, place)
     if state.run != start:
         vars(state).update(vars(State(run=start, nudge_left=state.nudge_left)))
     if key(found) == state.green:
-        return Verdict(Outcome.UNCHANGED, place.tree)
+        return Verdict(StopOutcome.UNCHANGED, place)
     if state.gave_up and key(found) == state.red:
-        return Verdict(Outcome.STILL_RED, place.tree, state.failed)
+        return Verdict(StopOutcome.STILL_RED, place, state.failed)
     result = gate_record.run_fast(recorded, place.tree, gate_record.BUDGET)
     if result.timed_out:
-        return Verdict(Outcome.TIMED_OUT, place.tree, result.failed_names)
+        return Verdict(StopOutcome.TIMED_OUT, place, result.failed_names)
     # Keyed again after the run, so a file a gate itself writes doesn't read as a change the run made.
     after = key(content(place.tree))
     if not result.failed:
         state.in_a_row, state.gave_up, state.green, state.red, state.failed = 0, False, after, "", []
-        return Verdict(Outcome.PASSED, place.tree)
+        return Verdict(StopOutcome.PASSED, place)
     state.green, state.red, state.failed = "", after, result.failed_names
     if state.gave_up:
-        return Verdict(Outcome.STILL_RED, place.tree, result.failed_names)
+        return Verdict(StopOutcome.STILL_RED, place, result.failed_names)
     if state.in_a_row >= SEND_BACKS:
         state.gave_up = True
-        return Verdict(Outcome.GAVE_UP, place.tree, result.failed_names, notice=give_up_notice(result))
+        return Verdict(StopOutcome.GAVE_UP, place, result.failed_names, notice=give_up_notice(result))
     state.in_a_row += 1
     state.sent_back += 1
-    return Verdict(Outcome.SENT_BACK, place.tree, result.failed_names, reason=send_back(result, state))
+    return Verdict(StopOutcome.SENT_BACK, place, result.failed_names, reason=send_back(result, state))
 
 
 def give_up_notice(result: Result) -> str:
@@ -267,8 +284,8 @@ def send_back(result: Result, state: State) -> str:
     if result.slow:
         parts.append(f"Not run here, because they are slow: {', '.join(result.slow)}. compost:verify runs them.")
     record = (
-        "Keep the red stop record on the issue you are working, one comment for the whole run, as compost:implement's "
-        f"references/red-stop.md says: sent back {state.sent_back} in total, failing now {', '.join(result.failed_names)}."
+        "Keep the red stop record on the issue you are working, one comment for the whole run, and in the pull request's "
+        f"Risk section once one is open, as compost:implement's references/red-stop.md says: sent back {state.sent_back} in total, failing now {', '.join(result.failed_names)}."
     )
     if state.in_a_row == SEND_BACKS:
         record = (
@@ -281,28 +298,30 @@ def send_back(result: Result, state: State) -> str:
 def line(verdict: Verdict, session: str) -> str:
     failed = f"; failed: {', '.join(verdict.failed)}" if verdict.failed else ""
     error = f"; {verdict.error}" if verdict.error else ""
-    where = f"session {session}; run {compost_session(verdict.tree)}; repo {verdict.tree}"
+    where = f"session {session}; run {compost_session(verdict.place) or 'none'}; repo {verdict.place.tree}"
     return f"red stop: {verdict.outcome}; {where}{failed}{error}"
 
 
-def compost_session(tree: Path) -> str:
-    """The id `frontier.py session` gave this clone, which tags the run's comments; `none` before it was asked."""
-    if named := os.environ.get("COMPOST_SESSION"):
-        return named
-    common = quiet_git(tree, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    file = Path(common, "compost-session") if common else None
-    return file.read_text().strip() if file and file.is_file() else "none"
+def compost_session(place: Place) -> str | None:
+    """The id that tags the run's comments. The hook runs outside the run's own shell, so a second session in the clone
+    is known only from what it recorded."""
+    try:
+        return place.run or known_session(lambda args: git(place.tree, *args[1:]))
+    except RedStopError:
+        return None
 
 
 def start(base: str, cwd: Path, environ: Mapping[str, str] = os.environ, root: Path = PLUGIN_ROOT) -> str:
     """Records the tree and base a run works on for this Claude session, and says whether the red stop will act."""
     tree = Path(git(cwd, "rev-parse", "--show-toplevel"))
-    place = Place(tree, base)
+    place = Place(tree, base, compost_session(Place(tree, base)))
     session = environ.get("CLAUDE_CODE_SESSION_ID", "")
+    switched = eval_record(environ, tree)
+    # Read before anything is recorded, so a base that doesn't exist never replaces the one the hook finds by itself.
+    doc = record_at_base(place)[1] if switched is None else switched
     if session:
-        write_json(session_file(session, "place"), {"tree": str(tree), "base": base})
-    doc = record_at_base(place)[1]
-    if not gate_record.red_stop_on(doc):
+        write_json(session_file(session, "place"), {**asdict(place), "tree": str(tree)})
+    if switched is None and not gate_record.red_stop_on(doc):
         return "red stop: off"
     recorded = gate_record.rows(doc)
     fast = [row.name for row in recorded if row.fast]

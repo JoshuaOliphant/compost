@@ -1,9 +1,9 @@
 # The red stop
 
-A repo can turn on the red stop (`Red stop: on` under Limits in `docs/agents/testing.md`, which
-`compost:setup` offers). Then, when an unattended implement or sift run tries to stop, compost's Stop
-hook runs the gates marked `fast` and sends the run back if one fails. It reads the record at the run's
-base, so an edit on your branch changes nothing. It is off everywhere else.
+A repo turns on the red stop with the line `Red stop: on` under `## Limits` in `docs/agents/testing.md`.
+Then, when an unattended implement or sift run tries to stop, compost's Stop hook runs the gates marked
+`fast` and sends the run back if one fails. It reads the record at the run's base, so an edit on your
+branch changes nothing. It is off everywhere else.
 
 ## When you are sent back
 
@@ -12,7 +12,8 @@ The message names each failed gate with the end of its output, and the slow gate
 1. Fix the cause, as `compost:verify` step 2 would have you do. Hand a cause that isn't plain to
    `compost:diagnose`. Never get past a send-back by weakening, skipping or removing a check: gate
    drift lists that, and the next stop still runs the base's gates.
-2. Write or rewrite the red stop record (below).
+2. Write or rewrite the red stop record (below). With a pull request already open, put the same line
+   under Risk in its body, since `compost:finish` read the record before this send-back.
 3. Carry on to where the run should end.
 
 A run is sent back at most three times in a row. The third message says it is the last: the next stop
@@ -44,7 +45,7 @@ compost-session: <id>
 
 `Sent back` is the total the message gives. `Gave up` is `yes` once you stop with a gate still failing
 after the last send-back; `Failing` then names the gates you leave red. When a later check passes after
-a give-up, set it to `no, green since`.
+a give-up, set it to `yes, green since`: the run did stop red once, and the user reads that here.
 
 ## When it is not in force
 
