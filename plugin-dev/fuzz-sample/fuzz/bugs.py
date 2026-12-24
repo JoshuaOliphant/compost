@@ -112,7 +112,7 @@ BUGS = [
     ("very long text is cut", "cli", "notes[new] = Note(new, text,", "notes[new] = Note(new, text[:500],"),
     ("merge mixes up the numbers", "cli", "note {theirs.id} changed on both sides; theirs is now {copy}",
      "note {copy} changed on both sides; theirs is now {theirs.id}"),
-    # planted by the third reviewer; the first three went unseen
+    # planted by the third reviewer; the first, a variant of the fourth, and the next two went unseen
     ("a failed command still saves", "store", "        yield notes\n        if notes != before:\n            write(home / \"notes.json\", notes)",
      "        try:\n            yield notes\n        finally:\n            write(home / \"notes.json\", notes)"),
     ("merge takes a change of capitals for the same text", "cli", "theirs.text in (mine.text, mine.base)",

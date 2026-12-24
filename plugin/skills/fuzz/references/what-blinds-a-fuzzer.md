@@ -50,12 +50,12 @@ model. The build and its proof took an agent two to five hours.
 ## The Fuzzing section
 
 For `docs/agents/testing.md`. Fill in what is in angle brackets, and say what this repo does
-differently.
+differently. For a second target, add its lines beside the first's.
 
 ````markdown
 ## Fuzzing
 
-`<command>` makes up histories of <target>, plays each in a temporary folder, and after every step
+`<command>` makes up histories (sequences of steps) of <target>, plays each in a temporary folder, and after every step
 checks what the app promises. The promises are in `<file>`.
 
 - `<command> --minutes 10`: exit 0 nothing new, 1 something to file (in `<report>`), 2 the fuzzer
@@ -66,15 +66,21 @@ checks what the app promises. The promises are in `<file>`.
 - `<folder>` keeps the smallest case of each failure, with its issue. An open one has to break, and
   isn't news. The pull request that fixes it marks it fixed, and from then on it has to pass.
 
-**Proof:** at <commit>, <n> bugs planted and <n> seen. <n> review rounds; the last one missed <n>.
+**Proof:** <unfinished: what is missing | at <commit>, <n> bugs planted and <n> seen. <n> review rounds;
+the last one missed <n>>.
 **It can't see:** <what>.
 
 ### The weekly run
 
-It needs no push access. First put every name that follows `Fuzz: ` in the open issues (titles,
-bodies and comments) in a file, one on a line. Then run `<command> --minutes 10 --known <file>`, then
-`<command> --prove`.
+It needs no push access. First put every name that follows `Fuzz: ` in a file, one on a line: read the
+titles, bodies and comments of the issues that are open or were turned down, not the fixed ones, in the
+tracker that `docs/agents/issue-tracker.md` names, after its fork check if it has one. Then run
+`<command> --minutes 10 --known <file>`, then `<command> --prove`.
 
+- **A possible security weakness** (it runs code, writes outside the app's folders, or shows one
+  person's data to another) comes before the rest: <file it in the private tracker, labelled
+  ready-for-human | tell the user in the report, every week until it is fixed>. Never in a commit, a pull
+  request or a public log. Its case joins the repo only after the fix is released.
 - **Both exit 0:** say nothing.
 - **The first exits 1:** for a new failure, play the case again from a new clone, then do the same
   steps by hand. File it only when the app is wrong, titled `Fuzz: <name>`, with the hand steps, what
@@ -85,7 +91,4 @@ bodies and comments) in a file, one on a line. Then run `<command> --minutes 10 
 - **Either exits 2:** the fuzzer needs work, and a week without news proves nothing. A new failure that
   you repeated by hand still counts. What is wrong with the fuzzer shares one issue, titled `Fuzzer: `
   so that it isn't taken for a known failure.
-- **A possible security weakness** (it runs code, writes outside the app's folders, or shows one
-  person's data to another): <file it in the private tracker, labelled ready-for-human | tell the
-  user in the report, every week until it is fixed>. Never in a commit, a pull request or a public log.
 ````

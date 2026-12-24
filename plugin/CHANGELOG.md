@@ -6,7 +6,7 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 ### Added
 
-- `compost:fuzz` sets up a fuzzer for the part of an app that stores something (OLI-688). It plans one target and the promises to check, waits for your approval, builds the fuzzer in your repo, and proves that it can see: with bugs put in on purpose, some by a reviewer who never saw the others. Then it hands you the text to schedule a weekly run, which files at most three new failures a week, each checked by hand first. It creates no schedule itself, and a possible security weakness never goes on a public tracker.
+- `compost:fuzz` sets up a fuzzer for the part of an app that stores something (OLI-688). It plans one target and the promises to check, waits for your approval, builds the fuzzer in your repo, and proves that it can see: with bugs put in on purpose, some by a reviewer who never saw the others. Then it hands you the text to schedule a weekly run, which files at most three new issues a week, each checked by hand first. It creates no schedule itself, and a possible security weakness never goes on a public tracker.
 - `compost:setup` names `compost:fuzz` as a next move when the app stores something a person would mind losing.
 
 ## [0.89.4] - 2026-12-24
