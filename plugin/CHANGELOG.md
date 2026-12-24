@@ -13,6 +13,12 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 - `compost:spec` runs one fresh reader, not two, when a spec on the migrate or can't-undo rung has no interview to come. The early critique exists to improve the interview's first round, so without one the builder check carries its attack as well.
 - `compost:spec` keeps the facts a spec rests on, with their sources, in a file its readers start from, and step 1 asks for the part of an issue or docs page that answers the question instead of the whole text.
 
+## [0.89.4] - 2026-12-24
+
+### Changed
+
+- `compost:diagnose` is cut from 2,000 words to about 1,370 and from nine steps to six (OLI-509). Gone are the advice on debuggers and logs, the tracing bullets its reference already holds, the separate minimise step, and the rule to rank hypotheses when the cause is already plain. "Show the red before the first edit" is unchanged. One run each on ten hidden-test bugs: both versions fixed all ten and showed the bug failing before the first edit on all ten, as did five of five runs with no skill, so the runs show no harm rather than a gain. Reviews after the runs put back the rules the first cut had dropped: the agent-eval exception, rerunning the check after each cut (by its rate when it is flaky), dependency and config changes, and what a parallel probe is given. The description now says it traces the bug to where it starts, which is what the steps do.
+
 ## [0.89.3] - 2026-12-23
 
 ### Added
