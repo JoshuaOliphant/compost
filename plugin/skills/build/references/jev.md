@@ -22,7 +22,7 @@ is unavailable (no key, or the API failed): do the step by hand as the step desc
 picks among tests the code lists and checks pairs the code chose; you still write every test, and
 the raw probabilities sit beside each decision so you can overrule it out loud.
 
-## find-test (step 4, and diagnose step 7)
+## find-test (step 4, and diagnose step 4)
 
 Input: the repo root (node ids come back relative to it) and one criterion per AC-N, with its
 Given/When/Then. Tests are found by reading the source, so no test runner is needed:
