@@ -1,0 +1,9 @@
+{"name": "lost: merge: both changed, mine exported since",
+ "issue": 3, "status": "open",
+ "steps": [
+  {"on": "B", "run": ["add", "milk"]},
+  {"on": "A", "run": ["add", "corn"]},
+  {"on": "B", "run": ["export", "shared/B0.json"]},
+  {"on": "A", "run": ["export", "shared/A1.json"]},
+  {"on": "B", "run": ["merge", "shared/A1.json"]}
+ ]}

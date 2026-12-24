@@ -27,9 +27,11 @@ core, since a core doc is never excluded. One pattern per line:
 
 ```
 plugin/**
+plugin-dev/fuzz-sample/**
 ```
 
-`plugin/**` is shipped skill, agent, canon, and reference text.
+`plugin/**` is shipped skill, agent, canon, and reference text. `plugin-dev/fuzz-sample/` is a small
+app that a test fuzzes, with its own docs and issues.
 
 ## Before writing something down
 

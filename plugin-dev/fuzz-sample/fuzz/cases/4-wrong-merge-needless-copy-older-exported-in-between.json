@@ -1,0 +1,14 @@
+{"name": "wrong: merge: needless copy: older, exported in between",
+ "issue": 4, "status": "open",
+ "steps": [
+  {"on": "B", "run": ["add", "figs a"]},
+  {"on": "B", "run": ["export", "shared/B0.json"]},
+  {"on": "A", "run": ["merge", "shared/B0.json"]},
+  {"on": "A", "run": ["export", "shared/A1.json"]},
+  {"on": "A", "run": ["edit", "1", "beer j"]},
+  {"on": "A", "run": ["export", "shared/A2.json"]},
+  {"on": "B", "run": ["merge", "shared/A2.json"]},
+  {"on": "B", "run": ["export", "shared/B3.json"]},
+  {"on": "B", "run": ["edit", "1", "tea r"]},
+  {"on": "B", "run": ["merge", "shared/A1.json"]}
+ ]}

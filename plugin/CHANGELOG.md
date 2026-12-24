@@ -2,7 +2,7 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
-## [0.92.1] - 2026-12-24
+## [0.93.1] - 2026-12-24
 
 ### Changed
 
@@ -12,6 +12,13 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 ### Fixed
 
 - The Python mutation recipe and compost:thin's coverage step set `COVERAGE_CORE=ctrace`, as does this repo's Run line (OLI-130). On Python 3.14 coverage's default `sysmon` core credits each line to the first test that ran it, so `thin.py survivors` ran a line's mutants against one test and reported survivors the suite kills, and `thin.py candidates` read the same short contexts.
+
+## [0.93.0] - 2026-12-24
+
+### Added
+
+- `compost:fuzz` sets up a fuzzer for the part of an app that stores something (OLI-688). It plans one target and the promises to check, waits for your approval, builds the fuzzer in your repo, and proves that it can see: with bugs put in on purpose, some by a reviewer who never saw the others. Then it hands you the text to schedule a weekly run, which files at most three new issues a week, each checked by hand first. It creates no schedule itself, and a possible security weakness never goes on a public tracker.
+- `compost:setup` names `compost:fuzz` as a next move when the app stores something a person would mind losing.
 
 ## [0.92.0] - 2026-12-24
 

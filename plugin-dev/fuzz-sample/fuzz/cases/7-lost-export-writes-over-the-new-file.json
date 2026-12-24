@@ -1,0 +1,6 @@
+{"name": "lost: export: writes over the .new file beside it",
+ "issue": 7, "status": "open",
+ "steps": [
+  {"on": "B", "run": ["export", "shared/B1.new"]},
+  {"on": "A", "run": ["export", "shared/B1.json"]}
+ ]}

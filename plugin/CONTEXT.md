@@ -201,6 +201,23 @@ later pass resumes one left unfinished.
 In code: `sift.py`'s `batch` rows.
 _Avoid_: sweep, sprint.
 
+**History**: one made-up sequence of steps that a fuzzer plays through an app. Not git history.
+_Avoid_: run (that plays many), trace, scenario.
+
+**Promise**: something the app's own docs, invariants, messages or past issues say holds after every
+step, which a repo's fuzzer checks. Each has a source.
+_Avoid_: property (that is a property test's, over one function), rule, invariant (a semantic invariant
+is one source of a promise).
+
+**Planted bug**: a bug put in an app on purpose, one at a time, to show that its fuzzer sees it. Some come
+from a reviewer who hasn't seen the list. A fuzzer is **proved** when
+all of them are seen and a reviewer's round missed none, or after three rounds.
+_Avoid_: mutant (`thin.py` makes those from the code, and they judge tests), seeded fault.
+
+**Kept case**: the smallest sequence of steps that broke a promise, as plain data in the repo, marked
+open until its issue is fixed. An open one has to break, a fixed one has to pass.
+_Avoid_: reproducer, corpus entry, regression test.
+
 **Covering tests**: the tests one mutant runs against. For a line that coverage credits to tests,
 they are the tests that ran it. For a line no test runs, such as a constant set at import, they are
 a fallback: the module's selected tests for `thin.py matrix`, the whole suite for `thin.py survivors`.
