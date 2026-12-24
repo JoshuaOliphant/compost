@@ -32,11 +32,14 @@ side. It runs a changed line's mutants against the tests that cover it, and a li
 such as a module constant or a default argument that runs only at import, against every test. It
 reads git for the changed lines, untracked files included, so no `git add -N` is needed. It
 refuses to start unless the covering tests pass unmutated, and it counts timeouts and crashes apart
-from kills. From the directory pytest runs in:
+from kills. The context step sets `COVERAGE_CORE=ctrace`: on Python 3.14 coverage defaults to the
+`sysmon` core, which records a line once and so credits it to the first test that ran it, and
+`thin.py` then runs that line's mutants against one test and reports survivors the suite kills.
+From the directory pytest runs in:
 
 ```bash
 T=${TMPDIR:-/tmp}/mutation && mkdir -p "$T"
-pytest --cov=<package> --cov-context=test --cov-report= --cov-fail-under=0 -p no:cacheprovider
+COVERAGE_CORE=ctrace pytest --cov=<package> --cov-context=test --cov-report= --cov-fail-under=0 -p no:cacheprovider
 coverage json --show-contexts --fail-under 0 -o "$T/contexts.json"
 uv run --with cosmic-ray python ${CLAUDE_PLUGIN_ROOT}/scripts/thin.py survivors "$T/contexts.json" \
   --base "$base" --paths <source dirs> --pytest-args "-q -p no:cacheprovider --no-cov" > "$T/survivors.json"

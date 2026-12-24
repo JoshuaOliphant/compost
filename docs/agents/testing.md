@@ -86,7 +86,8 @@ behavior, equivalent, or excluded. The exclusions above apply to mutants too.
 Run: the Python steps in compost's mutation reference
 (`plugin/skills/verify/references/mutation.md`) from `plugin-dev/`, with
 `--paths ../plugin/scripts` and the plain `pytest` collecting contexts for every module `addopts` covers
-(`uv run --group dev python -m pytest -q -p no:cacheprovider --cov-context=test --cov-report= --cov-fail-under=0`).
+(`COVERAGE_CORE=ctrace uv run --group dev python -m pytest -q -p no:cacheprovider --cov-context=test --cov-report= --cov-fail-under=0`;
+the C tracer, because 3.14's default `sysmon` core credits each line to the first test only).
 Covers `plugin/scripts/` only; the TypeScript hooks and workflows
 get only `compost:build`'s walk by hand.
 

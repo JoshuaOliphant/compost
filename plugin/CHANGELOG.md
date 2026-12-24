@@ -2,6 +2,17 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.93.1] - 2026-12-24
+
+### Changed
+
+- `prereg.py check` refuses a decoy that carries no evidence it is false (OLI-667). A decoy is now a `[[decoys]]` table with `decoy` and `evidence`, the evidence being what showed it false at the subject or `unchecked:` and the reason, as for `[[basis]]`; `decoys = ["none: <why>"]` is still the one string form. compost:experiment's step 4 and the template say to run each decoy before registering. `score` still judges registrations made before.
+- `prereg.py check` refuses a preregistration with no `judge` field: the rule a reader or judge model follows, or `none: <why>` when no one reads (OLI-668); a bare `none` is refused. Step 4 lists it. The template carries it.
+
+### Fixed
+
+- The Python mutation recipe and compost:thin's coverage step set `COVERAGE_CORE=ctrace`, as does this repo's Run line (OLI-130). On Python 3.14 coverage's default `sysmon` core credits each line to the first test that ran it, so `thin.py survivors` ran a line's mutants against one test and reported survivors the suite kills, and `thin.py candidates` read the same short contexts.
+
 ## [0.93.0] - 2026-12-24
 
 ### Added
