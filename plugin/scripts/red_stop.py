@@ -9,9 +9,11 @@ import re
 import subprocess
 import tempfile
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
+from uuid import uuid4
 
 import gate_record
 from casetools.backfill import default_ref
@@ -62,11 +64,12 @@ class Verdict:
 @dataclass(frozen=True)
 class Place:
     """Where a run works: the root of its checkout, the ref its branch started from (None when no default branch can be
-    found), and the compost session that recorded it (None when the run recorded nothing)."""
+    found), and, when the run recorded it, its compost session and the time."""
 
     tree: Path
     base: str | None
     run: str | None = None
+    at: str = ""
 
 
 @dataclass
@@ -135,17 +138,22 @@ def workers_running(hook: dict) -> bool:
     return any(task.get("type") in WORKERS for task in hook.get("background_tasks") or [])
 
 
-def workplace(session: str, cwd: str | None) -> Place | None:
-    """What the run recorded when it set up its branch, else the stop's own checkout and the default branch. None
+def workplace(session: str, cwd: str | None, since: str) -> Place | None:
+    """What the run that loaded at `since` recorded when it set up its branch, else the stop's own checkout and the
+    default branch. An earlier run of the session may have worked elsewhere, so its record counts for nothing. None
     outside a git repository."""
     try:
-        recorded = json.loads(session_file(session, "place").read_text())
-        if Path(recorded["tree"]).is_dir():
-            return Place(Path(recorded["tree"]), recorded["base"], recorded["run"])
-    except (OSError, ValueError, KeyError):
+        recorded = Place(**json.loads(session_file(session, "place").read_text()))
+        if Path(recorded.tree).is_dir() and moment(recorded.at) >= moment(since):
+            return replace(recorded, tree=Path(recorded.tree))
+    except (OSError, ValueError, TypeError):
         pass
     top = quiet_git(Path(cwd), "rev-parse", "--show-toplevel") if cwd and Path(cwd).is_dir() else None
     return Place(Path(top), default_branch(Path(top))) if top else None
+
+
+def moment(stamp: str) -> datetime:
+    return datetime.fromisoformat(stamp)
 
 
 def default_branch(tree: Path) -> str | None:
@@ -156,7 +164,7 @@ def default_branch(tree: Path) -> str | None:
 
 def content(tree: Path) -> str:
     """The git tree id of everything in the checkout that git doesn't ignore, untracked files included, committed or
-    not. Built in a throwaway index and object store, so the repo's own are never written."""
+    not, or a name of its own when git can't add it all. Built in a throwaway index and object store, so the repo's own are never written."""
     with tempfile.TemporaryDirectory(prefix="compost-red-stop-") as scratch:
         index, objects = Path(scratch, "index"), Path(scratch, "objects")
         objects.mkdir()
@@ -169,7 +177,11 @@ def content(tree: Path) -> str:
             "GIT_OBJECT_DIRECTORY": str(objects),
             "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(Path(tree, git(tree, "rev-parse", "--git-path", "objects"))),
         }
-        git(tree, "-c", "core.looseCompression=0", "add", "--all", env=env)
+        try:
+            git(tree, "-c", "core.looseCompression=0", "add", "--all", env=env)
+        except RedStopError:
+            # Such as an untracked repository with no commit in it. Named like no other, so the gates run every time.
+            return f"unreadable-{uuid4()}"
         return git(tree, "write-tree", env=env)
 
 
@@ -211,7 +223,7 @@ def check(hook: dict, entries: list[dict], state: State) -> Verdict | None:
         return None
     place = None
     try:
-        place = workplace(str(hook.get("session_id")), hook.get("cwd"))
+        place = workplace(str(hook.get("session_id")), hook.get("cwd"), str(entries[start].get("timestamp")))
         return judge(place, state, start) if place else None
     except Exception as error:  # noqa: BLE001 - the red stop fails open: whatever breaks it, the run may stop.
         return broke(place or Place(Path(str(hook.get("cwd"))), None), error)
@@ -320,7 +332,9 @@ def start(base: str, cwd: Path, environ: Mapping[str, str] = os.environ, root: P
     # Read before anything is recorded, so a base that doesn't exist never replaces the one the hook finds by itself.
     doc = record_at_base(place)[1] if switched is None else switched
     if session:
-        write_json(session_file(session, "place"), {**asdict(place), "tree": str(tree)})
+        write_json(
+            session_file(session, "place"), {**asdict(place), "tree": str(tree), "at": datetime.now(UTC).isoformat()}
+        )
     if switched is None and not gate_record.red_stop_on(doc):
         return "red stop: off"
     recorded = gate_record.rows(doc)

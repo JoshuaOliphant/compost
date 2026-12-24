@@ -14,6 +14,7 @@ from test_stop_guard import (
     LOADS_IMPLEMENT,
     LOADS_PAUSE,
     NOTIFIED,
+    queued,
     SLASH_IMPLEMENT,
     judging,
     refuse,
@@ -21,12 +22,14 @@ from test_stop_guard import (
     user,
 )
 
+LOADED_NOW = {**LOADS_IMPLEMENT, "timestamp": "2026-12-24T02:00:00.123Z"}
 DONE = said("m1", "All issues landed and the pull request is up.")
 WAITS = said("m2", "Which library do you prefer?")
 LOADS_SIFT = {
     "type": "assistant",
     "message": {"id": "s0", "content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "compost:sift"}}]},
 }
+EARLIER, LOADED, LATER = "2026-12-24T01:00:00Z", "2026-12-24T02:00:00.123Z", "2026-12-24T03:00:00+00:00"
 SESSION = "11111111-2222-3333-4444-555555555555"
 ON = "## Limits\n\nRed stop: on\n"
 # Each gate fails while its file is in the checkout, and leaves a line in $RAN when it runs.
@@ -47,7 +50,7 @@ class Run:
     """An implement run in a repo whose main records the gates, on a feature branch with one change committed."""
 
     def __init__(self, repo: Path, home: Path, doc: str):
-        self.repo, self.home, self.entries = repo, home, [LOADS_IMPLEMENT, DONE]
+        self.repo, self.home, self.entries = repo, home, [LOADED_NOW, DONE]
         self.log = home / "stop-guard.log"
         commit(repo, {gate_record.TESTING_DOC: doc}, "record the gates")
         run_git(repo, "switch", "-q", "-c", "feature")
@@ -188,6 +191,8 @@ WORKING = {"id": "t1", "status": "running"}
     ("entries", "hook"),
     [
         ([LOADS_IMPLEMENT, user("How far along are you?"), DONE], {}),
+        ([LOADS_IMPLEMENT, queued("How far along are you?"), DONE], {}),
+        ([LOADS_IMPLEMENT, queued("Stop here."), LOADS_PAUSE, NOTIFIED, DONE], {}),
         ([LOADS_IMPLEMENT, DONE], {"background_tasks": [{**WORKING, "type": "subagent"}]}),
         ([said("m0", "compost:implement is one of my skills."), DONE], {}),
         ([LOADS_IMPLEMENT, user("Stop here."), LOADS_PAUSE, NOTIFIED, DONE], {}),
@@ -196,6 +201,8 @@ WORKING = {"id": "t1", "status": "running"}
     ],
     ids=[
         "answers a message the user typed",
+        "answers a message typed while it worked",
+        "paused after a message typed while it worked",
         "a worker is still running",
         "neither implement nor sift loaded",
         "paused after the user sent a message",
@@ -227,6 +234,15 @@ def test_ac6_a_branch_with_no_change_from_its_base_is_left_alone(start):
     assert run.stop() is None and run.ran == []
 
 
+def test_a_notification_that_arrives_while_it_works_is_no_message(start):
+    run = start()
+    run.write("LINT")
+    assert (
+        run.stop(LOADS_IMPLEMENT, queued("Lane 1 finished.", commandMode="task-notification"), DONE)["decision"]
+        == "block"
+    )
+
+
 def test_a_dev_server_left_in_the_background_is_not_a_worker(start):
     run = start()
     run.write("LINT")
@@ -246,6 +262,28 @@ def test_ac4_a_give_up_goes_through_even_when_its_message_waits_on_the_user(star
         assert run.stop()["decision"] == "block"
     answer = run.stop(LOADS_IMPLEMENT, WAITS, client=judging(0.9, 0.1))
     assert "decision" not in answer and "still failing: Lint" in answer["systemMessage"]
+
+
+def test_a_place_an_earlier_run_of_the_session_recorded_counts_for_nothing(start, tmp_path):
+    run = start()
+    run.write("LINT")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    run_git(elsewhere, "init", "-q", "-b", "main")
+    commit(elsewhere, {"file.txt": "x\n"}, "a repo that never opted in")
+    place = {"tree": str(run.repo), "base": "main", "run": None}
+    for at, held in ((EARLIER, False), (LATER, True)):
+        red_stop.write_json(red_stop.session_file(SESSION, "place"), {**place, "at": at})
+        assert bool(run.stop(cwd=str(elsewhere))) == held
+
+
+def test_a_checkout_git_cannot_add_whole_is_checked_every_time(start):
+    run = start()
+    run_git(run.repo, "init", "-q", "sub")  # an untracked repository with no commit, which `git add` refuses
+    assert run.stop() is None and run.stop() is None
+    assert run.verdicts == ["passed", "passed"]
+    run.write("LINT")
+    assert run.stop()["decision"] == "block"
 
 
 def test_ac7_a_send_back_leaves_the_stop_guard_its_one_nudge(start):
@@ -289,7 +327,8 @@ def test_ac9_a_record_with_no_fast_gate_lets_the_run_stop(start):
 def test_ac9_an_error_of_its_own_lets_the_run_stop_and_names_the_error(start):
     run = start()
     red_stop.write_json(
-        red_stop.session_file(SESSION, "place"), {"tree": str(run.repo), "base": "origin/never-existed", "run": None}
+        red_stop.session_file(SESSION, "place"),
+        {"tree": str(run.repo), "base": "origin/never-existed", "run": None, "at": LATER},
     )
     assert run.stop() is None and run.verdicts == ["error"]
     assert "RedStopError: git merge-base failed" in run.log.read_text()
@@ -311,14 +350,14 @@ def test_a_stop_it_leaves_alone_says_nothing_when_the_count_cannot_be_saved(star
 
 def test_an_error_outside_a_repo_still_leaves_its_line(start, monkeypatch, tmp_path):
     run = start()
-    monkeypatch.setattr(red_stop, "workplace", lambda session, cwd: 1 / 0)
+    monkeypatch.setattr(red_stop, "workplace", lambda session, cwd, since: 1 / 0)
     assert run.stop(cwd=str(tmp_path)) is None
     assert f"; run none; repo {tmp_path}; ZeroDivisionError" in run.log.read_text()
 
 
 def test_an_error_before_the_checkout_is_known_names_where_the_session_was(start, monkeypatch):
     run = start()
-    monkeypatch.setattr(red_stop, "workplace", lambda session, cwd: 1 / 0)
+    monkeypatch.setattr(red_stop, "workplace", lambda session, cwd, since: 1 / 0)
     assert run.stop() is None
     assert f"repo {run.repo}; ZeroDivisionError" in run.log.read_text()
 

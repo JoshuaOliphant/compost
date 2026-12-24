@@ -29,13 +29,18 @@ def main(argv: list[str] | None = None) -> int:
     if not recorded:
         print(f"{doc} records no gate", file=sys.stderr)
         return 2
+    names = [row.name for row in recorded]
+    if shared := sorted({name for name in names if names.count(name) > 1}):
+        print(f"{doc} has more than one gate named {', '.join(shared)}; give each its own name", file=sys.stderr)
+        return 2
     return time_gates(doc, recorded, args.repo) if args.command == "time" else run(recorded, args.repo)
 
 
 def time_gates(doc: Path, recorded: list[gate_record.Row], repo: Path) -> int:
     timed, failed = gate_record.time_gates(recorded, repo)
-    marked = gate_record.mark(recorded, timed)
-    doc.write_text(gate_record.write(doc.read_text(), marked))
+    text = doc.read_text()
+    marked, ours = gate_record.mark(recorded, timed, gate_record.program_marks(text))
+    doc.write_text(gate_record.write(text, marked, ours))
     for row in marked:
         print(f"{row.name}: {'not timed' if row.seconds is None else f'{row.seconds:g} s'}, {row.speed or 'no mark'}")
     if not any(row.fast for row in marked):

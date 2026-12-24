@@ -54,10 +54,21 @@ def loads(entry: dict, skill: str) -> bool:
 
 
 def prompt(entry: dict) -> list[str]:
-    """The text of a main-thread user entry that can start a turn; tool results and UNTYPED entries carry none."""
-    if entry.get("type") != "user" or any(entry.get(flag) for flag in UNTYPED):
+    """The text of a main-thread user entry that can start a turn, or of a message the user sent while a turn was
+    running, which Claude Code records as an attachment; tool results and UNTYPED entries carry none."""
+    if queued := queued_message(entry):
+        entry = {"message": {"content": queued.get("prompt")}}
+    elif entry.get("type") != "user" or any(entry.get(flag) for flag in UNTYPED):
         return []
     return [block.get("text", "") for block in blocks(entry) if block.get("type") == "text"]
+
+
+def queued_message(entry: dict) -> dict | None:
+    """The attachment that holds a message sent mid-turn. A task notification is queued the same way in another mode."""
+    held = entry.get("attachment")
+    if entry.get("type") != "attachment" or entry.get("isSidechain") or not isinstance(held, dict):
+        return None
+    return held if held.get("type") == "queued_command" and held.get("commandMode") == "prompt" else None
 
 
 def sent_by_user(entry: dict, texts: list[str]) -> bool:
@@ -66,8 +77,9 @@ def sent_by_user(entry: dict, texts: list[str]) -> bool:
     An entry's `origin` is Claude Code's own record of the sender, so it decides when present: a host that wraps the
     user's message whole (a Claude Projects <wake>) leaves no text for the tag rule, which only judges entries without.
     """
-    if "origin" in entry:
-        origin = entry["origin"]
+    recorded = queued_message(entry) or entry
+    if "origin" in recorded:
+        origin = recorded["origin"]
         return isinstance(origin, dict) and origin.get("kind") == "human"
     return any(COMMAND.search(text) or INJECTED.sub("", text).strip() for text in texts)
 

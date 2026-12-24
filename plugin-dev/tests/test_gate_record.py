@@ -46,75 +46,96 @@ def marks(rows: list[Row]) -> dict[str, str]:
 )
 def test_ac13_a_gate_is_fast_when_it_fits_in_what_the_gates_before_it_left(times, expected):
     recorded = [Row(f"g{index}", "x") for index in range(len(times))]
-    marked = gate_record.mark(recorded, {f"g{index}": seconds for index, seconds in enumerate(times)})
-    assert [row.speed for row in marked] == expected
+    marked, ours = gate_record.mark(recorded, {f"g{index}": seconds for index, seconds in enumerate(times)}, {})
+    assert [row.speed for row in marked] == expected == list(ours.values())
     assert [row.seconds for row in marked] == times
 
 
 def test_ac13_a_broken_or_untimed_gate_is_never_fast():
-    marked = gate_record.mark([Row("Types", "ty", broken=True), Row("Lint", "ruff")], {"Types": 1.0})
-    assert marks(marked) == {"Types": "", "Lint": ""} and not any(row.fast for row in marked)
+    recorded = [Row("Types", "ty", broken=True), Row("Lint", "ruff", seconds=1, speed="fast")]
+    marked, ours = gate_record.mark(recorded, {"Types": 1.0}, {"Lint": "fast"})
+    assert marks(marked) == {"Types": "", "Lint": ""} and ours == {} and marked[1].seconds is None
+
+
+SUITE_FAST = {"Suite": "fast"}
 
 
 @pytest.mark.parametrize(
-    ("recorded", "timed", "expected"),
+    ("speeds", "timed", "given", "expected"),
     [
-        ([Row("Suite", "x", seconds=50, speed="slow")], {"Suite": 50}, {"Suite": "slow"}),
-        ([Row("Suite", "x", seconds=200, speed="fast")], {"Suite": 210}, {"Suite": "fast"}),
+        ({"Suite": "slow"}, {"Suite": 50}, SUITE_FAST, {"Suite": "slow"}),
+        ({"Suite": "fast"}, {"Suite": 210}, {"Suite": "slow"}, {"Suite": "fast"}),
+        ({"Suite": "fast"}, {"Suite": 210}, {}, {"Suite": "fast"}),
+        ({"Suite": "fast"}, {}, {}, {"Suite": "fast"}),
+        ({"Suite": "fast"}, {"Suite": 210}, SUITE_FAST, {"Suite": "slow"}),
+        ({"Suite": ""}, {"Suite": 5}, {}, {"Suite": "fast"}),
         (
-            [Row("Suite", "x", seconds=50, speed="slow"), Row("E2E", "y", seconds=110, speed="fast")],
-            {"Suite": 5, "E2E": 110},
-            {"Suite": "slow", "E2E": "fast"},
-        ),
-        ([Row("Suite", "x", seconds=130, speed="slow")], {"Suite": 60}, {"Suite": "fast"}),
-        (
-            [Row("Suite", "x", seconds=100, speed="fast"), Row("E2E", "y", seconds=30, speed="slow")],
-            {"Suite": 10, "E2E": 30},
-            {"Suite": "fast", "E2E": "fast"},
-        ),
-        (
-            [Row("Suite", "x", seconds=100, speed="slow"), Row("E2E", "y", seconds=30, speed="slow")],
+            {"Suite": "slow", "E2E": "slow"},
             {"Suite": 100, "E2E": 30},
+            {"Suite": "fast", "E2E": "slow"},
             {"Suite": "slow", "E2E": "fast"},
         ),
-        ([Row("Types", "x", speed="fast")], {"Types": 130}, {"Types": "fast"}),
-        ([Row("Types", "x", speed="slow")], {}, {"Types": "slow"}),
-        ([Row("Types", "x", broken=True, seconds=5, speed="fast")], {}, {"Types": ""}),
-        ([Row("Types", "x", broken=True, seconds=5, speed="slow", by_hand=True)], {}, {"Types": "slow"}),
+        ({"E2E": "slow"}, {"E2E": 50}, {"Suite": "fast", "E2E": "slow"}, {"E2E": "fast"}),
+        ({"Suite": "fast", "E2E": ""}, {"Suite": 100, "E2E": 30}, {}, {"Suite": "fast", "E2E": "slow"}),
     ],
     ids=[
-        "slow by hand",
-        "fast by hand",
-        "a hand-made slow mark leaves its budget to the next gate",
-        "a mark its old time explains is not by hand",
-        "a gate the budget ran out for is not by hand",
-        "a change by hand frees its budget for the gate it had crowded out",
-        "fast by hand before it was ever timed",
-        "slow by hand before it was ever timed",
-        "a gate that broke since it was marked is not by hand",
-        "a hand-made mark outlives a break",
+        "made slow by hand",
+        "made fast by hand",
+        "marked before it was ever timed",
+        "marked by hand and failing now",
+        "the program's own mark follows the time",
+        "an emptied cell is the program's again",
+        "a gate made slow by hand leaves its budget to the next",
+        "a gate that left the table leaves its budget to the next",
+        "a hand-made fast mark still takes its time from the budget",
     ],
 )
-def test_ac13_a_mark_changed_by_hand_is_kept_on_a_rerun(recorded, timed, expected):
-    assert marks(gate_record.mark(recorded, timed)) == expected
+def test_ac13_a_mark_changed_by_hand_is_kept_on_a_rerun(speeds, timed, given, expected):
+    recorded = [Row(name, "x", seconds=1, speed=speed) for name, speed in speeds.items()]
+    assert marks(gate_record.mark(recorded, timed, given)[0]) == expected
 
 
-def test_ac13_a_hand_made_mark_outlives_every_rerun_whatever_its_time(repo):
-    text = table([Row("Suite", "x", seconds=50, speed="slow")])
-    for seconds in (130, 50):
-        text = gate_record.write(text, gate_record.mark(gate_record.rows(text), {"Suite": seconds}))
-        assert f"| {seconds} s | slow, by hand |" in text
+def test_ac13_a_hand_made_mark_outlives_every_rerun_and_the_comment_that_shows_it(repo):
+    where = repo(doc(("Suite", "true"), ("Lint", "true")))
+    path = where / gate_record.TESTING_DOC
+    fast_gates.main(["time", "--repo", str(where)])
+    assert '| fast |\n<!-- fast_gates.py marked {"Suite": "fast", "Lint": "fast"} -->\n\nSetup' in path.read_text()
+    path.write_text(path.read_text().replace("s | fast |", "s | slow |", 1))
+    for _ in range(2):
+        fast_gates.main(["time", "--repo", str(where)])
+        assert marks(gate_record.rows(path.read_text())) == {"Suite": "slow", "Lint": "fast"}
+        assert (
+            path.read_text().count("<!--") == 1 and '<!-- fast_gates.py marked {"Lint": "fast"} -->' in path.read_text()
+        )
 
 
-def test_only_the_gates_table_gets_the_new_columns():
-    text = doc(("Lint", "true")).replace(
-        "\nSetup: none\n", "\nSetup: none\n\n| Env | Value |\n|---|---|\n| Lint | `x` |\n"
-    )
-    written = gate_record.write(text, [Row("Lint", "true", seconds=1, speed="fast")])
-    assert (
-        "| Env | Value |\n|---|---|\n| Lint | `x` |\n" in written
-        and "| Lint | `true` | passing | 1 s | fast |" in written
-    )
+def test_a_comment_that_no_longer_parses_leaves_every_mark_to_the_user():
+    assert gate_record.program_marks("## Gates\n\n<!-- fast_gates.py marked oops -->\n") == {}
+
+
+def test_a_table_that_ends_the_file_still_gets_the_comment():
+    text = HEADER + "| Lint | `true` | passing |\n"
+    written = gate_record.write(text, [Row("Lint", "true", seconds=1, speed="fast")], {"Lint": "fast"})
+    assert written.endswith('| 1 s | fast |\n<!-- fast_gates.py marked {"Lint": "fast"} -->\n')
+
+
+def test_a_second_table_in_the_section_is_neither_run_nor_changed(repo):
+    second = "\nSetup: none\n\n| Env | Value |\n|---|---|\n| Reset | `touch ran` |\n"
+    where = repo(doc(("Lint", "true")).replace("\nSetup: none\n", second))
+    assert fast_gates.main(["time", "--repo", str(where)]) == 0
+    assert second in (where / gate_record.TESTING_DOC).read_text() and not (where / "ran").exists()
+
+
+def test_two_gates_of_one_name_are_refused_before_anything_runs(repo, capsys):
+    where = repo(doc(("Tests", "touch ran"), ("Tests", "true")))
+    assert fast_gates.main(["time", "--repo", str(where)]) == 2
+    assert "more than one gate named Tests" in capsys.readouterr().err and not (where / "ran").exists()
+
+
+@pytest.mark.parametrize(("cell", "seconds"), [("41 s", 41), ("0.4s", 0.4), ("2 min", None), ("...", None), ("", None)])
+def test_only_a_time_in_seconds_is_read(cell, seconds):
+    table = f"## Gates\n\n| Gate | Command | Time |\n|---|---|---|\n| Lint | `true` | {cell} |\n"
+    assert [row.seconds for row in gate_record.rows(table)] == [seconds]
 
 
 def test_ac13_timing_writes_each_gates_duration_and_mark_and_changes_nothing_else(repo, capsys):
@@ -152,7 +173,7 @@ def fast(*gates: tuple[str, str], speed: str = "fast") -> list[Row]:
 
 
 def table(rows: list[Row]) -> str:
-    return gate_record.write(doc(*((row.name, row.command) for row in rows)), rows)
+    return gate_record.write(doc(*((row.name, row.command) for row in rows)), rows, marks(rows))
 
 
 def test_ac14_every_fast_gate_runs_and_the_output_ends_with_the_list_of_failures(repo, capsys):

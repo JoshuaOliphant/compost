@@ -1260,14 +1260,10 @@ def test_ac13_setup_times_the_gates_it_recorded_and_its_template_carries_the_col
     assert command in text and "a rerun keeps it" in text
     template = text.split("## Template for docs/agents/testing.md", 1)[1].split("````markdown\n", 1)[1]
     found = gate_record.rows(template)
-    assert {row.name: row.speed for row in found} == {
-        "Suite": "fast",
-        "Coverage": "slow",
-        "Lint": "fast",
-        "Format": "fast",
-        "Types": "",
-    }
-    assert [row.speed for row in gate_record.mark(found, {})] == [row.speed for row in found]
+    assert [row.name for row in found] == ["Suite", "Coverage", "Lint", "Format", "Types"]
+    assert "| Status | Time | Speed |" in template
+    # A mark copied from the template would read as the user's own, and no timing would ever change it.
+    assert {row.speed for row in found} == {""}
 
 
 def test_ac15_the_verify_command_still_runs_every_gate_whatever_its_mark():

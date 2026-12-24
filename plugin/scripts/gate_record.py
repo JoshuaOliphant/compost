@@ -2,10 +2,12 @@
 # ABOUTME: fast or slow mark, and the Limits section. Marks the fast gates, and runs all of them inside one time budget.
 from __future__ import annotations
 
+import json
 import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from itertools import dropwhile, takewhile
 from pathlib import Path
 
 from casetools.process import clean_env, run_command
@@ -14,23 +16,21 @@ TESTING_DOC = "docs/agents/testing.md"
 # Seconds the fast gates may take together, both when setup marks them and when a stop runs them.
 BUDGET = 120.0
 FAST, SLOW = "fast", "slow"
-# What a mark of the user's own carries after it, so a later rerun knows it from one the times explain.
-BY_HAND = ", by hand"
+# Under the table: the marks the program gave, so a later run can tell the ones the user changed.
+MARKED = re.compile(r"^<!-- fast_gates\.py marked (.*) -->$", re.MULTILINE)
 TIME_COLUMN, SPEED_COLUMN = "Time", "Speed"
 SEPARATOR = re.compile(r"\s*:?-+:?\s*")
 
 
 @dataclass(frozen=True)
 class Row:
-    """One gate. `seconds` is None until it was timed, `speed` is empty until it was marked, and `by_hand` says the
-    mark is the user's."""
+    """One gate. `seconds` is None until it was timed, and `speed` is empty until it was marked."""
 
     name: str
     command: str
     broken: bool = False
     seconds: float | None = None
     speed: str = ""
-    by_hand: bool = False
 
     @property
     def fast(self) -> bool:
@@ -111,22 +111,22 @@ def parse_row(line: str, columns: list[str]) -> Row | None:
         index = columns.index(title) if title in columns else len(found)
         return found[index].lower() if index < len(found) else ""
 
-    seconds = re.match(r"([\d.]+)", column(TIME_COLUMN))
-    speed = re.fullmatch(rf"({FAST}|{SLOW})({BY_HAND})?", column(SPEED_COLUMN))
+    seconds = re.fullmatch(r"(\d+(?:\.\d+)?) ?s", column(TIME_COLUMN))
     return Row(
         name=found[0],
         command=command.group(1),
         # The Status column is third by position in every doc written before the table had a program reading it.
         broken=len(found) > 2 and found[2].lower().startswith("broken"),
         seconds=float(seconds.group(1)) if seconds else None,
-        speed=speed.group(1) if speed else "",
-        by_hand=bool(speed and speed.group(2)),
+        speed=speed if (speed := column(SPEED_COLUMN)) in (FAST, SLOW) else "",
     )
 
 
 def table_rows(table: str) -> list[Row]:
-    """Each row of a Gates table that names a command, in order, broken ones included."""
-    lines = [line for line in table.splitlines() if line.lstrip().startswith("|")]
+    """Each row of the first table that names a command, in order, broken ones included. A second table in the same
+    section is about something else, and its backticks are not gates to run."""
+    from_table = dropwhile(lambda line: not line.lstrip().startswith("|"), table.splitlines())
+    lines = list(takewhile(lambda line: line.lstrip().startswith("|"), from_table))
     columns = cells(lines[0]) if lines else []
     return [row for line in lines if (row := parse_row(line, columns))]
 
@@ -135,45 +135,48 @@ def rows(doc: str) -> list[Row]:
     return table_rows(section(unfenced(doc), "Gates"))
 
 
-def mark(recorded: list[Row], timed: dict[str, float]) -> list[Row]:
-    """The rows with the times in `timed` and their marks. A mark the user changed stays, and says so from then on."""
-    own = [replace(row, by_hand=by_hand) for row, by_hand in zip(recorded, changed(recorded), strict=True)]
-    return by_time([replace(row, seconds=timed.get(row.name, row.seconds)) for row in own])
+def program_marks(doc: str) -> dict[str, str]:
+    """The marks `write` last gave, by gate, from the comment it leaves under the table. {} before it ever ran."""
+    found = MARKED.search(section(unfenced(doc), "Gates"))
+    try:
+        return json.loads(found.group(1)) if found else {}
+    except ValueError:
+        return {}
 
 
-def by_time(recorded: list[Row]) -> list[Row]:
-    """In recorded order, a gate is fast when its time fits in what is left of BUDGET, and one that does not fit leaves
-    the rest to the gates after it. A broken or untimed gate gets no mark. The user's own marks count as they stand."""
-    left, marked = BUDGET, []
+def mark(recorded: list[Row], timed: dict[str, float], given: dict[str, str]) -> tuple[list[Row], dict[str, str]]:
+    """The rows with the times in `timed` and a mark each, and which marks are the program's. In recorded order, a gate
+    is fast when its time fits in what is left of BUDGET, and one that does not fit leaves the rest to the gates after
+    it. A gate with no time, or recorded as broken, gets no mark. A mark that `given`, the program's last ones, does not
+    hold was made by hand, and stays."""
+    left, marked, ours = BUDGET, [], {}
     for row in recorded:
+        seconds = timed.get(row.name)
         speed = row.speed
-        if not row.by_hand:
-            speed = "" if row.broken or row.seconds is None else FAST if row.seconds <= left else SLOW
-        marked.append(replace(row, speed=speed))
+        if not speed or given.get(row.name) == speed:
+            speed = "" if seconds is None or row.broken else FAST if seconds <= left else SLOW
+            ours |= {row.name: speed} if speed else {}
+        marked.append(replace(row, seconds=seconds, speed=speed))
         if marked[-1].fast:
-            left -= row.seconds or 0
-    return marked
+            left -= seconds or 0
+    return marked, ours
 
 
-def changed(recorded: list[Row]) -> list[bool]:
-    """Which marks are the user's: the ones that say so, and the ones the recorded times would not have given."""
-    given = by_time(recorded)
-    return [
-        row.by_hand or bool(row.speed and not row.broken and row.speed != its.speed)
-        for row, its in zip(recorded, given, strict=True)
-    ]
-
-
-def write(doc: str, marked: list[Row]) -> str:
-    """`doc` with the Time and Speed cells of its Gates table set from `marked`, both columns added when missing. No
-    other cell and no other line changes, a second table in the section included."""
+def write(doc: str, marked: list[Row], ours: dict[str, str]) -> str:
+    """`doc` with the Time and Speed cells of its Gates table set from `marked`, both columns added when missing, and a
+    comment under it naming the marks in `ours`. No other cell and no other line changes."""
     by_name = {row.name: row for row in marked}
+    comment = f"<!-- fast_gates.py marked {json.dumps(ours, ensure_ascii=False)} -->\n"
     written, inside, done, columns = [], False, False, []
     for line, prose in prose_lines(doc):
         if prose and line.startswith("## "):
             inside = line.rstrip() == "## Gates"
         in_table = inside and prose and line.lstrip().startswith("|")
-        done = done or bool(columns and not in_table)
+        if columns and not done and not in_table:
+            done = True
+            written.append(comment)
+        if inside and prose and MARKED.match(line):
+            continue
         if done or not in_table:
             written.append(line)
             continue
@@ -188,9 +191,9 @@ def write(doc: str, marked: list[Row]) -> str:
             found = found + [""] * (len(columns) - len(found))
             if row := by_name.get(found[0].replace("\\|", "|")):
                 found[columns.index(TIME_COLUMN)] = "" if row.seconds is None else f"{row.seconds:g} s"
-                found[columns.index(SPEED_COLUMN)] = row.speed + (BY_HAND if row.by_hand else "")
+                found[columns.index(SPEED_COLUMN)] = row.speed
         written.append(f"| {' | '.join(found)} |\n")
-    return "".join(written)
+    return "".join(written if done else [*written, comment])
 
 
 def gate_env() -> dict[str, str]:

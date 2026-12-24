@@ -182,6 +182,20 @@ def user(content, **extra) -> dict:
     return {"type": "user", "message": {"role": "user", "content": content}, **extra}
 
 
+# A Claude Projects thread delivers the user's message as one entry wrapped whole in a <wake>, so no text survives
+# INJECTED; Claude Code's own `origin` on the entry says who sent it (#206).
+WOKEN = (
+    '<wake reason="mention">\n  <message from="human" trust="principal">Is csi or syseng the better fit?</message>\n'
+    "</wake>"
+)
+
+
+def queued(prompt, **extra) -> dict:
+    """A message that arrives while the agent works: an attachment, with no user entry (Claude Code 2.1.357)."""
+    held = {"type": "queued_command", "commandMode": "prompt", "prompt": prompt, "rowSource": "local", **extra}
+    return {"type": "attachment", "isSidechain": False, "attachment": held}
+
+
 @pytest.mark.parametrize(
     "entries",
     [
@@ -237,8 +251,19 @@ def test_an_implement_load_after_the_run_ended_starts_a_new_run(transcript, ende
             "<command-message>compost:wait-what</command-message>\n<command-name>/compost:wait-what</command-name>\n"
             "<command-args>what's a ledger?</command-args>"
         ),
+        queued("Should the ledger live under scripts/?"),
+        queued([{"type": "text", "text": "Should the ledger live under scripts/?"}]),
+        queued(WOKEN, origin={"kind": "human"}),
     ],
-    ids=["plain string", "text block", "typed text beside an injected reminder", "slash command typed mid-run"],
+    ids=[
+        "plain string",
+        "text block",
+        "typed text beside an injected reminder",
+        "slash command typed mid-run",
+        "typed while the agent worked",
+        "typed with an image while the agent worked",
+        "a wrapped message sent while the agent worked",
+    ],
 )
 def test_a_stop_answering_a_message_typed_during_the_run_is_allowed(transcript, question):
     client = StubClient(lambda state, questions: {})
@@ -259,6 +284,9 @@ def test_a_stop_answering_a_message_typed_during_the_run_is_allowed(transcript, 
         user("Shown in the transcript only.", isVisibleInTranscriptOnly=True),
         {**LOADS_FINISH, "isSidechain": True},
         user('<teammate-message teammate_id="w1">Should we?</teammate-message>'),
+        queued("Should we?", commandMode="task-notification"),
+        queued("Should we?", origin={"kind": "peer"}),
+        {**queued("Should we?"), "isSidechain": True},
     ],
     ids=[
         "tool result",
@@ -270,6 +298,9 @@ def test_a_stop_answering_a_message_typed_during_the_run_is_allowed(transcript, 
         "transcript-only entry",
         "sidechain finish load",
         "teammate message",
+        "a notification while the agent worked",
+        "a peer's message while the agent worked",
+        "a message to a subagent",
     ],
 )
 def test_user_entries_claude_code_writes_do_not_count_as_typed(transcript, injected):
@@ -285,14 +316,6 @@ def test_a_notification_after_the_answered_message_puts_the_run_back_on_its_own(
 def test_a_message_typed_before_the_run_started_does_not_attend_it(transcript):
     path = transcript(user("Implement #78 please."), SLASH_IMPLEMENT, said("m1", "Which library do you prefer?"))
     assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
-
-
-# A Claude Projects thread delivers the user's message as one entry wrapped whole in a <wake>, so no text survives
-# INJECTED; Claude Code's own `origin` on the entry says who sent it (#206).
-WOKEN = (
-    '<wake reason="mention">\n  <message from="human" trust="principal">Is csi or syseng the better fit?</message>\n'
-    "</wake>"
-)
 
 
 def test_a_wrapped_message_the_user_sent_attends_the_run(transcript):
