@@ -2,6 +2,17 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.92.0] - 2026-12-24
+
+### Added
+
+- `compost:spec-reader`, a read-only subagent with five tools, for the fresh readers `compost:spec` sends. A general-purpose subagent loads every tool and connector the session has before it reads a word: in one cloud session it opened at 159,000 tokens, and a compost agent with a short tool list at 66,000.
+
+### Changed
+
+- `compost:spec` runs one fresh reader, not two, when a spec on the migrate or can't-undo rung has no interview to come. The early critique exists to improve the interview's first round, so without one the builder check carries its attack as well.
+- `compost:spec` keeps the facts a spec rests on, with their sources, in a file its readers start from, and step 1 asks for the part of an issue or docs page that answers the question instead of the whole text.
+
 ## [0.89.3] - 2026-12-23
 
 ### Added

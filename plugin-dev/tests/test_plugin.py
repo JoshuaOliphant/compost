@@ -92,6 +92,38 @@ def test_workflow_helper_agents_are_lean(agent):
     assert [tool.strip() for tool in fields["tools"].split(",")] == ["Read", "Grep", "Glob", "Bash"]
 
 
+def test_the_spec_reader_is_lean_and_can_change_nothing():
+    fields = file_frontmatter(PLUGIN_ROOT / "agents" / "spec-reader.md")
+    assert fields["name"] == "spec-reader"
+    assert [tool.strip() for tool in fields["tools"].split(",")] == ["Read", "Grep", "Glob", "Bash", "WebFetch"]
+
+
+def test_every_fresh_reader_spec_sends_is_the_lean_one():
+    sends = {
+        "SKILL.md": ["Send `compost:spec-reader` subagents after facts", "a fresh `compost:spec-reader` gets"],
+        "references/early-critique.md": ["with a fresh `compost:spec-reader` subagent"],
+        "references/builder-check.md": ["fresh `compost:spec-reader` subagent"],
+    }
+    spec = PLUGIN_ROOT / "skills" / "spec"
+    for path, phrases in sends.items():
+        text = " ".join((spec / path).read_text().split())
+        for phrase in phrases:
+            assert phrase in text, f"{path} lacks {phrase!r}"
+    assert [str(path) for path in spec.rglob("*.md") if "general-purpose" in path.read_text()] == []
+
+
+def test_a_spec_with_no_interview_gets_one_reader_that_also_attacks_it():
+    spec = PLUGIN_ROOT / "skills" / "spec"
+    review = step_text("spec", "Self-review, then ask what is left.")
+    assert "(references/early-critique.md#the-rework-ladder) with nobody interviewed, it attacks the spec too" in review
+    critique = " ".join((spec / "references" / "early-critique.md").read_text().split())
+    assert "Run one reader instead, on the finished spec, with the attack added to its prompt" in critique
+    combined = (spec / "references" / "builder-check.md").read_text().split("## When it also stands in", 1)[1]
+    attack = " ".join(combined.split("```")[1].split())
+    for item in ("contradictions", "premises the code does not back", "decisions it makes silently", "callers"):
+        assert item in attack, f"the combined prompt lacks {item!r}"
+
+
 @pytest.mark.parametrize("document", MARKDOWN, ids=lambda path: str(path.relative_to(PLUGIN_ROOT)))
 def test_relative_links_resolve(document):
     targets = [target for target in LINK.findall(document.read_text()) if "://" not in target]

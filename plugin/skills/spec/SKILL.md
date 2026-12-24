@@ -23,8 +23,12 @@ a quick lookup can answer.
    area's terms, closed and canceled ones included, and read the comments of any that decided
    something: each decision that applies enters the spec as a constraint or a settled decision.
    Use the glossary's terms from here on
-   ([ubiquitous language](../../canon/ubiquitous-language.md)). Send subagents after facts you
-   still need and keep going while they run; only the questions that depend on a fact wait for it.
+   ([ubiquitous language](../../canon/ubiquitous-language.md)). Send `compost:spec-reader` subagents
+   after facts you still need and keep going while they run; only the questions that depend on a fact
+   wait for it. Everything read here is paid for again at each later step, so ask an issue for its
+   description and deciding comments, and a docs page for the answer to your question. Keep each fact
+   the spec will rest on in a facts file outside the repo, with its source (`file:line`, command, URL)
+   and when you read it; the fresh readers start from it.
    With the compound-knowledge plugin installed, run `compound-knowledge:compound-retrieve` on the
    request's topic; each lesson that applies enters the spec as a constraint, an edge case, or a
    settled decision. Without it, say nothing about it.
@@ -57,8 +61,9 @@ a quick lookup can answer.
    built stays throwaway; building on it is a fresh request.
 
 4. **Ask in rounds until no open decisions remain.** First say its rung on the rework
-   ladder; migrate or can't-undo gets the [early critique](references/early-critique.md). Map the open decisions as a tree: each
-   decision branches into the ones that hang off it. A round asks the frontier, the 3 to 5
+   ladder; migrate or can't-undo gets the [early critique](references/early-critique.md), unless
+   nobody will be interviewed (step 9 covers it). Map the open decisions as a tree: each decision
+   branches into the ones that hang off it. A round asks the frontier, the 3 to 5
    decisions whose prerequisites are all settled, as lettered multiple-choice questions, each with
    your recommended answer, in the format in [questions](references/questions.md). Ask fewer when the frontier is smaller;
    never pad a round. Draft the candidates, then ask Jev which make the round: `question-value`
@@ -146,10 +151,11 @@ a quick lookup can answer.
    Check every criterion against [acceptance criteria](references/acceptance-criteria.md): an
    observable Then, a specific Given, one behavior. Rewrite each that fails, its weakest part first.
 
-   Then run the builder check: a fresh subagent reads the spec as someone who must plan the build
-   without talking to you, and reports the questions where a wrong guess would matter, ranked.
-   Sort each into the spec, the refined prompt as `(assumed)`, or the open questions, per
-   [builder check](references/builder-check.md), which also has the prompt and the fallback.
+   Then run the [builder check](references/builder-check.md): a fresh `compost:spec-reader` gets the
+   spec and the facts file and reports, ranked, the questions a builder would have to guess at. On
+   the [migrate or can't-undo rung](references/early-critique.md#the-rework-ladder) with nobody
+   interviewed, it attacks the spec too. Sort each finding into the spec, the refined prompt as
+   `(assumed)`, or the open questions.
 
    Then list any open questions, each quoting the spec line it concerns, in the format in
    [questions](references/questions.md). Answers go back into the spec and the refined prompt. No

@@ -25,13 +25,13 @@ can't undo always get it. When torn between two rungs, take the costlier one, as
    sections: stories, a few AC-N, and the approach you would pick. Mark every assumption as one and
    every policy value (a limit, a duration, a threshold) as `(proposed)`. The draft decides nothing;
    it exists to be attacked.
-2. **Critique** it with a fresh general-purpose subagent: not a fork, not you, and without your
-   reasoning. Pass only the draft and the facts, each with where it came from (`file:line`, command,
-   doc) and when you read it:
+2. **Critique** it with a fresh `compost:spec-reader` subagent: not a fork, not you, and without your
+   reasoning. Pass only the draft and the facts file, each fact with where it came from (`file:line`,
+   command, doc) and when you read it:
 
    ```
    Attack this draft spec before anyone is asked about it. Its author is not reachable; work from
-   the draft and the facts below, and read the code they cite to check them.
+   the draft and the facts below, and read the code it describes, at [CHECKOUT], to check them.
 
    Find: contradictions between parts; premises the facts do not back, or back only from a stale
    source; decisions the draft makes silently; actors or callers it leaves out; numbers that break a
@@ -49,10 +49,15 @@ can't undo always get it. When torn between two rungs, take the costlier one, as
    spec without a decision: a `(proposed)` value the user never settles is an assumption, listed like
    any other.
 
-Unattended, run the critique the same way and sort its questions as the builder check does: minor
-ones settled and marked `(assumed)`, the rest left as open questions on the issue.
+## No interview to come
 
-## No subagent tool
+The critique pays by making the first round's questions better. Unattended, or when the request
+already settles its decisions, there is no round to improve, and the builder check would read the
+same text minutes later. Run one reader instead, on the finished spec, with the attack added to its
+prompt ([builder check](builder-check.md#when-it-also-stands-in-for-the-early-critique)).
 
-Critique the draft yourself, as a reader who never saw the conversation, and say in one line that
-the critique was not independent.
+## No such subagent
+
+Without `compost:spec-reader`, use the plainest fresh read-only subagent there is. With no subagent
+tool, critique the draft yourself, as a reader who never saw the conversation, and say in one line
+that the critique was not independent.
