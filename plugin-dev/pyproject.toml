@@ -22,7 +22,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-addopts = "-m \"not jev\" --cov=pile --cov=frontier --cov=claude_config --cov=jev --cov=jevtools --cov=needs_uv --cov=stop_guard --cov=stop_hook --cov=transcript --cov=stamp --cov=skill_drift --cov=doc_refs --cov=gate_drift --cov=jev_lint --cov=extract --cov=rules --cov=run_eval --cov=collect --cov=serve --cov=thin --cov=prereg --cov=casetools --cov=evalcases --cov=sift --cov=tracker --cov=gate_record --cov=fast_gates --cov-report=term-missing"
+addopts = "-m \"not jev\" --cov=pile --cov=frontier --cov=claude_config --cov=jev --cov=jevtools --cov=needs_uv --cov=stop_guard --cov=stop_hook --cov=transcript --cov=red_stop --cov=stamp --cov=skill_drift --cov=doc_refs --cov=gate_drift --cov=jev_lint --cov=extract --cov=rules --cov=run_eval --cov=collect --cov=serve --cov=thin --cov=prereg --cov=casetools --cov=evalcases --cov=sift --cov=tracker --cov=gate_record --cov=fast_gates --cov-report=term-missing"
 markers = ["jev: live evals against the TypeSafe API (uv run --group dev pytest -m jev)"]
 testpaths = ["tests"]
 

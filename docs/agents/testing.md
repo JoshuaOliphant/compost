@@ -45,6 +45,7 @@ in its docstring and `scripts/smoke --help`.
 | Install | `scripts/smoke`, or `claude plugin install compost@compost` | `claude plugin list --json` shows `compost@compost` enabled, no `errors` |
 | Skill loading | `claude -p "Load the compost:verify skill"` (the smoke turn) | a `Skill` tool_use for `compost:verify`, then a clean `result` |
 | Stop guard | the Stop hook in `plugin/hooks/hooks.json` | exit 0, or 1 when uv can't start it; blocks only an unattended implement run's wait on the user |
+| Red stop | the same hook, in a repo whose `testing.md` says `Red stop: on` | an unattended run with a failing fast gate is sent back, three times in a row at most; `plugin-dev/tests/test_engine.py` drives it in the real Claude Code |
 | `compost:setup` | "set up compost" | `docs/agents/*.md` written, including `## Run` in `testing.md` |
 | `compost:spec` | "spec this out" | a parent issue labelled `spec` with Given/When/Then ACs |
 | `compost:slice` | "slice this" | sub-issues with ACs, files, and blocking edges |

@@ -10,6 +10,7 @@ INJECTED = re.compile(r"<([a-z][a-z-]*)(?:\s[^>]*)?>.*?</\1>", re.DOTALL)
 COMMAND = re.compile(r"<command-name>/[^<]+</command-name>")
 # Main-thread entries Claude Code writes as user entries that no one typed: skill bodies, compaction summaries.
 UNTYPED = ("isSidechain", "isMeta", "isCompactSummary", "isVisibleInTranscriptOnly")
+PAUSE = "compost:pause"
 
 
 def read(path: str | None) -> str | None:
@@ -69,6 +70,27 @@ def sent_by_user(entry: dict, texts: list[str]) -> bool:
         origin = entry["origin"]
         return isinstance(origin, dict) and origin.get("kind") == "human"
     return any(COMMAND.search(text) or INJECTED.sub("", text).strip() for text in texts)
+
+
+def typed(entry: dict) -> bool:
+    """Whether this entry is a message or slash command the user sent."""
+    texts = prompt(entry)
+    return bool(texts) and sent_by_user(entry, texts)
+
+
+def unattended(since: list[dict], ended_by: str | None = None) -> bool:
+    """Whether a run whose load came just before `since` is still on, with the latest prompt not from the user.
+
+    Loading `ended_by` always ends it. Pause ends it only once the user has sent a message in it: a pause the agent
+    starts on its own is how an unattended run would slip out of the Stop hook, which is the case the hook exists for.
+    """
+    attended = False
+    for entry in since:
+        attended = attended or typed(entry)
+        if (ended_by and loads(entry, ended_by)) or (attended and loads(entry, PAUSE)):
+            return False
+    prompts = [entry for entry in since if prompt(entry)]
+    return not (prompts and typed(prompts[-1]))
 
 
 def final_message(transcript: list[dict]) -> str:

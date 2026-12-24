@@ -1279,3 +1279,50 @@ def test_ac15_the_verify_command_still_runs_every_gate_whatever_its_mark():
         "checks every issue's AC table",
     ):
         assert phrase in contract
+
+
+@pytest.mark.parametrize(
+    ("path", "phrases"),
+    [
+        (
+            "implement/SKILL.md",
+            [
+                "say in the run's first message that the red stop is not in force for this run",
+                'When it says "not in force", say so, with its reason, in your next message',
+                "scripts/stop_hook.py start --base origin/<default>",
+            ],
+        ),
+        (
+            "implement/references/red-stop.md",
+            [
+                "One comment on the issue you are working, for the whole run",
+                "edit that same comment at each later one and at a give-up, never adding a second",
+                "- Sent back: 2",
+                "- Gave up: no",
+                "- Failing at the last send-back: Lint, Types",
+                "Never get past a send-back by weakening, skipping or removing a check",
+            ],
+        ),
+        (
+            "finish/SKILL.md",
+            [
+                "Read the comments of every issue in the work for one headed `## Red stop record`",
+                "how many times the run was sent back, whether it gave up, and the gates that were failing",
+            ],
+        ),
+        (
+            "finish/references/pr-body.md",
+            ['"sent back <n> times on <gates>", and "gave up with <gates> failing" when it did'],
+        ),
+        ("sift/SKILL.md", ["Where the repo's red stop is on it holds for the whole pass"]),
+    ],
+    ids=["ac20-implement", "ac33-record", "ac34-finish", "ac34-pr-body", "sift"],
+)
+def test_the_skills_keep_the_red_stops_side_of_a_run(path, phrases):
+    text = " ".join((PLUGIN_ROOT / "skills" / path).read_text().split())
+    assert [phrase for phrase in phrases if phrase not in text] == []
+
+
+def test_finish_looks_for_the_heading_the_record_is_posted_under():
+    record = (PLUGIN_ROOT / "skills" / "implement" / "references" / "red-stop.md").read_text()
+    assert "```markdown\n## Red stop record\n" in record

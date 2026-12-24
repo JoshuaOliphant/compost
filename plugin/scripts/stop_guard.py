@@ -3,11 +3,10 @@
 # ABOUTME: Jev's stop-guard tool judges the final message. stop_hook.py asks it, and allows the stop on any error.
 import re
 
-from transcript import blocks, final_message, loads, prompt, sent_by_user
+from transcript import blocks, final_message, loads, unattended
 
 IMPLEMENT = "compost:implement"
 FINISH = "compost:finish"
-PAUSE = "compost:pause"
 # The block implement prints from the parent's Run contract: this line, one "- <stop>" line per stop, a blank line.
 CONTRACT_STOPS = re.compile(r"^Run contract stops:[ \t]*\n((?:- .*(?:\n|$))*)", re.MULTILINE)
 
@@ -34,21 +33,9 @@ def since_implement(transcript: list[dict]) -> list[dict] | None:
 
 
 def unattended_run(transcript: list[dict]) -> bool:
-    """An implement run is on (not ended since it loaded) and the user did not send the latest prompt since.
-
-    Finish always ends the run. Pause ends it only once the user has sent a message in it: a pause the agent starts
-    on its own is how an unattended run would slip out of the guard, which is the case the guard exists for.
-    """
+    """An implement run is on, and no one is attending it. Loading finish always ends it."""
     since = since_implement(transcript)
-    if since is None:
-        return False
-    attended = False
-    for entry in since:
-        attended = attended or bool((texts := prompt(entry)) and sent_by_user(entry, texts))
-        if loads(entry, FINISH) or (attended and loads(entry, PAUSE)):
-            return False
-    prompts = [(entry, texts) for entry in since if (texts := prompt(entry))]
-    return not (prompts and sent_by_user(*prompts[-1]))
+    return since is not None and unattended(since, ended_by=FINISH)
 
 
 def first_contract_block(entries: list[dict]) -> list[str] | None:
