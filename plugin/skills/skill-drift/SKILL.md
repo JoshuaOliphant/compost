@@ -116,8 +116,9 @@ routine: the log lives on this machine, and a remote routine only sees a fresh c
 - **Instructions:** `/compost:skill-drift`
 - **Folder:** the marketplace checkout, with the worktree toggle on so each run starts clean.
 - **Schedule:** daily. A day the machine slept through gets one catch-up run on wake.
-- **Permission mode:** one that edits without asking. Click **Run now** once, answer each
-  prompt with "always allow", and later runs go through unattended.
+- **Permission mode:** Auto. A classifier then reads each command no rule settles, so nothing waits on a
+  prompt. Click **Run now** once to see a run through. When it asks something, answer for that run alone:
+  a standing yes becomes an allow rule, and auto mode never sees what a rule already allows.
 
 Each run appears under Scheduled in the sidebar with a notification; the digest is its last
 message.

@@ -182,7 +182,7 @@ it reaches and keeps.
     400), about 5,000 tokens a turn, and your next message for the correction check.
   - TypeSafe's own retention of what it receives is set by TypeSafe.
 - **Python packages** (`pypi.org`, `files.pythonhosted.org`): the Stop hook runs
-  `scripts/stop_guard.py` with `uv run --frozen` against this folder's `uv.lock`, so its first run
+  `scripts/stop_hook.py` with `uv run --frozen` against this folder's `uv.lock`, so its first run
   downloads the locked packages (typesafe-sdk and its dependencies) into uv's cache. It reads no
   uv config file, so index and certificate
   settings have to come from uv's environment variables. If uv can't start or install them, the hook
@@ -196,16 +196,24 @@ it reaches and keeps.
   skills run `git` and `gh` against your repo; verify links the screenshots it pushes to a branch of
   your repo; `compost:turn` copies the upstream repos listed in `pile.toml` through compostskills,
   and clones the marketplaces and candidate repos discovery reads.
+- **Your repo's own gates**, only where the repo turned the red stop on (`Red stop: on` in its
+  `docs/agents/testing.md`, off by default): when an unattended `compost:implement` or `compost:sift` run
+  tries to stop, the Stop hook runs the commands that file marks `fast`, as it stood at the run's base,
+  in the run's checkout, for two minutes at most. They run outside Claude Code's permission rules, as
+  every hook does, and without your TypeSafe key.
 - **CDNs** (`cdn.tailwindcss.com`, `cdn.jsdelivr.net`): the HTML report `compost:deepen` writes loads
   Tailwind and Mermaid from them when you open it in a browser.
 - **Your machine only**: the diff review page serves on `localhost`, and the architecture-review
   pane starts a background `claude` session when you pick a candidate.
+- **One headless Claude session**, only when `compost:setup` proves a lock you said yes to: `claude -p` on your
+  own login, with Haiku, tries to edit a locked file and read a throwaway one, and setup undoes what gets through.
 
 What it writes on your machine and in your repo:
 
 - `~/.cache/compost/`: Jev answers cached by content hash; `stop-guard.log`, one line each time
-  the Stop hook allows a stop after an error of its own; and the marketplace and candidate clones
-  `compost:turn`'s discovery reads.
+  the Stop hook allows a stop after an error of its own, and one for each verdict of the red stop;
+  `red-stop/`, what the red stop remembers about each Claude session and where its run works; and the
+  marketplace and candidate clones `compost:turn`'s discovery reads.
 - `~/.compostskills/` (or `$COMPOSTSKILLS_HOME`): compostskills' copies of the upstream repos
   `compost:turn` checks for upstream drift.
 - `~/.claude/skill-drift/`: skill-drift hits, one JSONL file per day and session, with the evidence.
@@ -216,6 +224,10 @@ What it writes on your machine and in your repo:
   `unset` line instead, so a key you removed does not linger in a reused session.
 - `~/.claude/compost-cases/` (or `COMPOST_CASES_HOME`): eval cases, only once you capture them in
   `compost:setup`'s eval-cases step; they stay out of your repo.
+- `.claude/settings.json` in your repo (deny rules), `.claude/settings.local.json` (deny rules for secret files on
+  this machine, with a line in `.git/info/exclude` when git doesn't ignore it yet), and one allow rule less in
+  whichever settings file you name, your own `~/.claude/settings.json` included: each only on your yes to that
+  one, in `compost:setup`'s limits step.
 - `compost-session` in your repo's git directory: the id `compost:implement` gives the clone, made
   once.
 - The OS temp directory: the diff review page's comments under `diff-review/`, `compost:deepen`'s

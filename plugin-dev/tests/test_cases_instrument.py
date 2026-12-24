@@ -40,23 +40,38 @@ def test_the_scorer_digest_follows_each_cases_judging_commands(case_repo, case):
     assert both == instrument.scorer_digest(case_repo.path, [other, case]) != before
 
 
-def test_the_scorer_modules_are_the_judge_the_trial_and_every_casetools_module_they_import():
-    names = [module.name for module in instrument.scorer_modules()]
-    assert names == ["at_commit.py", "judge.py", "process.py", "rules.py", "sandbox.py", "store.py", "trial.py"]
+def test_the_scorer_modules_are_the_judge_the_trial_and_every_module_of_the_plugin_they_import():
+    names = sorted(module.name for module in instrument.scorer_modules())
+    assert names == [
+        "at_commit.py",
+        "gate_record.py",
+        "judge.py",
+        "process.py",
+        "rules.py",
+        "sandbox.py",
+        "store.py",
+        "trial.py",
+    ]
 
 
 def test_a_module_the_judge_reaches_only_through_another_counts(tmp_path, monkeypatch):
     sources = {
-        "judge.py": "from casetools.middle import x\n",
+        "judge.py": "from casetools.middle import x\nimport beside, json\n",
         "middle.py": "from casetools import leaf\n",
         "leaf.py": "import json\n",
         "trial.py": "from casetools.judge import Judge\n",
         "unused.py": "",
+        "../beside.py": "from other import y\n",
+        "../other.py": "",
+        "../elsewhere.py": "",
     }
+    tools = tmp_path / "casetools"
+    tools.mkdir()
     for name, source in sources.items():
-        (tmp_path / name).write_text(source)
-    monkeypatch.setattr(instrument, "CASETOOLS", tmp_path)
-    assert [module.name for module in instrument.scorer_modules()] == ["judge.py", "leaf.py", "middle.py", "trial.py"]
+        (tools / name).write_text(source)
+    monkeypatch.setattr(instrument, "CASETOOLS", tools)
+    names = [module.name for module in instrument.scorer_modules()]
+    assert sorted(names) == ["beside.py", "judge.py", "leaf.py", "middle.py", "other.py", "trial.py"]
 
 
 @pytest.mark.parametrize(("module", "counts"), [("process.py", True), ("store.py", True), ("health.py", False)])
@@ -77,7 +92,7 @@ def test_imports_of_casetools_are_read_in_every_form(tmp_path):
     module.write_text(
         "import json\nimport casetools.alpha\nfrom casetools import beta\nfrom casetools.gamma import x\nfrom . import y\n"
     )
-    assert instrument.imported(module) == ["alpha", "beta", "gamma"]
+    assert [found.stem for found in instrument.imported(module)] == ["alpha", "beta", "gamma"]
 
 
 def test_agent_settings_leave_out_the_plugin_path_so_two_checkouts_read_the_same():

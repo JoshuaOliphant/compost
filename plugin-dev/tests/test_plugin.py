@@ -14,6 +14,8 @@ import struct
 import subprocess
 from pathlib import Path
 
+import gate_record
+import limits
 import pile
 import pytest
 import stamp
@@ -80,6 +82,14 @@ def test_skill_frontmatter_names_its_directory_and_says_when_to_use_it(skill_dir
 
 
 @pytest.mark.parametrize("skill_dir", SKILLS, ids=lambda path: path.name)
+def test_skill_description_reaches_claude_whole(skill_dir):
+    """Unquoted, YAML reads ` #` as a comment, so `"build #12"` cut the description off at `"build` (OLI-509)."""
+    written = re.search(r"^description: (.*)$", (skill_dir / "SKILL.md").read_text(), re.M).group(1)
+    quoted = written.startswith("'") and written.endswith("'")
+    assert frontmatter(skill_dir)["description"] == (written[1:-1].replace("''", "'") if quoted else written)
+
+
+@pytest.mark.parametrize("skill_dir", SKILLS, ids=lambda path: path.name)
 def test_skill_frontmatter_names_the_plugins_license(skill_dir):
     """A skill copied out of the plugin leaves plugin/LICENSE behind, so its own frontmatter says MIT."""
     assert frontmatter(skill_dir).get("license") == "MIT"
@@ -90,6 +100,37 @@ def test_workflow_helper_agents_are_lean(agent):
     fields = file_frontmatter(PLUGIN_ROOT / "agents" / f"{agent}.md")
     assert fields["name"] == agent
     assert [tool.strip() for tool in fields["tools"].split(",")] == ["Read", "Grep", "Glob", "Bash"]
+
+
+def test_the_spec_reader_is_lean_and_can_change_nothing():
+    fields = file_frontmatter(PLUGIN_ROOT / "agents" / "spec-reader.md")
+    assert fields["name"] == "spec-reader"
+    assert [tool.strip() for tool in fields["tools"].split(",")] == ["Read", "Grep", "Glob", "Bash", "WebFetch"]
+
+
+def test_every_fresh_reader_spec_sends_is_the_lean_one():
+    sends = {
+        "SKILL.md": ["Send `compost:spec-reader` subagents after facts", "a fresh `compost:spec-reader` gets"],
+        "references/early-critique.md": ["with a fresh `compost:spec-reader` subagent"],
+        "references/builder-check.md": ["fresh `compost:spec-reader` subagent"],
+    }
+    spec = PLUGIN_ROOT / "skills" / "spec"
+    for path, phrases in sends.items():
+        text = " ".join((spec / path).read_text().split())
+        for phrase in phrases:
+            assert phrase in text, f"{path} lacks {phrase!r}"
+    assert [str(path) for path in spec.rglob("*.md") if "general-purpose" in path.read_text()] == []
+
+
+def test_the_builder_check_reads_a_spec_the_critique_was_folded_into():
+    review = step_text("spec", "Self-review, then ask what is left.")
+    critique = "run the early critique now and fold its findings in. Only then run the [builder check]"
+    assert critique in " ".join(review.split())
+    references = PLUGIN_ROOT / "skills" / "spec" / "references"
+    alone = (references / "early-critique.md").read_text().split("## No interview to come", 1)[1]
+    assert "Fold all of them into the spec before the builder check reads it." in " ".join(alone.split())
+    prompt = (references / "builder-check.md").read_text().split("```")[1]
+    assert "any question it already lists as open" in " ".join(prompt.split())
 
 
 @pytest.mark.parametrize("document", MARKDOWN, ids=lambda path: str(path.relative_to(PLUGIN_ROOT)))
@@ -842,15 +883,15 @@ def stop_hook_command():
     return command
 
 
-def test_the_stop_hook_runs_stop_guard_from_the_plugins_own_lock_and_names_no_other_variable():
+def test_the_stop_hook_runs_stop_hook_from_the_plugins_own_lock_and_names_no_other_variable():
     command = stop_hook_command()
     words = shlex.split(command.removesuffix(" || exit 1"))
     assert words[:2] == ["uv", "run"]
     assert set(UV_LOCKED_FLAGS) <= set(words)
     assert words[words.index("--directory") + 1] == words[words.index("--project") + 1] == "${CLAUDE_PLUGIN_ROOT}"
-    assert words[-1] == "${CLAUDE_PLUGIN_ROOT}/scripts/stop_guard.py"
+    assert words[-1] == "${CLAUDE_PLUGIN_ROOT}/scripts/stop_hook.py"
     assert set(re.findall(r"\$\{?(\w+)", command)) == {"CLAUDE_PLUGIN_ROOT"}
-    assert "# /// script" not in (PLUGIN_ROOT / "scripts" / "stop_guard.py").read_text()
+    assert "# /// script" not in (PLUGIN_ROOT / "scripts" / "stop_hook.py").read_text()
 
 
 def test_the_typesafe_key_is_a_sensitive_optional_userconfig_option():
@@ -1247,3 +1288,137 @@ def test_ac16_the_tracker_docs_give_the_batch_role_the_label_sift_looks_for(doc)
 
     labels = doc.read_text().split("\n## Labels\n", 1)[1].split("\n## ", 1)[0]
     assert re.findall(r"^\| Batch \| `([a-z-]+)` \|", labels, flags=re.MULTILINE) == [sift.BATCH_LABEL]
+
+
+SETUP_TESTING = PLUGIN_ROOT / "skills" / "setup" / "references" / "testing.md"
+
+
+def test_ac13_setup_times_the_gates_it_recorded_and_its_template_carries_the_columns():
+    command = "scripts/fast_gates.py time"
+    assert command in (PLUGIN_ROOT / "skills" / "setup" / "SKILL.md").read_text()
+    text = SETUP_TESTING.read_text()
+    assert command in text and "a rerun keeps it" in text
+    template = text.split("## Template for docs/agents/testing.md", 1)[1].split("````markdown\n", 1)[1]
+    found = gate_record.rows(template)
+    assert [row.name for row in found] == ["Suite", "Coverage", "Lint", "Format", "Types"]
+    assert "| Status | Time | Speed |" in template
+    # A mark copied from the template would read as the user's own, and no timing would ever change it.
+    assert {row.speed for row in found} == {""}
+
+
+def test_ac15_the_verify_command_still_runs_every_gate_whatever_its_mark():
+    text = (PLUGIN_ROOT / "skills" / "verify" / "references" / "verify-command.md").read_text()
+    contract = " ".join(text.split("## Retiring a row", 1)[0].split())
+    for phrase in (
+        "runs every gate in order and exits non-zero on the first failure",
+        "the verify command ignores them",
+        "checks every issue's AC table",
+    ):
+        assert phrase in contract
+
+
+@pytest.mark.parametrize(
+    ("path", "phrases"),
+    [
+        (
+            "implement/SKILL.md",
+            [
+                "`grep -q stop_hook.py ${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json` fails, say in the run's first message that "
+                "the red stop is not in force for this run",
+                'When it says "not in force", say so, with its reason, in your next message',
+                "scripts/stop_hook.py start --base origin/<default>",
+            ],
+        ),
+        (
+            "implement/references/red-stop.md",
+            [
+                "One comment on the issue you are working, for the whole run",
+                "edit that same comment at each later one and at a give-up, never adding a second",
+                "- Sent back: 2",
+                "- Gave up: no",
+                "- Failing at the last send-back: Lint, Types",
+                "set it to `yes, green since`",
+                "With a pull request already open, put the same line under Risk in its body",
+                "Never get past a send-back by weakening, skipping or removing a check",
+            ],
+        ),
+        (
+            "finish/SKILL.md",
+            [
+                "Read the comments of every issue in the work for one headed `## Red stop record`",
+                "how many times the run was sent back, whether it gave up, and the gates that were failing",
+            ],
+        ),
+        (
+            "finish/references/pr-body.md",
+            ['"sent back <n> times on <gates>", and "gave up with <gates> failing" when it did'],
+        ),
+        ("sift/SKILL.md", ["Where the repo's red stop is on it holds for the whole pass"]),
+    ],
+    ids=["ac20-implement", "ac33-record", "ac34-finish", "ac34-pr-body", "sift"],
+)
+def test_the_skills_keep_the_red_stops_side_of_a_run(path, phrases):
+    text = " ".join((PLUGIN_ROOT / "skills" / path).read_text().split())
+    assert [phrase for phrase in phrases if phrase not in text] == []
+
+
+def test_finish_looks_for_the_heading_the_record_is_posted_under():
+    record = (PLUGIN_ROOT / "skills" / "implement" / "references" / "red-stop.md").read_text()
+    assert "```markdown\n## Red stop record\n" in record
+
+
+@pytest.mark.parametrize(
+    ("path", "phrases"),
+    [
+        (
+            "setup/references/limits.md",
+            [
+                "Turn nothing on, write no rule, remove none",
+                "A settled limit is not offered again unless the user asks for it",
+                "Recommend it only when that line does",
+                "A yes covers the file it was given for",
+                "`limits.py prove`",
+                "`claude --permission-mode auto`",
+                '`claude -p --permission-mode auto "<prompt>"`',
+            ],
+        ),
+        (
+            "setup/SKILL.md",
+            [
+                "scripts/limits.py report",
+                "Unattended, change nothing and put the report's lines in yours",
+                "Close with the session's permission mode and how to start a run in auto mode",
+            ],
+        ),
+        (
+            "implement/SKILL.md",
+            [
+                "When an edit or a read is refused, don't route around it",
+                "Leave the file as it is, post a ruling that names the change you wanted and why",
+            ],
+        ),
+        (
+            "implement/references/task-brief.md",
+            ["When an edit or a read is refused by the repo's own rules, don't route around it"],
+        ),
+        ("finish/SKILL.md", ["List there too every change a ruling says a lock refused"]),
+        ("finish/references/pr-body.md", ["- Locked files: <each change a ruling says the run wanted"]),
+    ],
+    ids=["ac18-19-29-30-limits", "ac30-setup", "ac26-implement", "ac26-worker", "ac26-finish", "ac26-pr-body"],
+)
+def test_the_skills_keep_the_limits_side_of_a_run(path, phrases):
+    text = " ".join((PLUGIN_ROOT / "skills" / path).read_text().split())
+    assert [phrase for phrase in phrases if phrase not in text] == []
+
+
+@pytest.mark.parametrize("path", ["sift/SKILL.md", "skill-drift/SKILL.md", "setup/references/eval-cases.md"])
+def test_ac31_a_scheduled_run_starts_in_auto_mode_and_no_prompt_is_answered_for_good(path):
+    text = " ".join((PLUGIN_ROOT / "skills" / path).read_text().split())
+    assert "**Permission mode:** Auto." in text and "always allow" not in text
+
+
+def test_the_limits_reference_names_every_line_the_script_records():
+    text = (PLUGIN_ROOT / "skills" / "setup" / "references" / "limits.md").read_text()
+    section = text.split("## The Limits section", 1)[1]
+    names = [gate_record.RED_STOP, *limits.LINES.values()]
+    assert [name for name in names if f"\n{name}: <" not in section] == []

@@ -119,7 +119,7 @@ def bare_python(*args, path, stdin=None, home=None, python=sys.executable):
 
 
 def test_the_scripts_that_need_typesafe_sdk_are_the_ones_found():
-    """stop_guard.py has no header: the Stop hook runs it from the plugin's own uv.lock. A new script with the
+    """stop_hook.py has no header: the Stop hook runs it from the plugin's own uv.lock. A new script with the
     header joins the next test."""
     assert JEV_SCRIPTS == ["jev.py", "lint/jev_lint.py", "lint/run_eval.py"]
 

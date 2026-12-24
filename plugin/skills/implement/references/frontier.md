@@ -5,7 +5,7 @@ definitions are the only ones; `compost:build` and `compost:pause` use them too.
 
 - **Session id:** step 2 gets it and tags every comment with it, under a
   `compost-version: <version>` line from `frontier.py version`. A second session in the clone
-  prefixes each `frontier.py` call with `COMPOST_SESSION=<new id>` (an `export` dies with its Bash
+  prefixes each `frontier.py` and `stop_hook.py start` call with `COMPOST_SESSION=<new id>` (an `export` dies with its Bash
   call) and tags with that. A local tracker adds the time from `date -u +%Y-%m-%dT%H:%M:%SZ` to
   each tag. Every session posts as the same user, so the tag is what tells them apart.
 - **Done:** closed, or ticked on the parent's checklist. A remote tracker closes an issue only

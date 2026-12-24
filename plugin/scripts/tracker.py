@@ -4,6 +4,7 @@
 import json
 import os
 import re
+import secrets
 import subprocess
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -12,7 +13,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Literal, Protocol
 
-from casetools.rules import unfenced
+from gate_record import unfenced
 
 Run = Callable[[list[str]], str]
 
@@ -148,6 +149,30 @@ def run_command(args: list[str]) -> str:
     except (OSError, subprocess.CalledProcessError) as error:
         detail = getattr(error, "stderr", "") or str(error)
         raise TrackerError(f"{' '.join(args[:3])} failed: {detail.strip()}") from error
+
+
+def session_id(run: Run) -> str:
+    """COMPOST_SESSION when set (a second session in the same clone sets its own), else this clone's id.
+
+    The clone's id is made once and kept in its common git dir, so it outlives a compacted context and reads the
+    same from the main checkout and every worktree of the clone (the run moves into a feature worktree).
+    """
+    if found := known_session(run):
+        return found
+    session_file(run).write_text(f"s-{secrets.token_hex(4)}\n")
+    return session_file(run).read_text().strip()
+
+
+def known_session(run: Run) -> str | None:
+    """`session_id` without making one: None while the clone has no id."""
+    if os.environ.get("COMPOST_SESSION"):
+        return os.environ["COMPOST_SESSION"]
+    path = session_file(run)
+    return path.read_text().strip() if path.is_file() else None
+
+
+def session_file(run: Run) -> Path:
+    return Path(run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).strip()) / "compost-session"
 
 
 def branches(run: Run) -> list[str]:

@@ -41,7 +41,7 @@ the fact the change is safe because of.
    ```
 
    It lists each gate change as JSON (exit 1 when any): a changed gate file, an added weakener,
-   a test file left with fewer assertions, or a removed test. Rule on each: why the check changed and why that is sound. Unattended
+   a test file left with fewer assertions, a removed test, or a changed permission rule or hook. Rule on each: why the check changed and why that is sound. Unattended
    (implement, a worker), post them as one ruling comment and continue; `compost:finish` lists
    them under Risk.
 

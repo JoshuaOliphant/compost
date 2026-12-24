@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Configures a repo once for the compost skills, recording its issue tracker, domain doc layout, core docs, test convention, verify gates, smoke command and feature map, and observability stack under docs/agents/, and offers to move CLAUDE.md into AGENTS.md. Use when the user says "set up compost", "configure this repo", "set up the issue tracker", "migrate CLAUDE.md to AGENTS.md", "record our test gates", "set up observability", or a compost skill finds docs/agents/issue-tracker.md missing.
+description: Configures a repo once for the compost skills, recording its issue tracker, domain doc layout, core docs, test convention, verify gates, smoke command and feature map, and observability stack under docs/agents/, offers limits for unattended runs (the red stop, locks on secrets and CI), and offers to move CLAUDE.md into AGENTS.md. Use when the user says "set up compost", "configure this repo", "set up the issue tracker", "migrate CLAUDE.md to AGENTS.md", "record our test gates", "set up observability", "lock my secrets", "turn on the red stop", or a compost skill finds docs/agents/issue-tracker.md missing.
 license: MIT
 ---
 
@@ -93,7 +93,9 @@ edits the user made by hand.
    `compost:verify` will run: the suite command, the coverage command and threshold (100% line
    coverage unless the project already sets one), linters, type checkers, and anything CI treats
    as required. Run each gate once. Record the ones that pass as gates; record a gate that fails
-   or doesn't run as broken, with its output's first error, rather than dropping it. Record the
+   or doesn't run as broken, with its output's first error, rather than dropping it. With
+   `testing.md` written, run `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/fast_gates.py time`, which records how
+   long each gate takes and marks the fast ones. Record the
    mutation tool the same way: adopt one already configured, or offer the stack's default from
    [mutation testing](../verify/references/mutation.md), and run it once over the last commit
    that changed source. Then record how to run the app, under `## Run`: a smoke command that
@@ -169,23 +171,28 @@ edits the user made by hand.
     every marketplace update. `--apply` uninstalls them through `claude plugin uninstall`, keeping
     their data directories, and unlike disabling this cannot be undone, since the marketplace no
     longer offers them. Ask about them as a separate yes: if the user wants the superseded ones
-    turned off but the orphans kept, run `--apply --keep-orphans`. This is per machine, so on a
-    second repo the report usually says nothing is active.
+    turned off but the orphans kept, run `--apply --keep-orphans`.
 
-11. **Check and commit.** Re-read every file you wrote. List the directories above the repo that
+11. **Limits.** Offer what holds an unattended run to the user's rules, by
+    [limits](references/limits.md): the red stop, locks on secrets, CI and held-back tests, and allow
+    rules too broad for auto mode. Run `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/limits.py report`, offer
+    each unsettled one by itself, apply only a yes, and prove the locks before you commit them.
+    Unattended, change nothing and put the report's lines in yours.
+
+12. **Check and commit.** Re-read every file you wrote. List the directories above the repo that
     still hold a `CLAUDE.md`, since any of them stops `AGENTS.md` from loading. Run
     `git check-ignore -v` on every file you wrote in the repo: each `docs/agents/*.md`, the
-    instructions file, and any `CONTEXT-MAP.md` or `CONTEXT.md`. It prints a
+    instructions file, any `CONTEXT-MAP.md` or `CONTEXT.md`, and `.claude/settings.json` with a lock. It prints a
     `source:line:pattern` line for each ignored path, and a broad rule (`agents/` also matches
     `docs/agents/`) leaves a file out of the commit without a word. For each hit, show the user the
     rule and offer to anchor it (`/agents/`) or narrow it, editing the file it came from only with
     their yes; if they keep it, say which files the commit leaves out. Commit the changes as one
     `chore: configure agent skills` commit. Tell the user which compost skills now read
     these files, that they can edit `docs/agents/*.md` directly, and, after a migration, to look
-    for the `AGENTS.md loaded` line at the start of their next session. Also tell them that in
-    manual permission mode the `/compost:review-changes` workflow asks for permission on every run
-    until they pick "Yes, and don't ask again", or until they add `Workflow(compost:review-changes)`
-    to their allow rules.
+    for the `AGENTS.md loaded` line at the start of their next session. Say that in manual
+    permission mode the `/compost:review-changes` workflow asks on every run until they add
+    `Workflow(compost:review-changes)` to their allow rules. Close with the session's permission mode and how to start a run in auto
+    mode, by step 5 of [limits](references/limits.md).
 
 ## Next moves
 

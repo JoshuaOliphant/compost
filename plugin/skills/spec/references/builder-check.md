@@ -7,22 +7,25 @@ build from the page alone, and asks what they would still need to know.
 ## Send it
 
 Once the draft spec is written down (a file, or the issue body you are about to post), dispatch a
-fresh general-purpose subagent. Fresh means it has not seen this conversation; pass it only the
-spec. Fill in the path:
+fresh `compost:spec-reader` subagent. Fresh means it has not seen this conversation: pass it the
+spec and the facts file from step 1, which spares it rediscovering what you already read, and none
+of your reasoning. Fill in the paths, with the branch or commit when the code to read isn't checked
+out:
 
 ```
 Plan how you would build the spec at [SPEC_PATH], working from the page alone. Its author is
 unreachable: whatever the page does not say, you would have to guess.
 
-You may read the code it touches to check your guesses.
+The facts it rests on, with their sources, are at [FACTS_PATH]. Read the code it touches, at
+[CHECKOUT], to check your guesses.
 
 List only the questions you would need answered before you could plan the build with confidence:
 the places where you would be guessing and a wrong guess would change what gets built. For each,
 give the question, the spec line it concerns, and what changes in the plan depending on the
 answer. Most important first.
 
-Leave out anything the spec deliberately leaves to the builder, anything you could settle
-yourself without regret, and comments on wording or format.
+Leave out anything the spec deliberately leaves to the builder, any question it already lists as
+open, anything you could settle yourself without regret, and comments on wording or format.
 
 If nothing that matters is left, reply "nothing important left".
 ```
@@ -43,8 +46,9 @@ Each question lands in one of three piles:
 Re-run the check after a pile of fixes only if they changed the spec's shape; a few folded-in
 sentences don't need a second reader. "Nothing important left" is a fine result; say so.
 
-## No subagent tool
+## No such subagent
 
-Do the check yourself. Read the spec top to bottom as that builder would, pretending the
-interview never happened, and write down every place you would have to guess. Then sort them the
-same way.
+Without `compost:spec-reader`, as in another harness, use the plainest fresh read-only subagent
+there is. With no subagent tool, do the check yourself. Read the spec top to bottom as that builder
+would, pretending the interview never happened, and write down every place you would have to guess.
+Then sort them the same way.

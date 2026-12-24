@@ -98,7 +98,7 @@ Pause only when asked or when the session has to end. "Keep going", "going to be
 5. **Continue.** First post a one-line comment on the parent issue saying the run resumed and
    from which status comment, with a `Resumes: <the status comment's session id>` line, tagged
    with a `compost-version: <version>` line (`frontier.py version`) and your own id below it (`frontier.py session`; if the paused session might still be running in this
-   clone, pick a new id, since the clone's id is shared, and prefix every `frontier.py` call with `COMPOST_SESSION=<id>`, since an `export` dies with its Bash call); that line makes the paused session's branches this
+   clone, pick a new id, since the clone's id is shared, and prefix every `frontier.py` and `stop_hook.py start` call with `COMPOST_SESSION=<id>`, since an `export` dies with its Bash call); that line makes the paused session's branches this
    run's own, so implement's frontier sees them that way (`compost:implement` step 2). Then load
    `compost:implement`, even when the next action belongs to another skill: a pause the user
    asked for ended the run for compost's Stop hook, and only an implement load starts it again.
