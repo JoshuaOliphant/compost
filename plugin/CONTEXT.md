@@ -60,7 +60,8 @@ sessions. The unit `compost:skill-drift` acts on; a lone hit is not one.
 
 **Gate change**: one edit a branch makes to a check that judges it, as `scripts/gate_drift.py`
 reports it: a changed gate file, an added weakener (a skip, a suppression, a lowered threshold),
-a test file left with fewer assertions, or a removed test. `compost:verify` needs a ruling for each one, and `compost:finish` lists them
+a test file left with fewer assertions, a removed test, or a changed permission rule or hook in the committed
+Claude Code settings. `compost:verify` needs a ruling for each one, and `compost:finish` lists them
 under Risk.
 _Avoid_: hit (that is a skill-drift judgment).
 
@@ -133,6 +134,38 @@ person must supply before it starts (Prerequisites, each with a check), and what
 differently from implement's default (Departures). Written by `compost:spec`. In code: the stop lists
 in `jevtools.meta`.
 _Avoid_: run plan, run config.
+
+**Red stop**: what sends an unattended `compost:implement` or `compost:sift` run back when it tries to
+stop with a fast gate failing. On only where the gate record at the run's base says so. It sits beside
+the stop guard behind one Stop hook: the stop guard judges what the last message waits on, the red stop
+what the gates say. In code: `red_stop.py`.
+_Avoid_: stop gate, verify hook, quality gate.
+
+**Send-back**: one stop the red stop refused, with the failed gates in the message. A run gets three in a
+row at most, counted again from zero once a check passes.
+_Avoid_: block, bounce, retry.
+
+**Give-up**: the stop the red stop lets through after the third send-back in a row, gates still failing.
+Recorded on the issue, and the run is not sent back again until a check passes.
+_Avoid_: timeout, failure.
+
+**Lock**: a deny rule `compost:setup` writes on a yes, so that Claude Code refuses to read a secret or edit a CI
+workflow or a held-back test. Three groups: secrets, CI, held-back tests. A run that meets one posts a ruling
+and never routes around it. In code: `limits.py`; `lock_proof.py` tries each from a fresh session.
+_Avoid_: guard, block, permission.
+
+**Gate record**: what `docs/agents/testing.md` says about a repo's gates: the Gates table, with each gate's
+time and mark, and the Limits section with the red stop's switch and each lock's answer. In code: `gate_record.py`.
+_Avoid_: gate config, checks file.
+
+**Red stop record**: the one comment per run, headed `## Red stop record`, that says how often the run was
+sent back, whether it gave up and on which gates. `compost:finish` copies it under Risk.
+_Avoid_: red stop log.
+
+**Fast gate**: a recorded gate marked `fast` in `docs/agents/testing.md`: in recorded order, its time fit in
+what was left of two minutes. The red stop runs only these; `compost:verify` runs every gate. In code:
+`gate_record.py`.
+_Avoid_: quick check, smoke test.
 
 **Readiness record**: the comment on a parent issue, headed `## Readiness`, listing each readiness check
 item and whether it passed: the short check for bounded work, the full one for architectural work.

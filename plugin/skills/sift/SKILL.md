@@ -114,7 +114,8 @@ only). It reads Linear from a snapshot and GitHub through `gh`, and writes nothi
    out through `compost:finish`. The draft pull request is the end of the pass: never merge it,
    and never mark it ready for review. When `compost:finish` stops for the merge decision, the
    pass is over. A finding the work shows is not small leaves the batch by the batch's own run
-   contract.
+   contract. Where the repo's red stop is on it holds for the whole pass, and
+   `compost:implement`'s [red stop](../implement/references/red-stop.md) says what a send-back asks for.
 
 9. **Write the digest** as the pass's last message:
    - the batch and its pull request, each with its link, or that no batch was opened and why;
@@ -134,8 +135,11 @@ A local scheduled task in Claude Desktop (Routines, New routine, Local):
 - **Folder:** the repo's checkout, with the worktree toggle on so each run starts clean.
 - **Schedule:** daily. A pass that finds a built batch waiting on its pull request only reports
   it, so a daily run costs little while the user hasn't merged.
-- **Permission mode:** one that edits without asking. Click **Run now** once, answer each
-  prompt with "always allow", and later runs go through unattended.
+- **Permission mode:** Auto. A classifier then reads each command no rule settles, so nothing waits on a
+  prompt. Click **Run now** once to see a pass through. When it asks something, answer for that run alone:
+  a standing yes becomes an allow rule, and auto mode never sees what a rule already allows.
+
+A cron job starts it the same way: `claude -p --permission-mode auto "/compost:sift"`.
 
 A cloud routine works too, since a pass reads only the tracker and the repo. It needs three things
 in its environment:

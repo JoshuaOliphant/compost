@@ -4,7 +4,8 @@ Depth for `compost:verify` step 1, when `docs/agents/testing.md` names no verify
 step 5, when a row is retired.
 
 Build one before running anything: a `scripts/verify`, or a target in the repo's task runner, that
-- runs every gate in order and exits non-zero on the first failure;
+- runs every gate in order and exits non-zero on the first failure. The Gates table's `fast` and `slow`
+  marks are for the red stop, which runs the fast gates itself; the verify command ignores them;
 - fails when a gate collects, lints, or measures nothing;
 - fails on a skipped or xfailed test that an AC table names;
 - checks every issue's AC table (AC-N to test node id) against this run, closed issues

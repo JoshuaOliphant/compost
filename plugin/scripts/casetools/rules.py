@@ -10,8 +10,8 @@ from pathlib import Path, PurePosixPath
 
 from casetools.at_commit import once_at_commit
 from casetools.store import Case
+from gate_record import TESTING_DOC, section, table_rows, unfenced
 
-TESTING_DOC = "docs/agents/testing.md"
 TEST_NAMES = ("test_*", "*_test.*", "*.test.*")
 TEST_DIRS = ("tests", "test", "__tests__")
 TEST_SUPPORT = ("conftest.py",)
@@ -43,7 +43,8 @@ class Rules:
         setup = SETUP.search(doc)
         return cls(
             setup=tuple(re.findall(r"`([^`]+)`", setup.group(1))) if setup else (),
-            gates=tuple(gate_rows(section(doc, "Gates"))),
+            # A gate the doc records as broken fails at the fix commit too, so it would make every case unhealthy.
+            gates=tuple(Gate(row.name, row.command) for row in table_rows(section(doc, "Gates")) if not row.broken),
             held_back=held_back.group(1) if held_back else None,
             test_dirs=tuple(
                 span
@@ -86,51 +87,6 @@ def committed(repo: Path, commit: str, path: str) -> str | None:
         ["git", "-C", str(repo), "show", f"{commit}:{path}"], capture_output=True, text=True, check=False
     )
     return shown.stdout if shown.returncode == 0 else None
-
-
-def gate_rows(table: str) -> list[Gate]:
-    """Each row of the Gates table that names a command in backticks, in order: the first backtick span is the command.
-    A row whose Status reads `broken` is left out: the doc records it fails at the fix commit too, so it would make every
-    case unhealthy. `\\|` in a cell is a literal pipe."""
-    gates = []
-    for line in table.splitlines():
-        if not line.lstrip().startswith("|"):
-            continue
-        cells = [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
-        command = re.search(r"`([^`]+)`", cells[1]) if len(cells) > 1 else None
-        broken = len(cells) > 2 and cells[2].lower().startswith("broken")
-        if command and not broken:
-            gates.append(Gate(cells[0], command.group(1)))
-    return gates
-
-
-def unfenced(doc: str) -> str:
-    """`doc` with its fenced code blocks taken out, so an example inside one is never read as the doc's own. A fence
-    opens with three or more backticks or tildes indented at most three spaces (a backtick fence's info string has no
-    backtick, so inline code at a line's start is not one), closes with at least as many of the same, and an unclosed
-    one runs to the end, as CommonMark has it."""
-    kept, fence = [], ""
-    for line in doc.splitlines(keepends=True):
-        opener = re.match(r" {0,3}(`{3,}|~{3,})(.*)$", line.rstrip("\n"))
-        if not fence:
-            if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
-                fence = opener.group(1)
-            else:
-                kept.append(line)
-        elif (
-            opener
-            and opener.group(1)[0] == fence[0]
-            and len(opener.group(1)) >= len(fence)
-            and not opener.group(2).strip()
-        ):
-            fence = ""
-    return "".join(kept)
-
-
-def section(doc: str, heading: str) -> str:
-    """The body of the `## <heading>` section of an unfenced Markdown doc, up to the next `## ` heading."""
-    match = re.search(rf"^## {re.escape(heading)}\s*$(.*?)(?=^## |\Z)", doc, re.MULTILINE | re.DOTALL)
-    return match.group(1) if match else ""
 
 
 def test_modules(case: Case) -> list[str]:
