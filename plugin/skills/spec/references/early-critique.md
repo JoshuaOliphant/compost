@@ -51,10 +51,11 @@ can't undo always get it. When torn between two rungs, take the costlier one, as
 
 ## No interview to come
 
-The critique pays by making the first round's questions better. Unattended, or when the request
-already settles its decisions, there is no round to improve, and the builder check would read the
-same text minutes later. Run one reader instead, on the finished spec, with the attack added to its
-prompt ([builder check](builder-check.md#when-it-also-stands-in-for-the-early-critique)).
+Unattended, or when the request already settles its decisions, there is no first round to improve,
+so critique the finished draft in step 9, before the builder check. Sort its questions as the
+builder check does: minor ones settled and marked `(assumed)`, the rest left as open questions.
+Fold all of them into the spec before the builder check reads it. Two readers sent together over one
+draft report the same gaps twice, and each has paid to read everything.
 
 ## No such subagent
 

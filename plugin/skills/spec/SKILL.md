@@ -61,9 +61,8 @@ a quick lookup can answer.
    built stays throwaway; building on it is a fresh request.
 
 4. **Ask in rounds until no open decisions remain.** First say its rung on the rework
-   ladder; migrate or can't-undo gets the [early critique](references/early-critique.md), unless
-   nobody will be interviewed (step 9 covers it). Map the open decisions as a tree: each decision
-   branches into the ones that hang off it. A round asks the frontier, the 3 to 5
+   ladder; migrate or can't-undo gets the [early critique](references/early-critique.md). Map the open decisions as a tree: each
+   decision branches into the ones that hang off it. A round asks the frontier, the 3 to 5
    decisions whose prerequisites are all settled, as lettered multiple-choice questions, each with
    your recommended answer, in the format in [questions](references/questions.md). Ask fewer when the frontier is smaller;
    never pad a round. Draft the candidates, then ask Jev which make the round: `question-value`
@@ -151,11 +150,12 @@ a quick lookup can answer.
    Check every criterion against [acceptance criteria](references/acceptance-criteria.md): an
    observable Then, a specific Given, one behavior. Rewrite each that fails, its weakest part first.
 
-   Then run the [builder check](references/builder-check.md): a fresh `compost:spec-reader` gets the
-   spec and the facts file and reports, ranked, the questions a builder would have to guess at. On
-   the [migrate or can't-undo rung](references/early-critique.md#the-rework-ladder) with nobody
-   interviewed, it attacks the spec too. Sort each finding into the spec, the refined prompt as
-   `(assumed)`, or the open questions.
+   When nobody was interviewed and the request is on the
+   [migrate or can't-undo rung](references/early-critique.md#the-rework-ladder), run the early critique
+   now and fold its findings in. Only then run the [builder check](references/builder-check.md): a
+   fresh `compost:spec-reader` gets the spec and the facts file and reports, ranked, the questions a
+   builder would have to guess at. Sort each into the spec, the refined prompt as `(assumed)`, or the
+   open questions.
 
    Then list any open questions, each quoting the spec line it concerns, in the format in
    [questions](references/questions.md). Answers go back into the spec and the refined prompt. No

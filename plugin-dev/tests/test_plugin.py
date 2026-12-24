@@ -112,16 +112,15 @@ def test_every_fresh_reader_spec_sends_is_the_lean_one():
     assert [str(path) for path in spec.rglob("*.md") if "general-purpose" in path.read_text()] == []
 
 
-def test_a_spec_with_no_interview_gets_one_reader_that_also_attacks_it():
-    spec = PLUGIN_ROOT / "skills" / "spec"
+def test_the_builder_check_reads_a_spec_the_critique_was_folded_into():
     review = step_text("spec", "Self-review, then ask what is left.")
-    assert "(references/early-critique.md#the-rework-ladder) with nobody interviewed, it attacks the spec too" in review
-    critique = " ".join((spec / "references" / "early-critique.md").read_text().split())
-    assert "Run one reader instead, on the finished spec, with the attack added to its prompt" in critique
-    combined = (spec / "references" / "builder-check.md").read_text().split("## When it also stands in", 1)[1]
-    attack = " ".join(combined.split("```")[1].split())
-    for item in ("contradictions", "premises the code does not back", "decisions it makes silently", "callers"):
-        assert item in attack, f"the combined prompt lacks {item!r}"
+    critique = "run the early critique now and fold its findings in. Only then run the [builder check]"
+    assert critique in " ".join(review.split())
+    references = PLUGIN_ROOT / "skills" / "spec" / "references"
+    alone = (references / "early-critique.md").read_text().split("## No interview to come", 1)[1]
+    assert "Fold all of them into the spec before the builder check reads it." in " ".join(alone.split())
+    prompt = (references / "builder-check.md").read_text().split("```")[1]
+    assert "any question it already lists as open" in " ".join(prompt.split())
 
 
 @pytest.mark.parametrize("document", MARKDOWN, ids=lambda path: str(path.relative_to(PLUGIN_ROOT)))

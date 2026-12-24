@@ -10,7 +10,7 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 ### Changed
 
-- `compost:spec` runs one fresh reader, not two, when a spec on the migrate or can't-undo rung has no interview to come. The early critique exists to improve the interview's first round, so without one the builder check carries its attack as well.
+- `compost:spec` folds the early critique's findings into the spec before the builder check reads it, also when nobody is interviewed, and the builder check leaves out questions the spec already lists as open. In one run the two readers went out together over the same draft, and 4 of the second one's 9 questions repeated the first.
 - `compost:spec` keeps the facts a spec rests on, with their sources, in a file its readers start from, and step 1 asks for the part of an issue or docs page that answers the question instead of the whole text.
 
 ## [0.89.4] - 2026-12-24

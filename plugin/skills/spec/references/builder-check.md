@@ -24,23 +24,10 @@ the places where you would be guessing and a wrong guess would change what gets 
 give the question, the spec line it concerns, and what changes in the plan depending on the
 answer. Most important first.
 
-Leave out anything the spec deliberately leaves to the builder, anything you could settle
-yourself without regret, and comments on wording or format.
+Leave out anything the spec deliberately leaves to the builder, any question it already lists as
+open, anything you could settle yourself without regret, and comments on wording or format.
 
 If nothing that matters is left, reply "nothing important left".
-```
-
-## When it also stands in for the early critique
-
-A spec on the migrate or can't-undo rung whose interview was skipped gets one reader, not two
-([early critique](early-critique.md#no-interview-to-come)). Add this to the prompt, before "Leave
-out":
-
-```
-Then attack it. Report contradictions between its parts; premises the code does not back; decisions
-it makes silently; actors, callers or other writers of the same data it leaves out; numbers or
-behavior that break a real limit in the code or the platform. For each, give the spec line, the
-evidence, and what should change. Rank these with the questions, most damaging first.
 ```
 
 ## Sort what comes back
