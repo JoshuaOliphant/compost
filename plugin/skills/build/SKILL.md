@@ -1,6 +1,6 @@
 ---
 name: build
-description: Implements one unblocked issue in a worktree and fits its tests into the suite that already exists. Use when the user says "build #12", "work on this issue", "pick up the next ticket", "fix this and add tests", or "write the tests for this change", or when compost:implement hands over an issue.
+description: 'Implements one unblocked issue in a worktree and fits its tests into the suite that already exists. Use when the user says "build #12", "work on this issue", "pick up the next ticket", "fix this and add tests", or "write the tests for this change", or when compost:implement hands over an issue.'
 license: MIT
 ---
 
@@ -18,12 +18,12 @@ no test counts until you have seen it fail for the right reason.
 1. **Read the issue.** Find the tracker in `docs/agents/issue-tracker.md`. If that file is missing,
    run `compost:setup` now, then continue; a GitHub one without the fork check takes it from
    [setup's GitHub reference](../setup/references/issue-tracker-github.md). Read the acceptance
-   criteria (AC-N), the Files and Interfaces blocks, and the "Blocked by" links. A blocker is done,
-   as `compost:implement` step 2 defines it, when it is closed, ticked on the parent's checklist, or
-   reviewed and landed on the feature branch you start from; if one is not, pick another issue or
-   report the block. Read `CONTEXT.md` and any ADR in `docs/adr/` that touches the area, so names in
-   code and tests match the domain's words. When the issue touches a package, SDK, CLI, or service
-   you did not write, read its current docs for the installed version first
+   criteria (AC-N), the Files and Interfaces blocks, and the "Blocked by" links. A blocker is done
+   when it is closed or ticked on the parent's checklist (as `compost:implement` step 2 defines it),
+   or reviewed and landed on the feature branch you start from; if one is not, pick another issue
+   or report the block. Read `CONTEXT.md` and any ADR in `docs/adr/` that touches the area, so names
+   in code and tests match the domain's words. When the issue touches a package, SDK, CLI, or
+   service you did not write, read its current docs for the installed version first
    ([read the docs](../../canon/read-the-docs.md)). If `docs/agents/observability.md` is missing,
    run `compost:setup`'s observability step now.
 
@@ -40,9 +40,10 @@ no test counts until you have seen it fail for the right reason.
    from HEAD, so a feature branch's earlier work would be missing; use it only to enter a worktree
    you created this way.
 
-   Install dependencies with the project's own tool and run the suite once for a baseline. A test
-   that is already red is pre-existing: file an issue for it, fix it in its own `fix:` commit only if
-   it blocks a gate, and post a ruling on this issue saying which failures you are carrying.
+   Install dependencies with the project's own tool and run the suite once for a baseline, with
+   the command `docs/agents/testing.md` records. A test that is already red is pre-existing: file
+   an issue for it, fix it in its own `fix:` commit only if it blocks a gate, and post a ruling on
+   this issue saying which failures you are carrying.
 
 3. **Survey the suite before writing any test.** Find the fixtures, factories, case tables and
    naming the suite already has, and the tests that exercise the code you will change. Decide per AC
@@ -75,10 +76,10 @@ no test counts until you have seen it fail for the right reason.
    Ahead of option 3, a pure input-to-output example on a public function goes in that function's
    docstring when the language runs examples as tests (wire their collection in once, in its own
    commit, if the suite lacks it); one that needs setup, and any edge-case table, stays in the
-   suite. A criterion that is a rule rather than a list of cases gets a property test beside the
-   examples: a round-trip, an invariant, an idempotent operation applied twice, or equivalence with
-   a naive version that is obviously right. A rewrite that must keep behavior gets a differential
-   test with the old code as the oracle.
+   suite. Logic with a rule rather than a list of cases gets a property test beside the examples,
+   even when its criterion reads as one example: a round-trip, an invariant, an idempotent
+   operation applied twice, or equivalence with a naive version that is obviously right. A rewrite
+   that must keep behavior gets a differential test with the old code as the oracle.
 
    A test that duplicates a fixture, or re-covers behavior another test already covers, is a defect:
    fix it. When the change makes an existing test obsolete, fold what it still proves into a table
@@ -89,9 +90,10 @@ no test counts until you have seen it fail for the right reason.
 
 5. **Name the break each test catches.** Say which production change would make the test fail. If
    you cannot name one, or only a deliberate decision could fail it (a constant's value, exact
-   wording, private structure), redesign it around a behavior. Take the expected value from the spec,
-   a literal, or a worked example, never from the code's own helpers: that expectation passes no
-   matter what the code does. Test at your code's [seams](../../canon/seams.md), not the framework's.
+   wording, private structure), redesign it around a behavior. Take the expected value from the
+   spec, a literal, or a worked example, never from the code under test, its output, or its
+   helpers: that expectation passes no matter what the code does. Test at your code's
+   [seams](../../canon/seams.md), not the framework's.
 
 6. **Mock only at system boundaries, through injection.** Mock what is across the network or not
    deterministic (another service, time, randomness), passed in as a parameter or fixture. Run
@@ -113,12 +115,13 @@ no test counts until you have seen it fail for the right reason.
    records under `## Run` first, then a script against the real code or the bundled `/run` driving
    the app. Record its output.
 
-8. **Refactor inside the change.** Leave the code you touched clean. Replace rather than
-   deprecate: the old path and its callers go in the same commit, with no compatibility shim, `_old`
-   twin, or flag keeping them alive. A wide mechanical rename that cannot land at once belongs to
-   `compost:slice` as an [expand-contract](../../canon/expand-contract.md) sequence. An outcome or a
-   state that other code reads gets a type where it is decided (an enum, a dataclass or a union), not
-   a string each reader parses again ([boundary discipline](../../canon/boundary-discipline.md)).
+8. **Refactor inside the change.** Leave the code you touched clean. Replace rather than deprecate:
+   the old path and its callers go in the same commit, with no compatibility shim, `_old` twin, or
+   flag keeping them alive. A wide mechanical rename that cannot land at once belongs to
+   `compost:slice` as an [expand-contract](../../canon/expand-contract.md) sequence. An outcome or
+   a state the change adds that other code reads gets a type where it is decided (an enum, a
+   dataclass or a union), not a string each reader parses again
+   ([boundary discipline](../../canon/boundary-discipline.md)).
 
 9. **Instrument new boundaries.** When `docs/agents/observability.md` records a stack and the
    change adds a boundary (a request handler, an external call, a job or queue consumer, an agent
@@ -128,11 +131,12 @@ no test counts until you have seen it fail for the right reason.
 
 10. **Mutate the code in your head.** For each realistic mutation of the change (a wrong constant or
     comparison, wiring such as a dropped or swapped argument, an output hookup or the signal sent,
-    the wrong branch, a missing side effect, an empty return, missing validation or authorization),
-    name the test that fails. Close one that nothing catches with a case in an existing table or
-    test, following step 4 again. A mutant that fails to build is not a kill: rewrite it so it
-    builds. When `docs/agents/testing.md` records a mutation tool, run it on the diff to catch what
-    you missed ([mutation testing](../verify/references/mutation.md)).
+    the wrong branch, a missing side effect, an empty return, missing validation for zero, empty,
+    None or malformed input, missing authorization), name the test that fails. Close one that
+    nothing catches with a case in an existing table or test, following step 4 again. A mutant that
+    fails to build is not a kill: rewrite it so it builds. When `docs/agents/testing.md` records a
+    mutation tool, run it on the diff to catch what you missed
+    ([mutation testing](../verify/references/mutation.md)).
 
 11. **Commit with the issue number.** Before committing, ask Jev whether a new or changed test
     re-covers an existing one, even when you added a single test: run
@@ -141,8 +145,9 @@ no test counts until you have seen it fail for the right reason.
     (exit 3, a test missing from its `tests`, a language it doesn't read), compare that test against
     its neighbours yourself and say so in your report. When `docs/agents/testing.md` records
     mutation testing for Python, also collect per-test coverage as `compost:thin` does and run
-    `thin.py matrix --tests <new node ids>`, then `thin.py verdict`. Break the code by hand for each
-    test the verdict flags, and fold it when another test catches the break.
+    `thin.py matrix --tests <new node ids>`, then `thin.py verdict`. Take each test the verdict
+    flags through step 5 of that skill, a break by hand of the behavior only it seems to pin, and
+    fold it when that confirms another test catches the break.
 
     Run the full suite. A failing test outside the change gets run on the base SHA first. Red there,
     it is pre-existing: handle it as step 2 does. Green there, your change broke it: hand it to
