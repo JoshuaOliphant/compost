@@ -15,27 +15,28 @@ no test counts until you have seen it fail for the right reason.
 
 ## Steps
 
-1. **Read the issue.** Find the tracker in `docs/agents/issue-tracker.md`. If that file is
-   missing, run `compost:setup` now, then continue; a GitHub one without the fork check takes it
-   from [setup's GitHub reference](../setup/references/issue-tracker-github.md). Read the acceptance
-   criteria (AC-N), the Files and Interfaces blocks, and the "Blocked by" links. A blocker is done
-   when it is closed, ticked on the parent's checklist, or reviewed and landed on the feature branch
-   you start from; if one is not, pick another issue or report the block. Read `CONTEXT.md` and any
-   ADR in `docs/adr/` that touches the area, so names in code and tests match the domain's words.
-   When the issue touches a package, SDK, CLI, or service you did not write, read its current docs
-   for the installed version first ([read the docs](../../canon/read-the-docs.md)).
-   If `docs/agents/observability.md` is missing, run `compost:setup`'s observability step now.
+1. **Read the issue.** Find the tracker in `docs/agents/issue-tracker.md`. If that file is missing,
+   run `compost:setup` now, then continue; a GitHub one without the fork check takes it from
+   [setup's GitHub reference](../setup/references/issue-tracker-github.md). Read the acceptance
+   criteria (AC-N), the Files and Interfaces blocks, and the "Blocked by" links. A blocker is done,
+   as `compost:implement` step 2 defines it, when it is closed, ticked on the parent's checklist, or
+   reviewed and landed on the feature branch you start from; if one is not, pick another issue or
+   report the block. Read `CONTEXT.md` and any ADR in `docs/adr/` that touches the area, so names in
+   code and tests match the domain's words. When the issue touches a package, SDK, CLI, or service
+   you did not write, read its current docs for the installed version first
+   ([read the docs](../../canon/read-the-docs.md)). If `docs/agents/observability.md` is missing,
+   run `compost:setup`'s observability step now.
 
-2. **Isolate the work.** If you are already in a worktree, work there. Otherwise create one without
-   asking, branched from the current HEAD:
+2. **Isolate the work.** If you are already in a linked worktree (not the main checkout or a
+   submodule), work there. Otherwise create one without asking, branched from the current HEAD:
    `git worktree add .worktrees/<issue>-<slug> -b <issue>-<slug> HEAD`, once
    `git check-ignore -q .worktrees/` confirms the directory is ignored. When HEAD is the default
    branch, run `git fetch origin` first. If it has commits origin lacks
    (`git rev-list --count origin/<default>..HEAD` is not 0, whether ahead or diverged), branch from
    `origin/<default>` instead of HEAD, leave the local branch and its unpushed commits alone, and
-   post a ruling on the issue. Otherwise `git merge --ff-only origin/<default>` and branch from HEAD;
-   when uncommitted changes block that merge, branch from `origin/<default>` and rule on it too.
-   The harness's worktree tool (such as `EnterWorktree`) branches from the default branch, not
+   post a ruling on the issue. Otherwise `git merge --ff-only origin/<default>` and branch from
+   HEAD; when uncommitted changes block that merge, branch from `origin/<default>` and rule on it
+   too. The harness's worktree tool (such as `EnterWorktree`) branches from the default branch, not
    from HEAD, so a feature branch's earlier work would be missing; use it only to enter a worktree
    you created this way.
 
@@ -71,18 +72,20 @@ no test counts until you have seen it fail for the right reason.
       parameter before writing another.
    4. Add a fixture only when nothing fits, and put it beside the ones it resembles.
 
-   Two kinds of criterion have a better home. One that is a pure input-to-output example on a public
-   function goes in that function's docstring when the language runs examples as tests (wire their
-   collection in once, in its own commit, if the suite lacks it). One that is a rule rather than a
-   list of cases gets a property test beside the examples: a round-trip, an invariant, an idempotent
-   operation applied twice, or equivalence with a naive version that is obviously right. A rewrite
-   that must keep behavior gets a differential test with the old code as the oracle.
+   Ahead of option 3, a pure input-to-output example on a public function goes in that function's
+   docstring when the language runs examples as tests (wire their collection in once, in its own
+   commit, if the suite lacks it); one that needs setup, and any edge-case table, stays in the
+   suite. A criterion that is a rule rather than a list of cases gets a property test beside the
+   examples: a round-trip, an invariant, an idempotent operation applied twice, or equivalence with
+   a naive version that is obviously right. A rewrite that must keep behavior gets a differential
+   test with the old code as the oracle.
 
-   A test that duplicates a fixture, or re-covers behavior another test already covers, is a
-   defect: fix it. When the change makes an existing test obsolete, fold what it still proves into a
-   table and delete it. Give each case an id that names the behavior, such as
-   `id="expired-at-exact-instant"` in pytest, so `compost:verify` can map AC-N to a node id.
-   See [fitting a test in](references/fitting-a-test-in.md) for a worked before and after.
+   A test that duplicates a fixture, or re-covers behavior another test already covers, is a defect:
+   fix it. When the change makes an existing test obsolete, fold what it still proves into a table
+   and delete it. Give each case an id that names the behavior, such as
+   `id="expired-at-exact-instant"` in pytest or a `t.Run` name in Go (mapped as `TestX/case`), so
+   `compost:verify` can map AC-N to a node id. See
+   [fitting a test in](references/fitting-a-test-in.md) for a worked before and after.
 
 5. **Name the break each test catches.** Say which production change would make the test fail. If
    you cannot name one, or only a deliberate decision could fail it (a constant's value, exact
@@ -124,20 +127,22 @@ no test counts until you have seen it fail for the right reason.
    `compost:verify` cites this telemetry as live proof the path ran.
 
 10. **Mutate the code in your head.** For each realistic mutation of the change (a wrong constant or
-    comparison, a dropped or swapped argument, the wrong branch, a missing side effect, an empty
-    return, missing validation), name the test that fails. Close one that nothing catches with a case
-    in an existing table or test, following step 4 again. A mutant that fails to build is not a kill.
-    When `docs/agents/testing.md` records a mutation tool, run it on the diff to catch what you
-    missed ([mutation testing](../verify/references/mutation.md)).
+    comparison, wiring such as a dropped or swapped argument, an output hookup or the signal sent,
+    the wrong branch, a missing side effect, an empty return, missing validation or authorization),
+    name the test that fails. Close one that nothing catches with a case in an existing table or
+    test, following step 4 again. A mutant that fails to build is not a kill: rewrite it so it
+    builds. When `docs/agents/testing.md` records a mutation tool, run it on the diff to catch what
+    you missed ([mutation testing](../verify/references/mutation.md)).
 
 11. **Commit with the issue number.** Before committing, ask Jev whether a new or changed test
     re-covers an existing one, even when you added a single test: run
     `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py duplicate-test repo=. base=<the SHA the branch started from>`,
     and fold every `fold into <test>` into that test as step 4 says. When it can't judge a new test
     (exit 3, a test missing from its `tests`, a language it doesn't read), compare that test against
-    its neighbours yourself and say so in your report. When `docs/agents/testing.md` records mutation
-    testing for Python, also run the new tests through `thin.py matrix` and `thin.py verdict`, as
-    `compost:thin` does, and fold each one a break by hand confirms as redundant.
+    its neighbours yourself and say so in your report. When `docs/agents/testing.md` records
+    mutation testing for Python, also collect per-test coverage as `compost:thin` does and run
+    `thin.py matrix --tests <new node ids>`, then `thin.py verdict`. Break the code by hand for each
+    test the verdict flags, and fold it when another test catches the break.
 
     Run the full suite. A failing test outside the change gets run on the base SHA first. Red there,
     it is pre-existing: handle it as step 2 does. Green there, your change broke it: hand it to

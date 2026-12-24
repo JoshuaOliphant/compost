@@ -6,7 +6,7 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 ### Changed
 
-- `compost:build` is cut from 2,471 words to about 1,880, with the same eleven steps (OLI-509). Gone are the per-language lists of fixtures, case tables and doctest runners, the bash that detects a worktree, and most of the theory on mocks and mutations. The rules on where a branch starts, the AC table, extending a test before adding one, seeing it red, shims, instrumentation and rulings are kept. Two runs each on three issues: both versions passed the held-out tests six times out of six and met every process check.
+- `compost:build` is cut from 2,471 words to about 1,940, with the same eleven steps (OLI-509). Gone are the per-language lists of fixtures, case tables and doctest runners, the bash that detects a worktree, the placement map, and most of the theory on mocks. The rules on where a branch starts, the AC table, extending a test before adding one, seeing it red, shims, instrumentation and rulings are kept. Two runs each on three issues: both versions passed the held-out tests six times out of six and met every process check. The shorter version's tests caught 91% of planted breaks against 95%, one weak test in six runs. A review after the runs put back three rules the first cut had dropped.
 
 ## [0.89.3] - 2026-12-23
 

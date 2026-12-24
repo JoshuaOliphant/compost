@@ -39,7 +39,7 @@ Kotest and Spek specs (DSL, no `@Test`) are not read. A testify suite method com
 `file::TestX`, which matches but is not a `go test -run` id (that is `TestSuite/TestX`). Any other
 stack (Ruby, Elixir, C#, shell) gives `no tests found`: skip the Jev test tools for it
 and say so in one line, as build step 4 says. A Go subtest (`t.Run("case", ...)`) or a table row
-is not its own node; pass the enclosing function and name the case in your placement map. Two
+is not its own node; pass the enclosing function and name the case in the AC table. Two
 tests that read as one id in a file (same-named methods on two Go suites or `@Nested` classes)
 come back as `name` and `name#2`.
 
