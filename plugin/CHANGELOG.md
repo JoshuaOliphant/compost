@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.89.5] - 2026-12-24
+
+### Changed
+
+- `compost:build` is cut from 2,471 words to about 1,880, with the same eleven steps (OLI-509). Gone are the per-language lists of fixtures, case tables and doctest runners, the bash that detects a worktree, and most of the theory on mocks and mutations. The rules on where a branch starts, the AC table, extending a test before adding one, seeing it red, shims, instrumentation and rulings are kept. Two runs each on three issues: both versions passed the held-out tests six times out of six and met every process check.
+
 ## [0.89.3] - 2026-12-23
 
 ### Added
