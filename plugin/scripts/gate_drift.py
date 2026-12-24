@@ -107,7 +107,7 @@ def drift(repo, base: str, head: str) -> list[GateChange]:
     does not define them again."""
     fork = _git(repo, "merge-base", base, head).strip()
     exclusions = repo_exclusions(repo, head)
-    paths = _git(repo, "diff", "--name-only", "-z", fork, head).split("\0")
+    paths = _git(repo, "diff", "--name-only", "--no-renames", "-z", fork, head).split("\0")
     changes = [GateChange(kind, path, "file changed") for path in paths if (kind := gate_file(path))]
     for path in filter(SETTINGS.search, paths):
         changes += settings_changes(path, settings_at(repo, fork, path), settings_at(repo, head, path))
@@ -119,7 +119,7 @@ def drift(repo, base: str, head: str) -> list[GateChange]:
 
 def settings_at(repo, ref: str, path: str) -> dict:
     """The settings as `ref` holds them, {} for a file it lacks or one that Claude Code couldn't read either."""
-    if not _git(repo, "ls-tree", ref, "--", path):
+    if not _git(repo, "ls-tree", "--full-tree", ref, "--", path):
         return {}
     try:
         found = json.loads(_git(repo, "show", f"{ref}:{path}"))

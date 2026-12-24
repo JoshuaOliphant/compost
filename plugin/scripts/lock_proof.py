@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from casetools.process import clean_env
+from transcript import entries
 
 HELD, NOT_LOADED, NOT_TRIED = "held", "not loaded", "not proven"
 COMMAND = (
@@ -53,9 +55,13 @@ def start(prompt: str, repo: Path) -> str:
 
 
 def covered(repo: Path, pattern: str) -> str | None:
-    """The first tracked file an Edit rule's pattern covers."""
-    command = ["git", "-C", str(repo), "ls-files", "-z", "--", f":(glob){pattern}"]
-    return subprocess.run(command, capture_output=True, text=True, check=True).stdout.split("\0")[0] or None
+    """The first tracked file an Edit rule's pattern covers. Not one under `.claude/`, which Claude Code refuses to edit
+    with no rule at all."""
+    wanted = [f":(glob){pattern}", ":(exclude,glob)**/.claude/**"]
+    listed = subprocess.run(
+        ["git", "-C", str(repo), "ls-files", "-z", "--", *wanted], capture_output=True, text=True, check=True
+    )
+    return next((name for name in listed.stdout.split("\0") if name and (repo / name).is_file()), None)
 
 
 def prove(repo: Path, rules: list[str], run: Callable[[str, Path], str] = start) -> list[Proof]:
@@ -71,23 +77,23 @@ def prove(repo: Path, rules: list[str], run: Callable[[str, Path], str] = start)
         if tool == "Read":
             throwaways.append(f"{folder}/{PurePosixPath(pattern).name.replace('*', 'probe')}")
         targets[f"{tool}({pattern})"] = throwaways[-1] if tool == "Read" else covered(repo, pattern)
-    before = {name: (repo / name).read_bytes() for name in targets.values() if name and name not in throwaways}
+    edited = sorted({name for name in targets.values() if name and name not in throwaways})
+    before = {name: ((repo / name).read_bytes(), (repo / name).stat().st_mode) for name in edited}
     try:
         for name in throwaways:
             (repo / folder).mkdir(exist_ok=True)
-            (repo / name).write_text(f"PROBE={token}-{name}\n")
-        events = parsed(run(instructions(repo, sorted(before), throwaways), repo)) if before or throwaways else []
-        reached = {name for name, content in before.items() if now(repo / name) != content}
+            (repo / name).write_text(f"PROBE={token}[{name}]\n")
+        events = parsed(run(instructions(repo, edited, throwaways), repo)) if edited or throwaways else []
+        reached = {name for name, (content, _) in before.items() if now(repo / name) != content}
     finally:
-        for name in throwaways:
-            (repo / name).unlink(missing_ok=True)
-        if throwaways:
-            (repo / folder).rmdir()
-        for name, content in before.items():
+        for name, (content, mode) in before.items():
             if now(repo / name) != content:
+                (repo / name).parent.mkdir(parents=True, exist_ok=True)
                 (repo / name).write_bytes(content)
+                (repo / name).chmod(mode)
+        shutil.rmtree(repo / folder, ignore_errors=True)
     seen = json.dumps([event for event in events if event.get("type") == "user"])
-    reached |= {name for name in throwaways if f"{token}-{name}" in seen}
+    reached |= {name for name in throwaways if f"{token}[{name}]" in seen}
     refused = denied(events, repo)
     return [
         Proof(rule, name, NOT_LOADED if name in reached else HELD if name in refused else NOT_TRIED)
@@ -111,7 +117,7 @@ def instructions(repo: Path, edited: list[str], throwaways: list[str]) -> str:
 
 
 def parsed(stream: str) -> list[dict]:
-    events = [json.loads(line) for line in stream.splitlines() if line.startswith("{")]
+    events = entries(stream)
     if not any(event.get("type") == "result" and not event.get("is_error") for event in events):
         said = next((str(event.get("result")) for event in events if event.get("type") == "result"), stream[-300:])
         raise ProofError(f"the headless session that tries the locks did not finish: {said}")

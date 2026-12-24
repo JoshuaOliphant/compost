@@ -254,21 +254,21 @@ def limit(doc: str, name: str) -> str | None:
 
 
 def set_limit(doc: str, name: str, answer: str) -> str:
-    """`doc` with one limit's line in its Limits section written or replaced, the section added at the end if missing."""
+    """`doc` with one limit's line in its Limits section written, in place of every line it had there, blank ones too.
+    A limit with no line yet goes last in the section, and the section last in the doc."""
     line = f"{name}: {answer}\n"
-    if limit(doc, name) is not None:
-        inside, written = False, []
-        for old, prose in prose_lines(doc):
-            if prose and old.startswith("## "):
-                inside = old.rstrip() == "## Limits"
-            written.append(line if inside and prose and old.startswith(f"{name}:") else old)
-        return "".join(written)
-    lines = prose_lines(doc)
-    start = next((at for at, (old, prose) in enumerate(lines) if prose and old.rstrip() == "## Limits"), None)
+    lines = prose_lines(doc if doc.endswith("\n") else f"{doc}\n")
+    heads = [at for at, (text, prose) in enumerate(lines) if prose and text.startswith("## ")]
+    start = next((at for at in heads if lines[at][0].rstrip() == "## Limits"), None)
     if start is None:
         return f"{doc.rstrip()}\n\n## Limits\n\n{line}"
-    texts = [old for old, _ in lines]
-    end = next((at for at in range(start + 1, len(lines)) if lines[at][1] and texts[at].startswith("## ")), len(lines))
-    body = "".join(texts[start + 1 : end]).strip("\n")
-    after = "".join(texts[end:])
-    return "".join(texts[: start + 1]) + "\n" + (f"{body}\n" if body else "") + line + (f"\n{after}" if after else "")
+    end = next((at for at in heads if at > start), len(lines))
+    section = lines[start + 1 : end]
+    old = [at for at, (text, prose) in enumerate(section) if prose and text.startswith(f"{name}:")]
+    kept = [text for at, (text, _) in enumerate(section) if at not in old]
+    if not old:
+        body = "".join(kept).strip("\n")
+        kept = ["\n", f"{body}\n" if body else "", *(["\n"] if end < len(lines) else [])]
+    kept.insert(old[0] if old else 2, line)
+    texts = [text for text, _ in lines]
+    return "".join([*texts[: start + 1], *kept, *texts[end:]])

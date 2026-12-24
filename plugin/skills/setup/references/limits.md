@@ -13,7 +13,8 @@ the rest of the file alone. Never edit a settings file by hand here.
 2. **Nobody there to answer:** stop here. Turn nothing on, write no rule, remove none. Put the report's
    lines in your own report as what setup would have proposed.
 3. **Offer what is unsettled, one question at a time,** in the report's order. A settled limit is not
-   offered again unless the user asks for it. Apply each answer before asking the next:
+   offered again unless the user asks for it. Apply each answer before asking the next; a `no` to a lock
+   that is written takes its rules out again:
    - **The red stop:** give the report's line as it stands: what it does, the gates it would run, and what
      its eval found. Recommend it only when that line does.
      `limits.py answer red-stop yes|no`. It holds for runs that branch from the commit setup makes, since
@@ -21,20 +22,26 @@ the rest of the file alone. Never edit a settings file by hand here.
    - **Secrets:** a session can't read `.env` or `.env.*`. Name any tracked file the report says it would
      also cover (often `.env.example`), since runs could no longer read that either.
      `limits.py answer secrets yes|no`.
-   - **CI:** a session can't edit the files that decide what CI runs. `limits.py answer ci yes|no`.
+   - **CI:** a session can't edit the files that decide what CI runs. `limits.py answer ci yes|no`. When
+     the report says a written lock misses CI files added since, offer those the same way.
    - **Held-back tests:** ask whether the repo has a folder of tests that runs must not edit. Don't guess
      one. `limits.py answer held-back yes --folder <folder>`, or `no`.
    - **Files that look like secrets on this machine:** one question that lists them all.
      `limits.py lock-file <path>` for each yes. These go in `.claude/settings.local.json`, never in the
      commit, because the path is this machine's own.
+     An ignored folder shows as the folder, so ask what is in one with a telling name.
    - **Rules that are too broad:** for each, name the file, the rule and the command it lets through.
      Auto mode checks a command only when no allow rule already lets it run, so a rule like
      `Bash(git push:*)` hides a force-push from it. `limits.py drop '<rule>' --from committed|local|user`
      for each yes. A yes covers the file it was given for: the user's own settings reach every repo, so
      ask for that one by itself. Write no allow rule in its place.
+
+   The last two are asked again on a rerun while they still apply: nothing about this machine or the
+   user's own settings goes into the repo to remember them by.
 4. **Prove the locks** when you wrote any: `limits.py prove`. It starts one short headless session on the
    user's login with a small model, in a mode that would allow the edits, and has it try each lock: an
    edit to a real locked file, and a read of throwaway files made for it. It undoes whatever got through.
+   Give the call a 300000 ms timeout, since a slow session takes minutes.
    Say which locks held. "not loaded" means the rule is written and not in force: tell the user, and don't
    count that lock. "not proven" means the session never tried, so run it once more.
 5. **Close with the permission mode.** Name the one the report gives, and, unless it is `auto`, how to start
@@ -47,10 +54,10 @@ the rest of the file alone. Never edit a settings file by hand here.
 
 Claude Code refuses the Read and Edit tools on a locked path at any depth, build worktrees inside the repo
 included, and the shell commands it can see reading or writing one (`cat`, `sed -i`). A script that opens
-the file itself is not stopped: a lock guards against a mistake, not against a determined program. A deny
-rule wins over every allow rule and every permission mode. To take a lock off, the user removes its line
-from `.claude/settings.json` and the answer from `testing.md`; `compost:verify` lists such a change on a
-branch as gate drift.
+the file itself is not stopped: a lock guards against a mistake, not against a determined program. A lock
+on one machine file covers this checkout's copy only. A deny rule wins over every allow rule and every
+permission mode. To take a lock off, the user says so and you run `limits.py answer <lock> no`;
+`compost:verify` lists such a change on a branch as gate drift.
 
 A run that needs a locked file changed leaves it as it is, posts a ruling naming the change it wanted, and
 `compost:finish` puts that under Risk (`compost:implement` step 9).

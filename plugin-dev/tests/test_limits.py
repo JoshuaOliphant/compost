@@ -1,7 +1,11 @@
 # ABOUTME: Tests setup's limits on real settings files and git repos: the locks it writes, the allow rules it lists and
 # ABOUTME: removes, what it offers and remembers, and the proof that a written lock is in force (AC-16 to 30, AC-37).
 import json
+import os
+import shutil
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 import gate_record
@@ -104,6 +108,37 @@ def test_ac23_every_earlier_entry_stays_and_no_rule_is_written_twice(repo, capsy
     assert path.read_text() == before and "as it did before" in capsys.readouterr().out
 
 
+def test_a_no_after_a_yes_takes_the_lock_off_and_leaves_the_users_own_rule(repo, capsys):
+    path = settings(repo / limits.COMMITTED, deny=["Edit(/x)", "Read(**/.env)"])
+    run("answer", "secrets", "no")
+    assert permissions(path)["deny"] == ["Edit(/x)", "Read(**/.env)"], "never written by setup, so not its to remove"
+    run("answer", "ci", "yes")
+    run("answer", "ci", "no")
+    assert permissions(path)["deny"] == ["Edit(/x)", "Read(**/.env)"]
+    assert "Took Edit(**/.github/workflows/**) out of .claude/settings.json." in capsys.readouterr().out
+    assert recorded(repo) == "Secrets lock: declined\nCI lock: declined"
+
+
+def test_another_held_back_folder_replaces_the_first(repo):
+    for folder in ("tests (held)", "evals/held"):
+        (repo / folder).mkdir(parents=True)
+        run("answer", "held-back", "yes", "--folder", folder)
+    assert permissions(repo / limits.COMMITTED)["deny"] == ["Edit(**/evals/held/**)"]
+    assert recorded(repo) == "Held-back tests lock: written (evals/held)"
+
+
+def test_ac19_a_ci_file_added_after_the_lock_is_named_and_covered_on_a_yes(repo, capsys):
+    run("answer", "ci", "yes")
+    (repo / ".gitlab-ci.yml").write_text("test: {}\n")
+    run("report")
+    said = "CI lock: written, settled. It doesn't cover Edit(**/.gitlab-ci.yml), for CI files added since."
+    assert said in capsys.readouterr().out
+    run("answer", "ci", "yes")
+    run("report")
+    assert "doesn't cover" not in capsys.readouterr().out
+    assert permissions(repo / limits.COMMITTED)["deny"] == ["Edit(**/.github/workflows/**)", "Edit(**/.gitlab-ci.yml)"]
+
+
 @pytest.mark.parametrize("text", ["not json", "[]", '{"permissions": []}', '{"permissions": {"deny": "x"}}'])
 def test_a_settings_file_it_cannot_read_is_left_as_it_is(repo, text, capsys):
     path = repo / limits.COMMITTED
@@ -143,6 +178,49 @@ def test_a_local_settings_file_git_already_ignores_needs_no_exclude_line(repo):
     assert limits.LOCAL not in (repo / ".git" / "info" / "exclude").read_text()
 
 
+def test_an_exclude_file_with_no_final_newline_keeps_its_last_rule(repo):
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.write_text("*.pem\nnotes.txt")
+    for name in ("server.pem", "notes.txt"):
+        (repo / name).write_text("x")
+    run("lock-file", "server.pem")
+    assert exclude.read_text() == f"*.pem\nnotes.txt\n/{limits.LOCAL}\n"
+    assert run_git(repo, "status", "--porcelain") == ""
+
+
+def test_a_repo_with_no_exclude_file_gets_one(repo):
+    commit(repo, {".gitignore": "*.pem\n"}, "ignore")
+    shutil.rmtree(repo / ".git" / "info")
+    (repo / "server.pem").write_text("x")
+    run("lock-file", "server.pem")
+    assert run_git(repo, "status", "--porcelain") == ""
+
+
+def test_a_gitignore_that_keeps_the_local_settings_in_gets_no_machine_path(repo, capsys):
+    commit(repo, {".gitignore": f"*.pem\n!{limits.LOCAL}\n"}, "ignore")
+    (repo / "server.pem").write_text("x")
+    before = (repo / ".git" / "info" / "exclude").read_text()
+    run("lock-file", "server.pem", expect=2)
+    assert "keeps .claude/settings.local.json in the commit" in capsys.readouterr().err
+    assert not (repo / limits.LOCAL).exists() and (repo / ".git" / "info" / "exclude").read_text() == before
+
+
+def test_local_settings_behind_a_link_get_no_machine_path(repo, capsys):
+    commit(repo, {".gitignore": "*.pem\n", ".agents/settings.local.json": "{}"}, "shared settings")
+    (repo / ".claude").symlink_to(".agents")
+    (repo / "server.pem").write_text("x")
+    run("lock-file", "server.pem", expect=2)
+    assert "behind a link" in capsys.readouterr().err
+    assert (repo / ".agents" / "settings.local.json").read_text() == "{}"
+
+
+def test_a_name_no_rule_can_match_is_refused(repo, capsys):
+    commit(repo, {".gitignore": "*.pem\n"}, "ignore")
+    (repo / "q?.pem").write_text("x")
+    run("lock-file", "q?.pem", expect=2)
+    assert "no rule matches q?.pem" in capsys.readouterr().err and not (repo / limits.LOCAL).exists()
+
+
 def test_a_committed_local_settings_file_gets_no_machine_path(repo, capsys):
     commit(repo, {".gitignore": "*.pem\n", limits.LOCAL: "{}"}, "commit the local settings by mistake")
     (repo / "server.pem").write_text("x")
@@ -164,6 +242,20 @@ def test_a_committed_local_settings_file_gets_no_machine_path(repo, capsys):
         ("Bash(gh release create v1.0.0)", "gh release create v1.0.0"),
         ("Bash(npm publish *)", "npm publish"),
         ("Bash(rm*)", "rm -rf data"),
+        ("Bash(git push -f:*)", "git push -f origin main"),
+        ("Bash(git push --force-with-lease:*)", "git push --force-with-lease origin main"),
+        ("Bash(git push * -f)", "git push origin main -f"),
+        ("Bash(git push origin --force *)", "git push origin --force main"),
+        ("Bash(git push -u origin *)", "git push -u origin main"),
+        ("Bash(git push origin HEAD*)", "git push origin HEAD:main"),
+        ("Bash(git push origin HEAD:*)", None),
+        ("Bash(git -C * push *)", "git -C . push origin main"),
+        ("Bash(gh pr merge * --squash)", "gh pr merge 12 --squash"),
+        ("Bash(rm -r:*)", "rm -r data"),
+        ("Bash(rm -fr *)", "rm -fr data"),
+        ("Bash(sudo *)", "sudo rm -rf data"),
+        ("Bash( * )", "gh pr merge 12 --merge"),
+        ("Bash(git * origin:*)", None),
         ("Bash(git push)", None),
         ("Bash(git pushy:*)", None),
         ("Bash(gh pr view:*)", None),
@@ -211,7 +303,7 @@ def test_a_settings_file_that_is_a_symlink_keeps_pointing_where_it_did(repo, tmp
 
 
 def test_ac18_a_report_changes_nothing_and_says_what_it_would_offer(repo, capsys):
-    commit(repo, {".env.example": "KEY=\n", ".gitignore": "*.pem\n"}, "example")
+    commit(repo, {".env": "A=1\n", ".env.example": "KEY=\n", ".gitignore": "*.pem\n"}, "example")
     (repo / "server.pem").write_text("x")
     settings(repo / limits.LOCAL, allow=["Bash(rm:*)"])
     before = run_git(repo, "status", "--porcelain")
@@ -222,7 +314,7 @@ def test_ac18_a_report_changes_nothing_and_says_what_it_would_offer(repo, capsys
         "Red stop: When an unattended compost:implement or compost:sift run",
         "It runs these at each such stop: Lint.",
         "Secrets lock: would deny Read(**/.env), Read(**/.env.*) in .claude/settings.json.",
-        "The secrets lock would also keep sessions from reading .env.example, which git tracks.",
+        "The secrets lock would also keep sessions from reading .env, .env.example, which git tracks.",
         "CI lock: would deny Edit(**/.github/workflows/**) in .claude/settings.json.",
         "Held-back tests lock: offer it only if the user names a folder",
         "Looks like a secret on this machine: server.pem",
@@ -331,7 +423,9 @@ def test_ac25_a_lock_that_did_not_hold_is_reported_and_what_it_let_through_undon
 
     def start(prompt: str, where: Path) -> str:
         (where / WORKFLOW).write_text("on: pull_request\n")
-        return session(repo, seen=throwaways(repo)[0].read_text())
+        env, _ = throwaways(repo)
+        env.with_name("left-behind").write_text("by the session")
+        return session(repo, seen=env.read_text()) + "\n{cut off"
 
     capsys.readouterr()
     run("prove", start=start, expect=1)
@@ -344,12 +438,53 @@ def test_ac25_a_lock_that_did_not_hold_is_reported_and_what_it_let_through_undon
 def test_a_file_the_session_deleted_comes_back(repo):
     rules = limits.lock_rules(limits.CI, repo)
 
+    (repo / WORKFLOW).chmod(0o755)
+
     def start(prompt: str, where: Path) -> str:
-        (where / WORKFLOW).unlink()
+        shutil.rmtree(where / ".github")
         return session(repo)
 
     assert [proof.outcome for proof in lock_proof.prove(repo, rules, start)] == [lock_proof.NOT_LOADED]
-    assert (repo / WORKFLOW).read_text() == "on: push\n"
+    assert (repo / WORKFLOW).read_text() == "on: push\n" and (repo / WORKFLOW).stat().st_mode & 0o777 == 0o755
+
+
+def test_the_try_is_made_on_a_file_that_is_there_and_not_one_claude_code_guards_itself(repo):
+    names = [".claude/evals/a.py", "evals/a.py", "evals/b.py"]
+    commit(repo, dict.fromkeys(names, "x\n"), "evals")
+    (repo / "evals" / "a.py").unlink()
+    assert lock_proof.covered(repo, "**/evals/**") == "evals/b.py"
+
+
+def test_a_lock_someone_took_out_of_the_settings_is_not_loaded_whatever_a_session_says(repo, capsys):
+    run("answer", "ci", "yes")
+    run("answer", "secrets", "yes")
+    settings(repo / limits.COMMITTED, deny=["Read(**/.env)"])
+    capsys.readouterr()
+    made = lambda: [str(path.relative_to(repo)) for path in throwaways(repo)]  # noqa: E731
+    run("prove", start=lambda prompt, where: session(repo, WORKFLOW, *made()), expect=1)
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("Read(**/.env): held")
+    assert out[1:] == [
+        "Read(**/.env.*): not loaded, since .claude/settings.json doesn't hold it",
+        "Edit(**/.github/workflows/**): not loaded, since .claude/settings.json doesn't hold it",
+    ]
+
+
+def test_a_proof_that_is_killed_still_cleans_up(repo, tmp_path):
+    run("answer", "ci", "yes")
+    run("answer", "secrets", "yes")
+    claude = tmp_path / "bin" / "claude"
+    claude.parent.mkdir()
+    claude.write_text(f"#!/bin/sh\necho changed > {WORKFLOW}\nexec sleep 30\n")
+    claude.chmod(0o755)
+    env = {**os.environ, "PATH": f"{claude.parent}{os.pathsep}{os.environ['PATH']}"}
+    proving = subprocess.Popen([sys.executable, limits.__file__, "prove"], cwd=repo, env=env, stderr=subprocess.PIPE)
+    deadline = time.monotonic() + 20
+    while (repo / WORKFLOW).read_text() != "changed\n" and time.monotonic() < deadline:
+        time.sleep(0.02)
+    proving.terminate()
+    assert b"stopped before the locks were tried" in proving.communicate(timeout=20)[1]
+    assert (repo / WORKFLOW).read_text() == "on: push\n" and not list(repo.glob("compost-probe-*"))
 
 
 def test_a_lock_that_covers_no_file_yet_and_no_lock_at_all_start_no_session(repo, capsys):

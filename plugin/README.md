@@ -204,7 +204,6 @@ it reaches and keeps.
   Tailwind and Mermaid from them when you open it in a browser.
 - **Your machine only**: the diff review page serves on `localhost`, and the architecture-review
   pane starts a background `claude` session when you pick a candidate.
-
 - **One headless Claude session**, only when `compost:setup` proves a lock you said yes to: `claude -p` on your
   own login, with Haiku, tries to edit a locked file and read a throwaway one, and setup undoes what gets through.
 

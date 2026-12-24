@@ -256,3 +256,35 @@ def test_a_gate_finds_the_tools_of_the_virtualenv_its_repo_has_activated(repo):
 )
 def test_only_the_limits_section_saying_on_turns_the_red_stop_on(limits, on):
     assert gate_record.red_stop_on(f"# Tests\n\n{limits}\n## Run\n") is on
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("# T\n", "# T\n\n## Limits\n\nCI lock: written\n"),
+        ("# T\n\n## Limits\n", "# T\n\n## Limits\n\nCI lock: written\n"),
+        ("## Limits", "## Limits\n\nCI lock: written\n"),
+        ("## Limits\n\nRed stop: on\n\n## Run\n", "## Limits\n\nRed stop: on\nCI lock: written\n\n## Run\n"),
+        ("## Limits\n\nRed stop: on", "## Limits\n\nRed stop: on\nCI lock: written\n"),
+        ("## Limits\n\nCI lock:\nRed stop: on\n", "## Limits\n\nCI lock: written\nRed stop: on\n"),
+        ("## Limits\n\nCI lock:\nCI lock: declined\nNote.\n", "## Limits\n\nCI lock: written\nNote.\n"),
+        (
+            "CI lock: mine\n\n```\n## Limits\nCI lock: x\n```\n\n## Limits\n\nCI lock: declined\n",
+            "CI lock: mine\n\n```\n## Limits\nCI lock: x\n```\n\n## Limits\n\nCI lock: written\n",
+        ),
+    ],
+    ids=[
+        "no section",
+        "an empty section",
+        "a heading that ends the file",
+        "a section before another",
+        "a section that ends the file",
+        "a blank line for it",
+        "two lines for it",
+        "examples elsewhere",
+    ],
+)
+def test_an_answer_takes_the_place_of_every_line_the_limit_had(before, after):
+    written = gate_record.set_limit(before, "CI lock", "written")
+    assert written == after and gate_record.limit(written, "CI lock") == "written"
+    assert gate_record.set_limit(written, "CI lock", "written") == written

@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -18,6 +18,15 @@ UNINSTALLABLE_SCOPES = frozenset({"user", "project", "local"})
 
 class ClaudeConfigError(Exception):
     pass
+
+
+def config_dir(environ: Mapping[str, str] = os.environ) -> Path:
+    return Path(environ.get("CLAUDE_CONFIG_DIR") or CLAUDE_DIR)
+
+
+def session_transcript(session: str, config: Path) -> Path | None:
+    """Where Claude Code keeps one session's transcript, or None for a session that keeps none on this disk."""
+    return next(config.glob(f"projects/*/{session}.jsonl"), None) if session else None
 
 
 def claude(*args: str, claude_dir: Path | None = None) -> str:

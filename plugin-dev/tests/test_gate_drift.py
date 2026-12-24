@@ -331,6 +331,19 @@ def test_ac27_a_change_to_the_committed_permissions_or_hooks_is_a_gate_change(re
     }
 
 
+def test_ac27_a_settings_file_moved_away_still_shows_its_dropped_lock_from_any_folder(repo, monkeypatch):
+    commit(
+        repo, {".claude/settings.json": json.dumps(LOCKED), "src/app.py": "x = 1\n", "ruff.toml": "a = 1\n"}, "settings"
+    )
+    run_git(repo, "mv", ".claude/settings.json", ".claude/off.json")
+    run_git(repo, "mv", "ruff.toml", "off.toml")
+    run_git(repo, "commit", "-q", "-m", "move")
+    monkeypatch.chdir(repo / "src")
+    found = [(change.path, change.detail) for change in gate_drift.drift(".", "HEAD^", "HEAD")]
+    assert (".claude/settings.json", "removed deny Edit(**/.github/workflows/**)") in found
+    assert ("ruff.toml", "file changed") in found
+
+
 def test_settings_a_branch_broke_read_as_every_rule_removed(repo):
     commit(repo, {".claude/settings.json": json.dumps({"permissions": {"deny": ["Edit(/x)"]}})}, "settings")
     commit(repo, {".claude/settings.json": "not json"}, "change")

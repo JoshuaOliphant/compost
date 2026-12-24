@@ -1358,10 +1358,14 @@ def test_finish_looks_for_the_heading_the_record_is_posted_under():
                 "Leave the file as it is, post a ruling that names the change you wanted and why",
             ],
         ),
+        (
+            "implement/references/task-brief.md",
+            ["When an edit or a read is refused by the repo's own rules, don't route around it"],
+        ),
         ("finish/SKILL.md", ["List there too every change a ruling says a lock refused"]),
         ("finish/references/pr-body.md", ["- Locked files: <each change a ruling says the run wanted"]),
     ],
-    ids=["ac18-19-29-30-limits", "ac30-setup", "ac26-implement", "ac26-finish", "ac26-pr-body"],
+    ids=["ac18-19-29-30-limits", "ac30-setup", "ac26-implement", "ac26-worker", "ac26-finish", "ac26-pr-body"],
 )
 def test_the_skills_keep_the_limits_side_of_a_run(path, phrases):
     text = " ".join((PLUGIN_ROOT / "skills" / path).read_text().split())

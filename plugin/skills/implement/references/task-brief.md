@@ -55,6 +55,10 @@ Produces: <what later issues rely on; keep these names and signatures exactly>
 7. A failing gate gets three rounds of fixes. If it still fails after the third round, stop: post
    a ruling with the failing output on the issue and report DONE_WITH_CONCERNS.
 
+8. When an edit or a read is refused by the repo's own rules, don't route around it: no shell command,
+   script, copy or changed rule that gets the same result. Leave the file as it is, post a ruling on the
+   issue that names the change you wanted and why, and go on with what doesn't need it.
+
 ## Report
 Reply in under 15 lines:
 - Status: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
