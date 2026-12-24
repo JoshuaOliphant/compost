@@ -9,9 +9,9 @@ reaches and the files it writes.
 ## Report a problem
 
 Use **Report a vulnerability** on this repo's
-[Security tab](https://github.com/JoshuaOliphant/compost/security). Only the maintainer sees it. If
-the button isn't there, open an issue that says you have a security report, with no details. One
-person maintains this, with no promised reply time. Fixes go into the next version.
+[Security tab](https://github.com/JoshuaOliphant/compost/security). Only you and the maintainer see
+it. If the button isn't there, open an issue that says you have a security report, with no details.
+One person maintains this, with no promised reply time. Fixes go into the next version.
 
 ## How it is used
 
