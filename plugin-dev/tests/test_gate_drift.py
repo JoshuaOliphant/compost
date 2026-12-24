@@ -59,6 +59,7 @@ def changed(repo, files: dict[str, str]) -> list[tuple[str, str, str]]:
         (".nycrc", "lint/test config"),
         (".c8rc.json", "lint/test config"),
         ("plugin/tests/conftest.py", "test fixtures/collection"),
+        (".claude/hooks/check.sh", "Claude Code hooks"),
     ],
 )
 def test_a_changed_gate_file_is_a_gate_change(repo, path, kind):
@@ -267,6 +268,74 @@ def test_drift_reads_from_the_merge_base_so_base_moving_on_adds_no_gate_changes(
 
     assert gate_drift.drift(repo, "main", "feature") == []
     assert gate_drift.drift(repo, base, "main") != []
+
+
+LOCKED = {"permissions": {"deny": ["Edit(**/.github/workflows/**)"], "allow": ["Bash(ls:*)"]}, "model": "opus"}
+STOP = {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}
+
+
+@pytest.mark.parametrize(
+    ("after", "expected"),
+    [
+        (
+            {"permissions": {"allow": ["Bash(ls:*)", "Bash(git push:*)"]}},
+            [
+                ("permission rules", "removed deny Edit(**/.github/workflows/**)"),
+                ("permission rules", "added allow Bash(git push:*)"),
+            ],
+        ),
+        (
+            {"permissions": {**LOCKED["permissions"], "ask": ["Bash(rm:*)"], "defaultMode": "bypassPermissions"}},
+            [("permission rules", "added ask Bash(rm:*)"), ("permission rules", "defaultMode changed")],
+        ),
+        (
+            {**LOCKED, "hooks": STOP, "disableAllHooks": True},
+            [("Claude Code hooks", "hooks changed"), ("Claude Code hooks", "disableAllHooks changed")],
+        ),
+        ({**LOCKED, "model": "haiku"}, []),
+        (
+            None,
+            [
+                ("permission rules", "removed deny Edit(**/.github/workflows/**)"),
+                ("permission rules", "removed allow Bash(ls:*)"),
+            ],
+        ),
+        (
+            ["not", "settings"],
+            [
+                ("permission rules", "removed deny Edit(**/.github/workflows/**)"),
+                ("permission rules", "removed allow Bash(ls:*)"),
+            ],
+        ),
+    ],
+    ids=[
+        "a lock dropped",
+        "another permission setting",
+        "hooks",
+        "anything else",
+        "file deleted",
+        "no longer settings",
+    ],
+)
+def test_ac27_a_change_to_the_committed_permissions_or_hooks_is_a_gate_change(repo, after, expected):
+    path = ".claude/settings.json"
+    commit(repo, {path: json.dumps(LOCKED)}, "settings")
+    if after is None:
+        run_git(repo, "rm", "-q", path)
+        run_git(repo, "commit", "-q", "-m", "change")
+    else:
+        commit(repo, {path: json.dumps(after)}, "change")
+    found = gate_drift.drift(repo, "HEAD^", "HEAD")
+    assert [(change.kind, change.detail) for change in found] == expected and {change.path for change in found} <= {
+        path
+    }
+
+
+def test_settings_a_branch_broke_read_as_every_rule_removed(repo):
+    commit(repo, {".claude/settings.json": json.dumps({"permissions": {"deny": ["Edit(/x)"]}})}, "settings")
+    commit(repo, {".claude/settings.json": "not json"}, "change")
+    [change] = gate_drift.drift(repo, "HEAD^", "HEAD")
+    assert change.detail == "removed deny Edit(/x)"
 
 
 def test_main_prints_gate_changes_as_json_and_exits_1(repo, capsys):

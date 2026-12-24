@@ -205,6 +205,9 @@ it reaches and keeps.
 - **Your machine only**: the diff review page serves on `localhost`, and the architecture-review
   pane starts a background `claude` session when you pick a candidate.
 
+- **One headless Claude session**, only when `compost:setup` proves a lock you said yes to: `claude -p` on your
+  own login, with Haiku, tries to edit a locked file and read a throwaway one, and setup undoes what gets through.
+
 What it writes on your machine and in your repo:
 
 - `~/.cache/compost/`: Jev answers cached by content hash; `stop-guard.log`, one line each time
@@ -221,6 +224,10 @@ What it writes on your machine and in your repo:
   `unset` line instead, so a key you removed does not linger in a reused session.
 - `~/.claude/compost-cases/` (or `COMPOST_CASES_HOME`): eval cases, only once you capture them in
   `compost:setup`'s eval-cases step; they stay out of your repo.
+- `.claude/settings.json` in your repo (deny rules), `.claude/settings.local.json` (deny rules for secret files on
+  this machine, with a line in `.git/info/exclude` when git doesn't ignore it yet), and one allow rule less in
+  whichever settings file you name, your own `~/.claude/settings.json` included: each only on your yes to that
+  one, in `compost:setup`'s limits step.
 - `compost-session` in your repo's git directory: the id `compost:implement` gives the clone, made
   once.
 - The OS temp directory: the diff review page's comments under `diff-review/`, `compost:deepen`'s

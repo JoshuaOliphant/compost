@@ -148,6 +148,11 @@ _Avoid_: block, bounce, retry.
 Recorded on the issue, and the run is not sent back again until a check passes.
 _Avoid_: timeout, failure.
 
+**Lock**: a deny rule `compost:setup` writes on a yes, so that Claude Code refuses to read a secret or edit a CI
+workflow or a held-back test. Three groups: secrets, CI, held-back tests. A run that meets one posts a ruling
+and never routes around it. In code: `limits.py`; `lock_proof.py` tries each from a fresh session.
+_Avoid_: guard, block, permission.
+
 **Gate record**: what `docs/agents/testing.md` says about a repo's gates: the Gates table, with each gate's
 time and mark, and the Limits section with the red stop's switch. In code: `gate_record.py`.
 _Avoid_: gate config, checks file.

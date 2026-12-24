@@ -3,6 +3,7 @@
 # ABOUTME: Owns the policy for whether a plugin or skill is active here, shared by skill_drift and `pile.py replaced`.
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -85,11 +86,32 @@ def personal_skills(claude_dir: Path) -> set[str]:
 
 
 def read_settings(claude_dir: Path) -> dict:
-    path = claude_dir / "settings.json"
+    return read_settings_file(claude_dir / "settings.json")
+
+
+def read_settings_file(path: Path) -> dict:
+    """One settings file's content, {} when there is none. A file Claude Code couldn't read either is an error, so
+    nothing is ever written over it."""
     try:
-        return json.loads(path.read_text()) if path.exists() else {}
-    except json.JSONDecodeError as error:
+        settings = json.loads(path.read_text()) if path.exists() else {}
+    except ValueError as error:
         raise ClaudeConfigError(f"{path} is not valid JSON: {error}") from error
+    if not isinstance(settings, dict):
+        raise ClaudeConfigError(f"{path} does not hold a JSON object")
+    return settings
+
+
+def write_settings_file(path: Path, settings: dict) -> None:
+    """Replaces the file whole, so a session reading it never sees half of one. A symlink keeps pointing where it did."""
+    target = path.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=target.parent, delete=False, suffix=".tmp") as handle:
+        handle.write(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
+    if target.exists():
+        shutil.copymode(target, handle.name)
+    else:
+        os.chmod(handle.name, 0o644)  # a temporary file is private to its owner, and this one may be committed
+    os.replace(handle.name, target)
 
 
 def turn_off_skills(claude_dir: Path, names: list[str]) -> None:
@@ -97,10 +119,7 @@ def turn_off_skills(claude_dir: Path, names: list[str]) -> None:
     overrides = settings.setdefault("skillOverrides", {})
     for name in names:
         overrides[name] = "off"
-    path = claude_dir / "settings.json"
-    with tempfile.NamedTemporaryFile("w", dir=claude_dir, delete=False, suffix=".tmp") as handle:
-        handle.write(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
-    os.replace(handle.name, path)
+    write_settings_file(claude_dir / "settings.json", settings)
 
 
 def plugin_name(plugin_id: str) -> str:

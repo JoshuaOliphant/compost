@@ -177,6 +177,11 @@ records. Order the work so each step can be checked before the next builds on it
    In a repo with the red stop on, the hook also sends you back when a fast gate fails: fix the cause
    and keep the issue's red stop record, by [references/red-stop.md](references/red-stop.md).
 
+   A repo can lock files against its own runs (deny rules in `.claude/settings.json`). When an edit or a
+   read is refused, don't route around it: no shell command, script, copy or changed rule that gets the
+   same result. Leave the file as it is, post a ruling that names the change you wanted and why, and go on
+   with what doesn't need it. `compost:finish` lists it under Risk for the user to make.
+
    When the run repeats a mistake, record it with `compound-knowledge:compound-capture` if installed, else on the
    parent issue. A note is the lowest level of fix: when a check could catch the mistake, file an
    issue for that check ([make mistakes impossible](../../canon/make-mistakes-impossible.md)).

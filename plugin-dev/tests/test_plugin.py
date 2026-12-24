@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 
 import gate_record
+import limits
 import pile
 import pytest
 import stamp
@@ -1325,3 +1326,56 @@ def test_the_skills_keep_the_red_stops_side_of_a_run(path, phrases):
 def test_finish_looks_for_the_heading_the_record_is_posted_under():
     record = (PLUGIN_ROOT / "skills" / "implement" / "references" / "red-stop.md").read_text()
     assert "```markdown\n## Red stop record\n" in record
+
+
+@pytest.mark.parametrize(
+    ("path", "phrases"),
+    [
+        (
+            "setup/references/limits.md",
+            [
+                "Turn nothing on, write no rule, remove none",
+                "A settled limit is not offered again unless the user asks for it",
+                "Recommend it only when that line does",
+                "A yes covers the file it was given for",
+                "`limits.py prove`",
+                "`claude --permission-mode auto`",
+                '`claude -p --permission-mode auto "<prompt>"`',
+            ],
+        ),
+        (
+            "setup/SKILL.md",
+            [
+                "scripts/limits.py report",
+                "Unattended, change nothing and put the report's lines in yours",
+                "Close with the session's permission mode and how to start a run in auto mode",
+            ],
+        ),
+        (
+            "implement/SKILL.md",
+            [
+                "When an edit or a read is refused, don't route around it",
+                "Leave the file as it is, post a ruling that names the change you wanted and why",
+            ],
+        ),
+        ("finish/SKILL.md", ["List there too every change a ruling says a lock refused"]),
+        ("finish/references/pr-body.md", ["- Locked files: <each change a ruling says the run wanted"]),
+    ],
+    ids=["ac18-19-29-30-limits", "ac30-setup", "ac26-implement", "ac26-finish", "ac26-pr-body"],
+)
+def test_the_skills_keep_the_limits_side_of_a_run(path, phrases):
+    text = " ".join((PLUGIN_ROOT / "skills" / path).read_text().split())
+    assert [phrase for phrase in phrases if phrase not in text] == []
+
+
+@pytest.mark.parametrize("path", ["sift/SKILL.md", "skill-drift/SKILL.md", "setup/references/eval-cases.md"])
+def test_ac31_a_scheduled_run_starts_in_auto_mode_and_no_prompt_is_answered_for_good(path):
+    text = " ".join((PLUGIN_ROOT / "skills" / path).read_text().split())
+    assert "**Permission mode:** Auto." in text and "always allow" not in text
+
+
+def test_the_limits_reference_names_every_line_the_script_records():
+    text = (PLUGIN_ROOT / "skills" / "setup" / "references" / "limits.md").read_text()
+    section = text.split("## The Limits section", 1)[1]
+    names = [gate_record.RED_STOP, *limits.LINES.values()]
+    assert [name for name in names if f"\n{name}: <" not in section] == []
