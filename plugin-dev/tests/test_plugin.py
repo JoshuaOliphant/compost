@@ -102,6 +102,37 @@ def test_workflow_helper_agents_are_lean(agent):
     assert [tool.strip() for tool in fields["tools"].split(",")] == ["Read", "Grep", "Glob", "Bash"]
 
 
+def test_the_spec_reader_is_lean_and_can_change_nothing():
+    fields = file_frontmatter(PLUGIN_ROOT / "agents" / "spec-reader.md")
+    assert fields["name"] == "spec-reader"
+    assert [tool.strip() for tool in fields["tools"].split(",")] == ["Read", "Grep", "Glob", "Bash", "WebFetch"]
+
+
+def test_every_fresh_reader_spec_sends_is_the_lean_one():
+    sends = {
+        "SKILL.md": ["Send `compost:spec-reader` subagents after facts", "a fresh `compost:spec-reader` gets"],
+        "references/early-critique.md": ["with a fresh `compost:spec-reader` subagent"],
+        "references/builder-check.md": ["fresh `compost:spec-reader` subagent"],
+    }
+    spec = PLUGIN_ROOT / "skills" / "spec"
+    for path, phrases in sends.items():
+        text = " ".join((spec / path).read_text().split())
+        for phrase in phrases:
+            assert phrase in text, f"{path} lacks {phrase!r}"
+    assert [str(path) for path in spec.rglob("*.md") if "general-purpose" in path.read_text()] == []
+
+
+def test_the_builder_check_reads_a_spec_the_critique_was_folded_into():
+    review = step_text("spec", "Self-review, then ask what is left.")
+    critique = "run the early critique now and fold its findings in. Only then run the [builder check]"
+    assert critique in " ".join(review.split())
+    references = PLUGIN_ROOT / "skills" / "spec" / "references"
+    alone = (references / "early-critique.md").read_text().split("## No interview to come", 1)[1]
+    assert "Fold all of them into the spec before the builder check reads it." in " ".join(alone.split())
+    prompt = (references / "builder-check.md").read_text().split("```")[1]
+    assert "any question it already lists as open" in " ".join(prompt.split())
+
+
 @pytest.mark.parametrize("document", MARKDOWN, ids=lambda path: str(path.relative_to(PLUGIN_ROOT)))
 def test_relative_links_resolve(document):
     targets = [target for target in LINK.findall(document.read_text()) if "://" not in target]
