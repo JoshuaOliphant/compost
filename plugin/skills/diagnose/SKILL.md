@@ -7,17 +7,18 @@ license: MIT
 # Diagnose
 
 The goal is a fix at the root, proved by a check that went red on this bug before the fix and green
-after it. How you search for the cause is yours to choose. The why is in
-[fix root causes](../../canon/fix-root-causes.md) and [prove it works](../../canon/prove-it-works.md).
+after it. The why is in [fix root causes](../../canon/fix-root-causes.md) and
+[prove it works](../../canon/prove-it-works.md).
 
 ## Steps
 
 1. **Read before you touch anything.** The whole error, the recent changes to the paths involved,
    `CONTEXT.md` and the ADRs for the area. When the error names a third-party API or follows an
    upgrade, read that dependency's docs and changelog for the installed version
-   ([read the docs](../../canon/read-the-docs.md)). If `docs/agents/observability.md` is missing, run
-   `compost:setup`'s observability step first; when it records a stack, query it for the failing run
-   ([read the running system](../../canon/read-the-running-system.md)).
+   ([read the docs](../../canon/read-the-docs.md)). If `docs/agents/observability.md` is missing,
+   run `compost:setup`'s observability step first; when it records a stack, query it for the failing
+   run ([read the running system](../../canon/read-the-running-system.md)). Take every line number
+   you quote from that file read alone: `cat -n a b c` numbers across files.
 
 2. **Build the feedback loop.** One command, already run, that drives the real code path, asserts the
    user's exact symptom, gives the same verdict every run, takes seconds, and runs unattended. A
@@ -34,33 +35,35 @@ after it. How you search for the cause is yours to choose. The why is in
    the check as a throwaway script or a new test; the check is the one file you may add before this
    proof exists. No red output on record, no edit.
 
-   If you cannot build one, don't guess at a fix. Say what you tried and ask for an environment that
-   reproduces it, a captured artifact (a log dump, HAR, or core dump), or permission to add temporary
-   instrumentation in production. Unattended (`compost:implement`, a worker), post that request as a
-   ruling comment on the issue, list it in the PR's Risk section, and carry on with the rest of the
-   work; the user decides at `compost:finish`.
+   If you cannot build one, don't guess at a cause or a fix. Say what you tried and ask for an
+   environment that reproduces it, a captured artifact (a log dump, HAR, or core dump), or
+   permission to add temporary instrumentation in production. Unattended (`compost:implement`, a
+   worker), post that request as a ruling comment on the issue, list it in the PR's Risk section,
+   and carry on with the rest of the work; the user decides at `compost:finish`.
 
-3. **Find the origin.** Where the error surfaces is rarely where it starts: shrink the scenario until
-   every remaining part is needed to go red, and follow the bad value back to the code that first
-   produced it. When the cause isn't plain by then, write 3 to 5 ranked hypotheses, each with a
-   prediction a probe can disprove, post them where the user can re-rank them, and test them without
-   waiting. Change one variable per probe, and start every debug line with one unique prefix, such as
-   `[DEBUG-a4f2]`, so one grep cleans up. [Tracing](references/tracing.md) covers a value passed
-   down a deep call chain, a test that pollutes shared state, several components in one path, and
-   failures that only follow a restart. For a performance regression, measure a baseline first and vet
-   each number against [the benchmark checklist](references/benchmarks.md).
+3. **Find the origin.** Where the error surfaces is rarely where it starts: shrink the scenario
+   until every remaining part is needed to go red, and follow the bad value back to the code that
+   first produced it. When the cause isn't plain by then, write 3 to 5 ranked hypotheses, each with
+   a prediction a probe can disprove, post them where the user can re-rank them, and test them
+   without waiting. Change one variable per probe, and start every debug line with one unique
+   prefix, such as `[DEBUG-a4f2]`, so one grep cleans up. [Tracing](references/tracing.md) covers a
+   value passed down a deep call chain, a test that pollutes shared state, several components in one
+   path, failures that only follow a restart, and similar code that works. For a performance
+   regression, measure a baseline first and vet each number against
+   [the benchmark checklist](references/benchmarks.md).
 
-   Independent hypotheses can be probed at once by subagents. An isolated worktree starts from the
-   default branch, not the code you are debugging, so give each the SHA under investigation and have
-   it run `git switch -C <branch> <SHA>` before probing.
+   Independent hypotheses can be probed at once by subagents, each in its own worktree; probes that
+   touch the same files or state run in order. An isolated worktree starts from the default branch,
+   not the code you are debugging, so give each the SHA under investigation and have it run
+   `git switch -C <branch> <SHA>` before probing.
 
 4. **Fix at the root, with a regression test at a real seam.** Handle the triggering state where the
    code broke only if the system may legitimately be in it (an empty cart, a user with no email). If
    that state should never exist, a guard there silences the symptom and leaves the bad value in
-   flight: fix what produced it, at the system boundary
+   flight: fix what produced it, and reject a bad value from outside where it enters
    ([boundary discipline](../../canon/boundary-discipline.md)). Validation at every hop is only for
-   critical paths the user has named ([critical paths](references/critical-paths.md)). Then search for
-   the same mistake elsewhere and fix those too.
+   critical paths the user has named ([critical paths](references/critical-paths.md)). Then search
+   for the same mistake elsewhere and fix those too.
 
    The regression test runs the bug as it happens at the call site ([seams](../../canon/seams.md)),
    goes in the existing suite beside its neighbours, and is seen failing before the fix. If you forced
@@ -71,15 +74,15 @@ after it. How you search for the cause is yours to choose. The why is in
    on exit 3 or exit 2 with `no tests found`, say so in one line and grep the suite for the code under
    the fix. If no seam reaches the bug, that is the finding: note it and hand it to `compost:deepen`.
 
-5. **After three failed fixes, stop fixing.** Count them. The design is wrong, not the hypothesis:
-   write up what each fix revealed and take it to `compost:deepen`. If reshaping it changes an
-   approved spec, bring it to the user; that is an architectural approval.
+5. **After three failed fixes, stop fixing.** Count them. The same goes for fixes that each surface
+   a new problem somewhere else, or one that needs sweeping rework to land. The design is wrong, not
+   the hypothesis: write up what each fix revealed and take it to `compost:deepen`. If reshaping it
+   changes an approved spec, bring it to the user; that is an architectural approval.
 
 6. **Clean up and record.** Before calling it done:
    - The red output from step 2 is on record, and the same command now passes on the full scenario.
    - The regression test passes, or the missing seam is written down.
    - `grep` for your debug prefix returns nothing; throwaway harnesses are deleted.
-   - Every line number you quote was read from that file alone: `cat -n a b c` numbers across files.
    - The cause goes in the commit message, and on the issue when there is one.
    - If the deciding fact took a deep dig, propose the cheap, always-on signal (a log field, a span
      attribute, a sharper error message) that would have shown it at first look.
