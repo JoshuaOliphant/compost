@@ -196,9 +196,8 @@ edits the user made by hand.
 
 ## Next moves
 
-- `compost:prune` when the core-docs step found docs outside the core, so the repo starts with
-  docs the code backs.
+- `compost:prune` when the core-docs step found docs outside the core.
 - `compost:spec` when there is a feature or change to define.
 - `compost:slice` when a spec already exists as an issue or doc.
-- `compost:diagnose` when a gate came back broken and the repo should be green before other work.
-- `compost:fuzz` when the feature map has a feature that stores something a person would mind losing.
+- `compost:diagnose` when a gate came back broken.
+- `compost:fuzz` when a feature stores something a person would mind losing.
