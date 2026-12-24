@@ -193,8 +193,13 @@ WORKING = {"id": "t1", "status": "running"}
         ([LOADS_IMPLEMENT, user("How far along are you?"), DONE], {}),
         ([LOADS_IMPLEMENT, queued("How far along are you?"), DONE], {}),
         ([LOADS_IMPLEMENT, queued("Stop here."), LOADS_PAUSE, NOTIFIED, DONE], {}),
-        ([LOADS_IMPLEMENT, DONE], {"background_tasks": [{**WORKING, "type": "subagent"}]}),
+        *(
+            ([LOADS_IMPLEMENT, DONE], {"background_tasks": [{**WORKING, "type": kind}]})
+            for kind in ("subagent", "teammate", "workflow", "cloud session")
+        ),
         ([said("m0", "compost:implement is one of my skills."), DONE], {}),
+        ([said("m0", "Type <command-name>/compost:implement</command-name> to start."), DONE], {}),
+        ([{**LOADS_IMPLEMENT, "isSidechain": True}, DONE], {}),
         ([LOADS_IMPLEMENT, user("Stop here."), LOADS_PAUSE, NOTIFIED, DONE], {}),
         ([LOADS_IMPLEMENT, DONE], {"cwd": "/"}),
         ([LOADS_IMPLEMENT, DONE], {"cwd": None}),
@@ -203,8 +208,13 @@ WORKING = {"id": "t1", "status": "running"}
         "answers a message the user typed",
         "answers a message typed while it worked",
         "paused after a message typed while it worked",
-        "a worker is still running",
+        "a subagent is still running",
+        "a teammate is still running",
+        "a workflow is still running",
+        "a cloud session is still running",
         "neither implement nor sift loaded",
+        "only wrote the command",
+        "loaded in a subagent's own transcript",
         "paused after the user sent a message",
         "outside a git repository",
         "no working directory",
@@ -234,13 +244,19 @@ def test_ac6_a_branch_with_no_change_from_its_base_is_left_alone(start):
     assert run.stop() is None and run.ran == []
 
 
-def test_a_notification_that_arrives_while_it_works_is_no_message(start):
+@pytest.mark.parametrize(
+    "entry",
+    [
+        queued("Lane 1 finished.", commandMode="task-notification"),
+        user("<task-notification>Lane 1 finished.</task-notification>\n"),
+        user([{"type": "tool_result", "content": "ok"}], origin={"kind": "human"}),
+    ],
+    ids=["a queued notification", "a notification and a line break", "a tool's result"],
+)
+def test_what_arrives_while_it_works_and_nobody_typed_is_no_message(start, entry):
     run = start()
     run.write("LINT")
-    assert (
-        run.stop(LOADS_IMPLEMENT, queued("Lane 1 finished.", commandMode="task-notification"), DONE)["decision"]
-        == "block"
-    )
+    assert run.stop(LOADS_IMPLEMENT, entry, DONE)["decision"] == "block"
 
 
 def test_a_dev_server_left_in_the_background_is_not_a_worker(start):
@@ -305,6 +321,8 @@ def test_ac8_one_stop_can_be_refused_for_both_reasons_and_uses_up_the_nudge(star
     assert answer["reason"].startswith("compost red stop") and "compost stop-guard" in answer["reason"]
     again = run.stop(LOADS_IMPLEMENT, WAITS, client=judging(0.9, 0.1), continuing=True)
     assert "compost stop-guard" not in again["reason"]
+    (run.repo / "LINT").unlink()
+    assert run.stop(LOADS_IMPLEMENT, WAITS, client=judging(0.9, 0.1), continuing=True) is None
 
 
 def test_a_stop_guard_that_cannot_answer_does_not_drop_the_send_back(start):
@@ -471,6 +489,14 @@ def test_the_eval_switch_turns_it_on_with_the_record_it_names(switched):
     assert switched.stop()["decision"] == "block" and switched.ran == ["Lint"]
 
 
+def test_under_the_eval_switch_only_a_change_after_a_green_check_is_checked_again(switched):
+    switched.stop()
+    switched.stop()
+    assert switched.ran == ["Lint"]
+    switched.write("LINT")
+    assert switched.stop()["decision"] == "block"
+
+
 @pytest.mark.parametrize("where", ["checkout", "project"])
 def test_a_switch_the_projects_own_settings_name_counts_for_nothing(switched, tmp_path, monkeypatch, where):
     project = switched.repo if where == "checkout" else tmp_path / "project"
@@ -495,6 +521,7 @@ def test_the_switch_reads_settings_that_do_not_name_it_and_distrusts_ones_it_can
     (switched.repo / ".claude" / "settings.json").write_text(settings)
     switched.write("LINT")
     assert bool(switched.stop()) == (settings == "{}")
+    assert switched.verdicts == (["sent back"] if settings == "{}" else [])
 
 
 def test_the_eval_switch_works_in_a_trials_clone_which_has_no_branch_and_no_remote(switched, tmp_path):
@@ -531,6 +558,17 @@ def test_the_repos_own_index_and_objects_are_never_written(start):
     before = run_git(run.repo, "status", "--porcelain"), run_git(run.repo, "count-objects")
     run.stop()
     assert (run_git(run.repo, "status", "--porcelain"), run_git(run.repo, "count-objects")) == before
+
+
+def test_a_change_to_an_ignored_file_that_git_tracks_all_the_same_is_checked(start):
+    run = start(LINT)
+    run.write(".gitignore", "kept.txt\n")
+    run.write("kept.txt")
+    run_git(run.repo, "add", "--force", "kept.txt")
+    run.stop()
+    run.write("kept.txt", "changed\n")
+    run.stop()
+    assert run.verdicts == ["passed", "passed"]
 
 
 def test_a_state_file_it_cannot_read_starts_the_count_again(start):
