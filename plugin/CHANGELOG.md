@@ -20,6 +20,12 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 - A message you type while the agent is working counts as yours. Claude Code records it apart from the ones that start a turn, so the stop guard took a turn that answered it for an unattended one, and `compost:pause` after it didn't end the run.
 - A project command that compost runs from a `uv run` script no longer finds uv's own Python first on PATH, in eval case gates and fast gates alike. Eval case scoring changes its digest once, so release rows from before this version start a new series.
 
+## [0.89.4] - 2026-12-24
+
+### Changed
+
+- `compost:diagnose` is cut from 2,000 words to about 1,370 and from nine steps to six (OLI-509). Gone are the advice on debuggers and logs, the tracing bullets its reference already holds, the separate minimise step, and the rule to rank hypotheses when the cause is already plain. "Show the red before the first edit" is unchanged. One run each on ten hidden-test bugs: both versions fixed all ten and showed the bug failing before the first edit on all ten, as did five of five runs with no skill, so the runs show no harm rather than a gain. Reviews after the runs put back the rules the first cut had dropped: the agent-eval exception, rerunning the check after each cut (by its rate when it is flaky), dependency and config changes, and what a parallel probe is given. The description now says it traces the bug to where it starts, which is what the steps do.
+
 ## [0.89.3] - 2026-12-23
 
 ### Added
