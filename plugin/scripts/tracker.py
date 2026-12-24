@@ -12,7 +12,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Literal, Protocol
 
-from casetools.rules import unfenced
+from gate_record import unfenced
 
 Run = Callable[[list[str]], str]
 

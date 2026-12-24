@@ -14,6 +14,7 @@ import struct
 import subprocess
 from pathlib import Path
 
+import gate_record
 import pile
 import pytest
 import stamp
@@ -1247,3 +1248,34 @@ def test_ac16_the_tracker_docs_give_the_batch_role_the_label_sift_looks_for(doc)
 
     labels = doc.read_text().split("\n## Labels\n", 1)[1].split("\n## ", 1)[0]
     assert re.findall(r"^\| Batch \| `([a-z-]+)` \|", labels, flags=re.MULTILINE) == [sift.BATCH_LABEL]
+
+
+SETUP_TESTING = PLUGIN_ROOT / "skills" / "setup" / "references" / "testing.md"
+
+
+def test_ac13_setup_times_the_gates_it_recorded_and_its_template_carries_the_columns():
+    command = "scripts/fast_gates.py time"
+    assert command in (PLUGIN_ROOT / "skills" / "setup" / "SKILL.md").read_text()
+    text = SETUP_TESTING.read_text()
+    assert command in text and "a rerun keeps it" in text
+    template = text.split("## Template for docs/agents/testing.md", 1)[1].split("````markdown\n", 1)[1]
+    found = gate_record.rows(template)
+    assert {row.name: row.speed for row in found} == {
+        "Suite": "fast",
+        "Coverage": "slow",
+        "Lint": "fast",
+        "Format": "fast",
+        "Types": "slow",
+    }
+    assert [row.speed for row in gate_record.mark(found, {})] == [row.speed for row in found]
+
+
+def test_ac15_the_verify_command_still_runs_every_gate_whatever_its_mark():
+    text = (PLUGIN_ROOT / "skills" / "verify" / "references" / "verify-command.md").read_text()
+    contract = " ".join(text.split("## Retiring a row", 1)[0].split())
+    for phrase in (
+        "runs every gate in order and exits non-zero on the first failure",
+        "the verify command ignores them",
+        "checks every issue's AC table",
+    ):
+        assert phrase in contract
