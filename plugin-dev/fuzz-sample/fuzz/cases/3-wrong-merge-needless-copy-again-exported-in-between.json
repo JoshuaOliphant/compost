@@ -1,0 +1,11 @@
+{"name": "wrong: merge: needless copy: again, exported in between",
+ "issue": 3, "status": "open",
+ "steps": [
+  {"on": "A", "run": ["add", "salt"]},
+  {"on": "B", "run": ["add", "soap"]},
+  {"on": "A", "run": ["export", "shared/A0.json"]},
+  {"on": "B", "run": ["merge", "shared/A0.json"]},
+  {"on": "B", "run": ["export", "shared/B1.json"]},
+  {"on": "B", "run": ["edit", "1", "kale"]},
+  {"on": "B", "run": ["merge", "shared/A0.json"]}
+ ]}

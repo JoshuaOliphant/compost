@@ -41,6 +41,7 @@ with review done by subagents every time, and records its rulings on the issue.
 | `automate-me` | Turn how you work, mined from this project's sessions and confirmed with you, into a personal `<handle>-mode` skill (you invoke it) |
 | `skill-drift` | Daily: turn repeated skill drift, judged by the `skill-drift` mod, into proposed skill fixes |
 | `sift` | On a schedule: pick the small findings out of the backlog, group up to three under a batch parent, and build the batch to a draft PR |
+| `fuzz` | For the part of an app that stores something: a fuzzer in your repo, proved with planted bugs, then the text to schedule a weekly run |
 
 compost targets Opus. Skill descriptions are tuned and measured on Opus 5.5, where `spec` picks up
 a bare feature request ("let users upload a photo with a caption") on its own. Sonnet 5.5 fires a

@@ -19,6 +19,7 @@ dev = [
     "typesafe-sdk>=0.7.1",
     "ty>=0.0.1",
     "coverage-conditional-plugin>=0.9.0",
+    "hypothesis>=6.178.0",
 ]
 
 [tool.pytest.ini_options]

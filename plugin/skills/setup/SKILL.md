@@ -194,3 +194,4 @@ edits the user made by hand.
 - `compost:spec` when there is a feature or change to define.
 - `compost:slice` when a spec already exists as an issue or doc.
 - `compost:diagnose` when a gate came back broken and the repo should be green before other work.
+- `compost:fuzz` when the feature map has a feature that stores something a person would mind losing.

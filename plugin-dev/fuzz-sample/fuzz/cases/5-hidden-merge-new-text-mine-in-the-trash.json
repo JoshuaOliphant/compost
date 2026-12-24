@@ -1,0 +1,9 @@
+{"name": "hidden: merge: new text, mine in the trash",
+ "issue": 5, "status": "open",
+ "steps": [
+  {"on": "B", "run": ["add", "milk"]},
+  {"on": "A", "run": ["add", "plain 9"]},
+  {"on": "B", "run": ["rm", "1"]},
+  {"on": "A", "run": ["export", "shared/A0.json"]},
+  {"on": "B", "run": ["merge", "shared/A0.json"]}
+ ]}

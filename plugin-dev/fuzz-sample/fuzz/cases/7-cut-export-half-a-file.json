@@ -1,0 +1,6 @@
+{"name": "cut: export: half a file",
+ "issue": 7, "status": "open",
+ "steps": [
+  {"on": "A", "run": ["add", "milk"]},
+  {"on": "A", "run": ["export", "shared/A0.new"], "cut": ["kill", "after 30"]}
+ ]}

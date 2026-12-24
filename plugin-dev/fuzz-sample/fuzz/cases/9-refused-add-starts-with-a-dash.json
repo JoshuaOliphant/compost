@@ -1,0 +1,5 @@
+{"name": "refused: add: starts with a dash",
+ "issue": 9, "status": "open",
+ "steps": [
+  {"on": "A", "run": ["add", "-x"]}
+ ]}
