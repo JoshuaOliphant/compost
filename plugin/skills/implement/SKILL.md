@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Drives filed issues to a reviewed, draft-PR-ready branch, running build, verify, and review for each issue on its own and working independent issues in parallel. Use once issues exist - "implement this", "implement the spec", "work the issues", "build the tickets", "start on #42", "keep going until it's done", "finish while I'm away" - or to resume work on a parent issue that already has progress.
+description: 'Drives filed issues to a reviewed, draft-PR-ready branch, running build, verify, and review for each issue on its own and working independent issues in parallel. Use once issues exist - "implement this", "implement the spec", "work the issues", "build the tickets", "start on #42", "keep going until it''s done", "finish while I''m away" - or to resume work on a parent issue that already has progress.'
 license: MIT
 ---
 
