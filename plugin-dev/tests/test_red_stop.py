@@ -270,6 +270,8 @@ def test_a_place_an_earlier_run_of_the_session_recorded_counts_for_nothing(start
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     run_git(elsewhere, "init", "-q", "-b", "main")
+    run_git(elsewhere, "config", "user.email", "t@example.com")
+    run_git(elsewhere, "config", "user.name", "Tester")
     commit(elsewhere, {"file.txt": "x\n"}, "a repo that never opted in")
     place = {"tree": str(run.repo), "base": "main", "run": None}
     for at, held in ((EARLIER, False), (LATER, True)):
