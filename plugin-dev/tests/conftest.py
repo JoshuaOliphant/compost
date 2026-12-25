@@ -88,6 +88,18 @@ def jev_servers() -> dict:
     return ts_default(PLUGIN_ROOT / "tests" / "jev-servers.ts")
 
 
+@pytest.fixture(scope="session", autouse=True)
+def no_borrowed_git_identity(tmp_path_factory):
+    """Git takes no identity from the machine: a repo that commits sets its own user.name and user.email, so a test
+    that forgets fails here as it does in CI. The user's global config and the system config are not read at all."""
+    config = tmp_path_factory.mktemp("git-config") / "gitconfig"
+    config.write_text("[user]\n\tuseConfigOnly = true\n")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("GIT_CONFIG_GLOBAL", str(config))
+        patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+        yield
+
+
 @pytest.fixture(autouse=True)
 def private_jev_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(core, "CACHE", tmp_path / "jev-cache.json")

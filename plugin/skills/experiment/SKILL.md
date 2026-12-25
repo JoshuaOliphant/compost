@@ -15,7 +15,7 @@ commit. `compost:diagnose` runs the same loop for a bug; this skill runs it for 
 why is in [prove it works](../../canon/prove-it-works.md), under Numbers.
 
 The mechanical part lives in `scripts/prereg.py`: `check` refuses an incomplete, unpinned, or
-uncommitted preregistration, or one whose prediction lists no basis, whose decoys carry no evidence, or whose judge has no written rule, and `score` judges a run's results by the bars in the registration
+uncommitted preregistration, or one whose prediction lists no basis, whose decoys carry no evidence, whose judge has no written rule, or whose bars can't judge a sample of the scorer's output, and `score` judges a run's results by the bars in the registration
 commit, so editing the file afterwards changes nothing.
 
 ## Steps
@@ -116,16 +116,19 @@ commit, so editing the file afterwards changes nothing.
    nothing against the subject and reads no bar.
 
 6. **Check and commit before the first run.** Run
-   `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/prereg.py check <prereg.toml> --subject-repo <checkout>`,
-   fix what it names, commit the file, run check again, and record the registration commit it
+   `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/prereg.py check <prereg.toml> --subject-repo <checkout> --sample <sample.json>`,
+   where the sample is the scorer's output on invented results, run once now: `check` judges it by
+   the bars as `score` will, so a bar the real results can't satisfy (a mean over one pooled
+   value) shows before the runs, not after. Fix what it names, commit the file, run check again, and record the registration commit it
    prints: in the commit message that adds the results and in the write-up. Push it when the repo
    has a remote, so the registration has a timestamp someone else can see. Nothing runs before this
    commit exists. Under `compost:implement` or as a worker, post the preregistration and its
    commit as a ruling comment on the issue before running. Any ruling that cites the prediction
    names the basis claims marked unchecked, so a reader sees what it rests on.
 
-7. **Run exactly what you registered.** Same SHA, same n, same command. Anything that departs
-   from the file (a run that errored and was rerun, a usage limit that split the run, a case that
+7. **Run exactly what you registered.** Same SHA, same n, same command. Runs side by side on one
+   computer each get their own temporary folder (`TMPDIR`), named for the run and removed with
+   it. Anything that departs from the file (a run that errored and was rerun, a usage limit that split the run, a case that
    couldn't be prepared) goes in a Deviations list in the write-up, with what it might have done
    to the result. Do not edit the preregistration to match what happened. Read each treatment
    run's transcript for whether the variant actually loaded, and every run's for reads of another

@@ -2,6 +2,13 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.93.2] - 2026-12-25
+
+### Changed
+
+- `prereg.py check` takes an optional `--sample <results.json>`, the scorer's output on invented results, and refuses it when a bar's metric is missing or its shape is one the bar can't judge, as `score` would after the runs (OLI-680). compost:experiment's step 6 asks for that dry run. A registration whose bar asked for the mean of 2 runs over one pooled value passed `check` and was refused only by `score`.
+- compost:experiment's step 7 gives each run on one computer its own temporary folder (`TMPDIR`), named for the run and removed with it (OLI-669). One of six side-by-side runs had read another run's folder under the shared one.
+
 ## [0.93.1] - 2026-12-24
 
 ### Changed
