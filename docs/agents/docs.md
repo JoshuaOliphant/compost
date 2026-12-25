@@ -11,6 +11,7 @@ docs below. Anything else in markdown is a candidate for `compost:prune`.
 | `AGENTS.md` | How to work here: layout, versioning, commands, conventions |
 | `plugin/README.md` | The skills, how they connect, and plugin development |
 | `plugin/CONTEXT.md` | compost's vocabulary |
+| `SECURITY.md` | What is trusted, what isn't, what the person decides, and how to report a problem |
 | `docs/adr/` | Why decisions were made; records, never edited to match the code |
 | `docs/agents/` | How the compost skills work in this repo |
 | `plugin/CHANGELOG.md` | What changed, release by release |
@@ -18,6 +19,7 @@ docs below. Anything else in markdown is a candidate for `compost:prune`.
 Core patterns beyond the defaults, one per line:
 
 ```
+SECURITY.md
 ```
 
 ## Not documentation

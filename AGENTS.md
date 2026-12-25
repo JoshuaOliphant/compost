@@ -78,6 +78,11 @@ pytest; the 100% coverage gate runs from `plugin-dev/`. See `docs/agents/testing
 
 None: nothing here runs long enough to observe. See `docs/agents/observability.md`.
 
+### Security
+
+What is trusted, which boundaries to keep and which defenses not to add: `SECURITY.md`. Read it
+before changing a hook, a script that reaches the network, or what an unattended run may do.
+
 ### Docs
 
 Code is the source of truth; docs hold only what it can't say, in the core docs. Put a new fact in
