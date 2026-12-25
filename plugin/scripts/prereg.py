@@ -232,9 +232,7 @@ def sample_problems(prereg: dict, results: dict) -> None:
     """Refuses invented results that `score` would refuse: a bar's metric missing, or a shape its aggregate can't
     judge. Whether the invented numbers clear the bars is not asked."""
     for bar in prereg["bars"]:
-        if bar["metric"] not in results["metrics"]:
-            raise Refused(f"the sample has no {bar['metric']}, so score would refuse the run's results")
-        judge(bar, results["metrics"][bar["metric"]], prereg["n"])
+        measured(bar, results["metrics"], prereg["n"])
 
 
 def is_number(value: object) -> bool:
@@ -272,6 +270,13 @@ def judge(bar: dict, values: list[float] | float, n: int) -> tuple[bool, float, 
     return OPS[bar["op"]](values, bar["value"]), values, "value"
 
 
+def measured(bar: dict, metrics: dict, n: int) -> tuple[bool, float, str]:
+    """`judge` on the bar's metric from a results JSON, refused when the results don't have it."""
+    if bar["metric"] not in metrics:
+        raise Refused(f"INVALID: the results have no {bar['metric']}")
+    return judge(bar, metrics[bar["metric"]], n)
+
+
 def score(path: Path, results: dict, registered: str, out: TextIO) -> int:
     """Prints PASS or MISS per registered bar and overall; returns the exit code."""
     root, rel = located(path)
@@ -288,9 +293,7 @@ def score(path: Path, results: dict, registered: str, out: TextIO) -> int:
     metrics = results["metrics"]
     passed = True
     for bar in prereg["bars"]:
-        if bar["metric"] not in metrics:
-            raise Refused(f"INVALID: the results have no {bar['metric']}")
-        ok, got, how = judge(bar, metrics[bar["metric"]], prereg["n"])
+        ok, got, how = measured(bar, metrics, prereg["n"])
         passed &= ok
         of = f" of {len(prereg['sets'][bar['set']])} in {bar['set']}" if "set" in bar else ""
         print(f"{'PASS' if ok else 'MISS'}  {bar['metric']} ({how}) {got:g} {bar['op']} {bar['value']:g}{of}", file=out)

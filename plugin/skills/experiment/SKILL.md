@@ -118,8 +118,8 @@ commit, so editing the file afterwards changes nothing.
 6. **Check and commit before the first run.** Run
    `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/prereg.py check <prereg.toml> --subject-repo <checkout> --sample <sample.json>`,
    where the sample is the scorer's output on invented results, run once now: `check` judges it by
-   the bars as `score` will, so a bar the real results can't satisfy (a mean over one pooled
-   value) shows before the runs, not after. Fix what it names, commit the file, run check again, and record the registration commit it
+   the bars as `score` will, so a bar `score` can't judge the real results by (a mean over one
+   pooled value) shows before the runs, not after. Fix what it names, commit the file, run check again, and record the registration commit it
    prints: in the commit message that adds the results and in the write-up. Push it when the repo
    has a remote, so the registration has a timestamp someone else can see. Nothing runs before this
    commit exists. Under `compost:implement` or as a worker, post the preregistration and its

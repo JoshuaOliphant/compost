@@ -468,7 +468,7 @@ def pinned(work_repo) -> tuple:
     ("metrics", "named"),
     [
         ({"wrong_claims_refuted": 7, "control_bm": [2, 1]}, "wrong_claims_refuted has one value"),
-        ({"wrong_claims_refuted": [7, 8]}, "the sample has no control_bm"),
+        ({"wrong_claims_refuted": [7, 8]}, "the results have no control_bm"),
         ({"wrong_claims_refuted": [7, 8], "control_bm": 2}, "control_bm has one value"),
     ],
 )
@@ -477,6 +477,16 @@ def test_oli680_ac3_check_refuses_a_sample_the_bars_cannot_judge(work_repo, metr
     sample.write_text(json.dumps({"ref": REF, "n": 2, "metrics": metrics}))
     code, said = run("check", path, "--subject-repo", work_repo, "--sample", sample)
     assert code == 2 and named in said, said
+
+
+def test_oli680_ac3_a_per_run_list_against_a_bar_with_no_aggregate_is_refused(work_repo):
+    head = run_git(work_repo, "rev-parse", "HEAD")
+    text = VALID.replace(REF, head).replace('aggregate = "max"\n', "")
+    commit(work_repo, {"exp/prereg.toml": text}, "register")
+    sample = work_repo.parent / "sample.json"
+    sample.write_text(json.dumps({"metrics": {"wrong_claims_refuted": [7, 8], "control_bm": [2, 1]}}))
+    code, said = run("check", work_repo / "exp" / "prereg.toml", "--subject-repo", work_repo, "--sample", sample)
+    assert code == 2 and "control_bm has one value per run, but its bar names no aggregate" in said, said
 
 
 def test_oli680_ac3_the_findings_case_a_mean_over_one_pooled_value_is_refused(work_repo):
