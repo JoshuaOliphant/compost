@@ -455,3 +455,66 @@ def test_oli667_ac3_the_templates_none_decoys_line_replaces_its_table_as_a_top_l
     swapped = prereg.tomllib.loads(template.replace(table.group(0), 'decoys = ["none: the scorer is a test"]\n'))
     assert swapped["decoys"] == ["none: the scorer is a test"]
     assert not any(line.startswith(("missing decoys", "decoys[")) for line in prereg.problems(swapped))
+
+
+def pinned(work_repo) -> tuple:
+    """A committed registration whose subject.ref is a real commit in work_repo, and a sample beside it."""
+    head = run_git(work_repo, "rev-parse", "HEAD")
+    commit(work_repo, {"exp/prereg.toml": VALID.replace(REF, head)}, "register")
+    return work_repo / "exp" / "prereg.toml", work_repo.parent / "sample.json"
+
+
+@pytest.mark.parametrize(
+    ("metrics", "named"),
+    [
+        ({"wrong_claims_refuted": 7, "control_bm": [2, 1]}, "wrong_claims_refuted has one value"),
+        ({"wrong_claims_refuted": [7, 8]}, "the results have no control_bm"),
+        ({"wrong_claims_refuted": [7, 8], "control_bm": 2}, "control_bm has one value"),
+    ],
+)
+def test_oli680_ac3_check_refuses_a_sample_the_bars_cannot_judge(work_repo, metrics, named):
+    path, sample = pinned(work_repo)
+    sample.write_text(json.dumps({"ref": REF, "n": 2, "metrics": metrics}))
+    code, said = run("check", path, "--subject-repo", work_repo, "--sample", sample)
+    assert code == 2 and named in said, said
+
+
+def test_oli680_ac3_a_per_run_list_against_a_bar_with_no_aggregate_is_refused(work_repo):
+    head = run_git(work_repo, "rev-parse", "HEAD")
+    text = VALID.replace(REF, head).replace('aggregate = "max"\n', "")
+    commit(work_repo, {"exp/prereg.toml": text}, "register")
+    sample = work_repo.parent / "sample.json"
+    sample.write_text(json.dumps({"metrics": {"wrong_claims_refuted": [7, 8], "control_bm": [2, 1]}}))
+    code, said = run("check", work_repo / "exp" / "prereg.toml", "--subject-repo", work_repo, "--sample", sample)
+    assert code == 2 and "control_bm has one value per run, but its bar names no aggregate" in said, said
+
+
+def test_oli680_ac3_the_findings_case_a_mean_over_one_pooled_value_is_refused(work_repo):
+    head = run_git(work_repo, "rev-parse", "HEAD")
+    text = VALID.replace(REF, head).replace('aggregate = "max"', 'aggregate = "mean"')
+    commit(work_repo, {"exp/prereg.toml": text}, "register")
+    sample = work_repo.parent / "sample.json"
+    sample.write_text(json.dumps({"metrics": {"wrong_claims_refuted": [7, 8], "control_bm": 0.4}}))
+    code, said = run("check", work_repo / "exp" / "prereg.toml", "--subject-repo", work_repo, "--sample", sample)
+    assert code == 2 and "control_bm has one value, but its bar asks for the mean of 2 runs" in said, said
+
+
+@pytest.mark.parametrize(
+    "metrics",
+    [
+        {"wrong_claims_refuted": [7, 8], "control_bm": [2, 1]},
+        {"wrong_claims_refuted": [0, 0], "control_bm": [9, 9]},
+    ],
+)
+def test_oli680_ac3_a_sample_every_bar_can_judge_passes_whether_or_not_it_clears_them(work_repo, metrics):
+    path, sample = pinned(work_repo)
+    sample.write_text(json.dumps({"metrics": metrics}))
+    code, said = run("check", path, "--subject-repo", work_repo, "--sample", sample)
+    assert code == 0 and said.startswith("registered at "), said
+
+
+def test_oli680_ac3_an_unreadable_sample_is_refused(work_repo):
+    path, sample = pinned(work_repo)
+    sample.write_text("{not json")
+    code, said = run("check", path, "--subject-repo", work_repo, "--sample", sample)
+    assert code == 2 and "can't read" in said, said

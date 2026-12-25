@@ -4,7 +4,8 @@
 # dependencies = []
 # ///
 # ABOUTME: compost:experiment's preregistration: `check` refuses a prereg.toml that is incomplete, unpinned, or uncommitted,
-# ABOUTME: or whose prediction lists no basis, its scorer no checked decoys, or its judge no rule;
+# ABOUTME: or whose prediction lists no basis, its scorer no checked decoys, its judge no rule, or its bars can't judge
+# ABOUTME: a sample of the scorer's output;
 # ABOUTME: `score` judges a run's results JSON by the bars as committed at registration, so later edits can't move them.
 from __future__ import annotations
 
@@ -211,9 +212,13 @@ def read(path: Path) -> str:
         raise Refused(f"can't read {path}: {error}") from None
 
 
-def check(path: Path, subject_repo: Path) -> str:
-    """Refuses an incomplete, unpinned, or uncommitted preregistration, or one that lists no basis or decoys; returns its registration commit."""
+def check(path: Path, subject_repo: Path, sample: Path | None = None) -> str:
+    """Refuses an incomplete, unpinned, or uncommitted preregistration, or one that lists no basis or decoys; returns its registration commit.
+
+    `sample` is invented results in the scorer's shape; each bar must be able to judge it, as `score` will."""
     prereg = parse(read(path), str(path))
+    if sample is not None:
+        sample_problems(prereg, load_results(sample))
     root, rel = located(path)
     if git(root, "status", "--porcelain", "--", rel).stdout.strip():
         raise Refused(f"{rel} has uncommitted changes; commit it before running")
@@ -221,6 +226,13 @@ def check(path: Path, subject_repo: Path) -> str:
     if git(subject_repo, "cat-file", "-e", f"{ref}^{{commit}}").returncode:
         raise Refused(f"subject.ref {ref} is not a commit in {subject_repo}")
     return registration(path)
+
+
+def sample_problems(prereg: dict, results: dict) -> None:
+    """Refuses invented results that `score` would refuse: a bar's metric missing, or a shape its aggregate can't
+    judge. Whether the invented numbers clear the bars is not asked."""
+    for bar in prereg["bars"]:
+        measured(bar, results["metrics"], prereg["n"])
 
 
 def is_number(value: object) -> bool:
@@ -258,6 +270,13 @@ def judge(bar: dict, values: list[float] | float, n: int) -> tuple[bool, float, 
     return OPS[bar["op"]](values, bar["value"]), values, "value"
 
 
+def measured(bar: dict, metrics: dict, n: int) -> tuple[bool, float, str]:
+    """`judge` on the bar's metric from a results JSON, refused when the results don't have it."""
+    if bar["metric"] not in metrics:
+        raise Refused(f"INVALID: the results have no {bar['metric']}")
+    return judge(bar, metrics[bar["metric"]], n)
+
+
 def score(path: Path, results: dict, registered: str, out: TextIO) -> int:
     """Prints PASS or MISS per registered bar and overall; returns the exit code."""
     root, rel = located(path)
@@ -274,9 +293,7 @@ def score(path: Path, results: dict, registered: str, out: TextIO) -> int:
     metrics = results["metrics"]
     passed = True
     for bar in prereg["bars"]:
-        if bar["metric"] not in metrics:
-            raise Refused(f"INVALID: the results have no {bar['metric']}")
-        ok, got, how = judge(bar, metrics[bar["metric"]], prereg["n"])
+        ok, got, how = measured(bar, metrics, prereg["n"])
         passed &= ok
         of = f" of {len(prereg['sets'][bar['set']])} in {bar['set']}" if "set" in bar else ""
         print(f"{'PASS' if ok else 'MISS'}  {bar['metric']} ({how}) {got:g} {bar['op']} {bar['value']:g}{of}", file=out)
@@ -296,6 +313,9 @@ def main(argv: list[str] | None = None, out: TextIO = sys.stdout) -> int:
     )
     checking.add_argument("prereg", type=Path)
     checking.add_argument("--subject-repo", type=Path, required=True, help="a checkout that must hold subject.ref")
+    checking.add_argument(
+        "--sample", type=Path, help="the scorer's output on invented results, judged by the bars as score will"
+    )
     scoring = commands.add_parser("score", help="judge a results JSON by the registered bars")
     scoring.add_argument("prereg", type=Path)
     scoring.add_argument(
@@ -305,7 +325,10 @@ def main(argv: list[str] | None = None, out: TextIO = sys.stdout) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "check":
-            print(f"registered at {check(args.prereg, args.subject_repo)}; record it and pass it to score", file=out)
+            print(
+                f"registered at {check(args.prereg, args.subject_repo, args.sample)}; record it and pass it to score",
+                file=out,
+            )
             return PASS
         return score(args.prereg, load_results(args.results), args.registered, out)
     except Refused as refusal:
