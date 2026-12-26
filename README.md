@@ -172,6 +172,8 @@ drawn from private work, so they live in a separate private repo.
 ## Read more
 
 - [plugin/README.md](plugin/README.md): every skill, the Jev tools, hooks, and bundled tools
+- [SECURITY.md](SECURITY.md): what compost trusts, what it doesn't protect you from, and how to
+  report a problem
 - [plugin/canon/](plugin/canon/): the essays the skills point to
 - [plugin/CHANGELOG.md](plugin/CHANGELOG.md)
 - [Claude Code skills](https://anoliphantneverforgets.com/skills): compost alongside the other plugins
