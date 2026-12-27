@@ -105,3 +105,11 @@ hook must never trap a session.
 **Releases.** The marketplace installs compost from `main`, so landing a new version there ships it,
 and `scripts/cloud-setup.sh` runs straight from `main` with no version at all. Treat an edit to a
 hook, a script or a skill as a change to every user's session.
+
+**Merges signed with a passkey.** One workflow here, `.github/workflows/purl.yml`, moves `main`
+without anyone pressing Merge. It takes only a pull request that carries the maintainer's passkey
+signature over that exact commit, made in the last half hour, with every check green. The commit may
+change only skill text, `NOTICE`, the changelog, the pins in `plugin/pile.toml` and the version. It
+always runs `main`'s own copy of the rules, in `.github/purl/`. Adding a key there, or widening what a
+signed commit may change, needs the maintainer's yes. CI's own token only reads, because the same
+agent can open pull requests here.
