@@ -1,0 +1,28 @@
+{
+  "origin": "https://mcp-hackmas-agent-zpmv.sprites.app",
+  "keys": [
+    {
+      "id": "oPNJk3fh-b84-2Ebd5wrKflUnuU",
+      "x": "wSpPJR_2VbTHfp-FIG0NfTWwzi5-2FglyZn5v_oh8Os",
+      "y": "_4TyLCohwcb-9adcmAPgzlRu3TrfF_ljNdADavmuGtw"
+    }
+  ],
+  "checks": [
+    "compost coverage gate",
+    "ty type check",
+    "Repo checks",
+    "Changed plugin has a version above main"
+  ],
+  "words": [
+    "plugin/skills/.+\\.md",
+    "plugin/NOTICE",
+    "plugin/CHANGELOG\\.md"
+  ],
+  "fresh": [
+    "plugin/NOTICE"
+  ],
+  "lines": {
+    "plugin/pile.toml": "pin = \"[0-9a-f]{40}\"",
+    "plugin/.claude-plugin/plugin.json": " *\"version\": \"[0-9]+\\.[0-9]+\\.[0-9]+\",?"
+  }
+}

@@ -1,0 +1,39 @@
+# Merges the one commit that the owner's passkey signed on Purl Request's sweater, or closes the pull
+# request and says why. It runs main's own copy of everything here, never the pull request's, and it
+# checks out nothing from it.
+name: Purl Request
+
+# It starts when the repo's checks do. `CI` is the name of the workflow that runs them on a pull
+# request. A pull_request_target trigger would start sooner, but GitHub blocks that one in public repos.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [requested]
+
+permissions: {}
+
+jobs:
+  merge:
+    name: Merge what the owner signed
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'purl/') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      checks: read
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      # It says which main it read, because main can move once it has.
+      - run: RULES_AT="$(git rev-parse HEAD)" node .github/purl/merge.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
