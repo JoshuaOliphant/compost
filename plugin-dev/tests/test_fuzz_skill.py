@@ -10,6 +10,11 @@ from conftest import PLUGIN_ROOT
 
 SKILL = PLUGIN_ROOT / "skills" / "fuzz"
 SAMPLE = PLUGIN_ROOT.parent / "plugin-dev" / "fuzz-sample"
+SLOW_SAMPLE_TESTS = (
+    "test_the_same_histories_hold_every_time",
+    "test_a_planted_bug_is_seen_and_a_harmless_change_is_not",
+)
+"""The sample's fuzzing tests, which take nearly all its suite's time."""
 
 
 def flat(text: str) -> str:
@@ -145,11 +150,21 @@ def test_the_skill_stays_short():
 
 @pytest.mark.skipif(sys.platform != "linux", reason="the sample's fuzzer cuts its app with Linux's process limits")
 def test_the_samples_own_suite_passes_with_its_fuzzer(tmp_path: Path):
-    """In a process of its own: the fuzzer stops any write outside its folder, coverage's data file included."""
-    ran = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:pytest_cov"],
-        cwd=SAMPLE,
-        capture_output=True,
-        text=True,
-    )
-    assert ran.returncode == 0, ran.stdout[-3000:] + ran.stderr[-1000:]
+    """In processes of their own: the fuzzer stops any write outside its folder, coverage's data file included.
+
+    Its two fuzzing tests take nearly all the time, so each runs in its own process beside the rest of the suite."""
+    alone = [f"tests/test_fuzz.py::{name}" for name in SLOW_SAMPLE_TESTS]
+    shares = [[node] for node in alone] + [["tests", *(f"--deselect={node}" for node in alone)]]
+    runs = [
+        subprocess.Popen(
+            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:pytest_cov", *share],
+            cwd=SAMPLE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for share in shares
+    ]
+    said = [(share, *run.communicate(), run.returncode) for share, run in zip(shares, runs, strict=True)]
+    failed = [f"{share}\n{out[-3000:]}{err[-1000:]}" for share, out, err, code in said if code != 0]
+    assert not failed, "\n\n".join(failed)
