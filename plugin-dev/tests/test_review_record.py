@@ -1,5 +1,5 @@
 # ABOUTME: Tests review_record.py, the record a review round leaves as a git note under refs/notes/compost-review, against a
-# ABOUTME: real repo: what it refuses, that a short SHA is spelled out, and how a later round carries the earlier ones on.
+# ABOUTME: real repo: what it refuses, that a short SHA is spelled out, and that a commit keeps every round.
 import json
 
 import pytest
@@ -47,53 +47,49 @@ def test_ac9_a_round_is_recorded_on_the_commit_it_ended_on_with_its_short_shas_s
     axes = AXES | {"Spec": "skipped: no spec found"}
     data = record(base[:8], head[:8], axes=axes, findings=[found("S1", "fixed", fixed[:8]), found("P1", "parked")])
     assert write(data) == 0
-    assert capsys.readouterr().out == f"Recorded round 1, which covers {base[:7]}..{head[:7]}.\n"
+    assert capsys.readouterr().out == f"Recorded round 1, which read {base[:7]}..{head[:7]}.\n"
 
-    held = review_log.read(repo, "HEAD")
-    assert held is not None
+    (held,) = review_log.rounds(repo, [head, fixed])
     assert (held.base, held.head, held.axes, held.built_in) == (base, head, axes, "ran")
     assert held.findings == (Finding("S1", "major", "fixed", (fixed,)), Finding("P1", "major", "parked"))
-    assert review_log.read(repo, head) is None
 
     review_record.main(["show", "HEAD"])
-    assert json.loads(capsys.readouterr().out)["time"].endswith("+00:00")
+    assert json.loads(capsys.readouterr().out)["base"] == base
     review_record.main(["show", base])
     assert capsys.readouterr().out == "none\n"
 
 
-def test_a_later_round_carries_the_earlier_ones_base_and_findings_on(repo):
+def test_a_commit_keeps_every_round_that_ended_on_it_in_order(repo):
     base, first, second = history(repo)
-    write(record(base, second, findings=[found("1-S1", "open"), found("1-S2", "refuted")]))
-    third = commit(repo, {"file.txt": "v4\n"}, "fix")
-    write(record(second, third, round=2, findings=[found("1-S1", "fixed", third), found("2-B1", "open")]))
-    held = review_log.read(repo, "HEAD")
-    assert held is not None
-    assert (held.base, held.head, held.round) == (base, third, 2)
-    assert [(one.id, one.outcome) for one in held.findings] == [
-        ("1-S2", "refuted"),
-        ("1-S1", "fixed"),
-        ("2-B1", "open"),
+    write(record(base, first, findings=[found("A1", "open")]))
+    write(record(first, second, findings=[found("B1", "open")]))
+    write(record(base, first, findings=[found("A1", "parked")]))
+    held = review_log.rounds(repo, [second])
+    assert [(one.base, one.head, one.findings[0].outcome) for one in held] == [
+        (base, first, "open"),
+        (first, second, "open"),
+        (base, first, "parked"),
     ]
-    assert first not in {held.base, held.head}
 
 
-def test_a_round_that_began_somewhere_else_carries_nothing(repo):
+@pytest.mark.parametrize("note", [{"base": "abc"}, {"rounds": "none"}])
+def test_a_note_that_holds_no_rounds_is_passed_over(repo, note):
+    review_record.git_notes.write(repo, "compost-review", "HEAD", note)
+    assert review_log.read(repo, "HEAD") == []
+
+
+def test_an_id_belongs_to_one_round_of_the_branch(repo, capsys):
     base, first, second = history(repo)
-    write(record(base, first, findings=[found("1", "open")]))
-    third = commit(repo, {"file.txt": "v4\n"}, "more")
-    write(record(second, third, round=2))
-    held = review_log.read(repo, "HEAD")
-    assert held is not None
-    assert (held.base, held.findings) == (second, ())
+    write(record(base, first, findings=[found("S1", "open")]))
+    clash = record(first, second, findings=[found("S1", "fixed", second)])
+    assert write(clash) == 2
+    assert "another round has a finding S1; give this one an id of its own" in capsys.readouterr().err
+    assert len(review_log.read(repo, "HEAD")) == 1
 
-
-def test_rounds_come_newest_first_and_a_note_that_is_no_record_is_passed_over(repo):
-    base, first, second = history(repo)
-    write(record(base, second))
-    review_record.git_notes.write(repo, "compost-review", first, {"base": base})
+    run_git(repo, "branch", "landed")
     third = commit(repo, {"file.txt": "v4\n"}, "more")
-    write(record(second, third, round=2))
-    assert [one.round for one in review_log.rounds(repo, "HEAD", base)] == [2, 1]
+    fresh = json.dumps(record(second, third, findings=[found("S1", "open")]))
+    assert review_record.main(["write", "--target", "landed", "--json", fresh]) == 0
 
 
 @pytest.mark.parametrize(
@@ -117,7 +113,7 @@ def test_ac9_a_record_that_is_not_whole_or_not_about_this_branch_is_refused(repo
     run_git(repo, "switch", "-q", "main")
     assert write(record(shas[0], shas[1]) | changed(shas)) == 2
     assert problem in capsys.readouterr().err
-    assert review_log.read(repo, "HEAD") is None
+    assert review_log.read(repo, "HEAD") == []
 
 
 def test_ac9_a_record_that_is_no_json_object_is_refused(repo, capsys):

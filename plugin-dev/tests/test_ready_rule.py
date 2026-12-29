@@ -140,20 +140,30 @@ def test_a_minor_a_refuted_or_a_fixed_finding_keeps_nothing_back(harmless):
     assert judge(facts(review(findings=(harmless,)))).state is State.PROVEN
 
 
-def test_the_longest_message_fits_in_a_status_description():
+@pytest.mark.parametrize(
+    ("axes", "ending"),
+    [
+        (AXES, "review has 1200 open findings; not reviewed: ccccccc and 248 more"),
+        (
+            {"Standards": "failed: x", "Spec": "failed: y"},
+            "review is incomplete on Standards and Spec; review has 1200 open findings",
+        ),
+    ],
+)
+def test_the_longest_message_fits_in_a_status_description(axes, ending):
     long = facts(
         Proof(
             replace(VERIFIED, commit=ONE),
             replace(
                 REVIEWED,
                 head=ONE,
-                axes={"Standards": "failed: x", "Spec": "failed: y"},
+                axes=axes,
                 findings=tuple(finding("major", "open", str(n)) for n in range(1200)),
             ),
         )
     )
     message = judge(replace(long, commits=[*LINE, *(Commit(f"{n:040x}", (THREE,)) for n in range(247))])).message
-    assert message.endswith("review has 1200 open findings; not reviewed: ccccccc and 248 more")
+    assert message.endswith(ending)
     assert len(message) <= 140
 
 
@@ -195,6 +205,8 @@ def test_a_review_record_reads_back_whole():
         ({"findings": [{"id": "1", "severity": "major", "outcome": "ignored"}]}, "finding 1: outcome"),
         ({"findings": [{"id": "1", "severity": "major", "outcome": "fixed", "commits": "x"}]}, "finding 1: commits"),
         ({"findings": [{"id": "1", "severity": "minor", "outcome": "open"}] * 2}, "two findings share an id"),
+        ({"earlier": [[BASE, ONE]]}, "earlier must be a list of objects"),
+        ({"earlier": [{"base": BASE}]}, "head must be a full commit SHA"),
         ({"after": [{"commit": THREE, "kind": "tidy"}]}, "a later commit's kind"),
         ({"after": [{"commit": THREE, "kind": "fix", "finding": "S9"}]}, "a fix must name a finding"),
     ],

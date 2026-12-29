@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from enum import Enum
 
 from gate_record import prose_lines
@@ -77,8 +77,18 @@ class After:
 
 
 @dataclass(frozen=True)
+class Read:
+    """What one round read: the commits `head` has and `base` lacks. `comment` links what it said."""
+
+    base: str
+    head: str
+    comment: str = ""
+
+
+@dataclass(frozen=True)
 class Review:
-    """The review as its record holds it. It covers what `head` has and `base` lacks, every earlier round included."""
+    """One round, which read what `head` has and `base` lacks, or several joined: then `earlier` holds what the rounds
+    before the last one read, and `findings` is every round's."""
 
     base: str
     head: str
@@ -88,11 +98,17 @@ class Review:
     built_in: str
     findings: tuple[Finding, ...] = ()
     comment: str = ""
+    earlier: tuple[Read, ...] = ()
     after: tuple[After, ...] = ()
 
     @property
     def failed(self) -> list[str]:
         return [axis for axis in AXES if self.axes[axis].startswith(FAILED)]
+
+    @property
+    def reads(self) -> tuple[Read, ...]:
+        """What each complete round read, this one last."""
+        return self.earlier if self.failed else (*self.earlier, Read(self.base, self.head, self.comment))
 
 
 @dataclass(frozen=True)
@@ -147,10 +163,20 @@ def text(data: dict, name: str) -> str:
     return str(value)
 
 
+def link(data: dict) -> str:
+    value = data.get("comment", "")
+    need(isinstance(value, str), "comment must be a link")
+    return str(value)
+
+
 def items(data: dict, name: str) -> list[dict]:
     value = data.get(name, [])
     need(isinstance(value, list) and all(isinstance(item, dict) for item in value), f"{name} must be a list of objects")
     return value
+
+
+def read_range(data: dict) -> Read:
+    return Read(sha(data, "base"), sha(data, "head"), link(data))
 
 
 def read_verify(record: object) -> Verify:
@@ -193,8 +219,6 @@ def read_review(record: object) -> Review:
     findings = tuple(read_finding(item) for item in items(data, "findings"))
     ids = {finding.id for finding in findings}
     need(len(ids) == len(findings), "two findings share an id")
-    comment = data.get("comment", "")
-    need(isinstance(comment, str), "comment must be a link")
     return Review(
         base=sha(data, "base"),
         head=sha(data, "head"),
@@ -203,9 +227,21 @@ def read_review(record: object) -> Review:
         axes=axes,
         built_in=text(data, "built_in"),
         findings=findings,
-        comment=comment,
+        comment=link(data),
+        earlier=tuple(read_range(item) for item in items(data, "earlier")),
         after=tuple(read_after(item, ids) for item in items(data, "after")),
     )
+
+
+def joined(before: Review | None, now: Review) -> Review:
+    """`now` with what the rounds before it read and found. A finding `now` names again has the outcome `now` gives."""
+    if before is None:
+        return now
+    named = {finding.id for finding in now.findings}
+    kept = tuple(finding for finding in before.findings if finding.id not in named)
+    others = {(one.base, one.head): one for one in before.reads + now.earlier}
+    others.pop((now.base, now.head), None)
+    return replace(now, earlier=tuple(others.values()), findings=kept + now.findings)
 
 
 def openings(body: str) -> list[int]:
@@ -266,13 +302,19 @@ def verify_words(verify: Verify) -> str:
     return f"- Verify passed on {verify.commit[:7]}: gates {verify.gates}, criteria {verify.ac}, proof level {verify.rung}."
 
 
+def comment_link(one: Review | Read) -> str:
+    return f" [Its comment]({one.comment})." if one.comment else ""
+
+
 def review_words(review: Review) -> str:
     counts = [(outcome, sum(finding.outcome == outcome for finding in review.findings)) for outcome in OUTCOMES]
     found = ", ".join(f"{count} {outcome}" for outcome, count in counts if count) or "none"
-    link = f" [Its comment]({review.comment})." if review.comment else ""
     axes = "".join(f" {axis} {review.axes[axis]}." for axis in AXES if review.axes[axis] != COMPLETED)
+    before = "".join(
+        f"\n  - Before it, a round read up to {one.head[:7]}.{comment_link(one)}" for one in review.earlier
+    )
     later = "".join(f"\n  - After it, {one.commit[:7]}: {after_words(one)}." for one in review.after)
-    return f"- Review round {review.round} ({review.path}) covered {review.head[:7]}. Findings: {found}.{axes}{link}{later}"
+    return f"- Review round {review.round} ({review.path}) covered {review.head[:7]}. Findings: {found}.{axes}{comment_link(review)}{before}{later}"
 
 
 def after_words(after: After) -> str:
@@ -324,17 +366,17 @@ def review_gaps(review: Review | None, facts: Facts) -> list[str]:
         gaps.append(f"review has {still_open} open finding{'s' if still_open > 1 else ''}")
     if not facts.whole:
         gaps.append("too many commits to check")
-    elif missed := unreviewed(review, facts.commits):
+    elif not review.failed and (missed := unreviewed(review, facts.commits)):
         more = f" and {len(missed) - 1} more" if len(missed) > 1 else ""
         gaps.append(f"not reviewed: {missed[0].sha[:7]}{more}")
     return gaps
 
 
 def unreviewed(review: Review, commits: list[Commit]) -> list[Commit]:
-    """The pull request's commits that the review neither covered nor accounts for. A review that began partway leaves
-    the commits before its base uncovered, and one of a commit the branch no longer has covers none."""
+    """The pull request's commits that no round read and the review doesn't account for. A round that began partway leaves
+    the commits before its base unread, and one that ended on a commit the branch no longer has read none of it."""
     graph = {commit.sha: commit for commit in commits}
-    covered = behind(review.head, graph) - behind(review.base, graph)
+    covered = set().union(*(behind(one.head, graph) - behind(one.base, graph) for one in review.reads))
     listed = {one.commit: one.kind for one in review.after}
     return [
         commit

@@ -24,9 +24,9 @@ yours to do without asking.
    Step 3 says which branch the target is. The script writes the proof block in that file from verify's stamp and review's record, and prints `Ready:`, or
    `Not ready:` with the skill to run for each thing missing. Run what it names and then run it again, until
    it says ready. Never write or edit the block yourself. A skipped review is a gap to close here, whatever
-   the size of the diff, never a line under Risk. A fix you made for a finding after the round was recorded
-   takes `--fix <commit>=<finding id>`. Open findings are fixed, or answered on the issue with a `file:line`
-   reason and recorded again; one a ruling parked stays open, and the pull request stays a draft for the user.
+   the size of the diff, never a line under Risk. An open finding is fixed, or answered on the issue with a `file:line` reason, and then
+   its round is recorded again (`compost:review` step 6) with that finding's new outcome and commits. One a
+   ruling parked stays open, and the pull request stays a draft for the user.
    Say "ready" of a pull request only when the last run said `Ready:` for its latest commit.
 
 2. **Record where you are.** Capture these now, because cleanup runs from another directory:

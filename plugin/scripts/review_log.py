@@ -1,23 +1,26 @@
-# ABOUTME: Reads the rounds compost:review recorded on a branch, each a git note under refs/notes/compost-review on the
-# ABOUTME: commit the round ended on. review_record.py writes them, and ready.py proves a pull request with the newest.
+# ABOUTME: The rounds compost:review recorded on a branch: a git note under refs/notes/compost-review on each commit a round
+# ABOUTME: ended on. review_record.py adds to it, and ready.py joins every round on a branch into one proof.
 from __future__ import annotations
 
-from collections.abc import Iterator
 from pathlib import Path
 
 import git_notes
-from ready_rule import ProofError, Review, read_review
+from git_notes import REVIEW
+from ready_rule import ProofError, Review, items, read_review
 
 
-def read(repo: Path, rev: str) -> Review | None:
-    """The round recorded on `rev`, or None when there is none or it doesn't hold what a record must."""
+def read(repo: Path, rev: str) -> list[dict]:
+    """The rounds recorded on `rev`, in the order they were, or [] when it holds nothing that reads as such."""
     try:
-        return read_review(git_notes.json_object(git_notes.read(repo, git_notes.REVIEW, rev) or ""))
+        return items(git_notes.json_object(git_notes.read(repo, REVIEW, rev) or "") or {}, "rounds")
     except ProofError:
-        return None
+        return []
 
 
-def rounds(repo: Path, rev: str, since: str) -> Iterator[Review]:
-    """The rounds recorded from `rev` back to `since`, both included, newest first."""
-    commits = [*git_notes.git_lines(repo, "rev-list", "--topo-order", f"{since}..{rev}"), since]
-    yield from (found for sha in commits if (found := read(repo, sha)))
+def add(repo: Path, rev: str, record: dict) -> None:
+    git_notes.write(repo, REVIEW, rev, {"rounds": [*read(repo, rev), record]})
+
+
+def rounds(repo: Path, commits: list[str]) -> list[Review]:
+    """The rounds recorded on `commits`, in that order."""
+    return [read_review(record) for sha in commits for record in read(repo, sha)]

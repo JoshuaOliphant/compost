@@ -149,17 +149,17 @@ def test_ac10_a_fix_the_record_names_still_counts(pull):
     assert pull.later == [(fixed, Kind.FIX, "S1")]
 
 
-def test_ac10_a_later_fix_is_named_by_hand_and_only_for_a_finding_the_review_has(pull, capsys):
-    pull.review(findings=[{"id": "S1", "severity": "major", "outcome": "parked"}])
+def test_ac10_a_later_fix_counts_once_its_round_is_recorded_again(pull):
+    reviewed, still_open = pull.head, {"id": "S1", "severity": "major", "outcome": "open"}
+    pull.review(findings=[still_open, {"id": "S2", "severity": "minor", "outcome": "parked"}])
     fixed = pull.commit({"export.py": "print('b')\n"}, "fix S1")
     pull.stamp()
-    before = pull.body.read_text()
-    assert run(pull, "--fix", f"{fixed[:8]}=S9") == 2
-    assert "the review has no finding S9" in capsys.readouterr().err
-    assert pull.body.read_text() == before
-    assert run(pull, "--fix", f"{fixed[:8]}=S1") == 0
+    assert run(pull) == 1
+    pull.review(reviewed, findings=[still_open | {"outcome": "fixed", "commits": [fixed]}])
+    assert run(pull) == 0
     assert pull.later == [(fixed, Kind.FIX, "S1")]
-    assert [one.outcome for one in pull.proof.review.findings] == ["fixed"]
+    assert {one.id: one.outcome for one in pull.proof.review.findings} == {"S1": "fixed", "S2": "parked"}
+    assert pull.proof.review.earlier == ()
 
 
 @pytest.mark.parametrize(
@@ -273,16 +273,39 @@ def test_ac10_a_merge_of_another_branch_is_not_the_targets(pull):
 
 
 def ready_commits(pull: Pull):
-    return ready.Branch(pull.repo, pull.head, "origin/main").commits()
+    return ready.Branch(pull.repo, pull.head, "origin/main").commits
 
 
-def test_a_review_of_one_issue_does_not_stand_for_the_whole_branch(pull, capsys):
+def test_reviews_of_each_issue_add_up_to_the_whole_branch_and_one_does_not(pull, capsys):
     first = pull.head
-    pull.commit({"second.py": "print('second')\n"})
-    pull.review(base=first)
+    second = pull.commit({"second.py": "print('second')\n"})
+    pull.review(base=first, findings=[{"id": "B1", "severity": "minor", "outcome": "parked"}])
     pull.stamp()
     assert run(pull) == 1
     assert f"Not reviewed: {first[:7]}. Run compost:review on the whole branch." in capsys.readouterr().out
+    pull.review(first, findings=[{"id": "A1", "severity": "major", "outcome": "refuted"}], comment="https://x/A")
+    assert run(pull) == 0
+    review = pull.proof.review
+    assert (review.head, [one.id for one in review.findings]) == (second, ["B1", "A1"])
+    assert [(one.base, one.head) for one in review.earlier] == [(pull.base, first)]
+    assert f"  - Before it, a round read up to {first[:7]}. [Its comment](https://x/A)." in pull.body.read_text()
+    written = pull.body.read_text()
+    assert run(pull) == 0
+    assert pull.body.read_text() == written
+
+
+def test_a_failed_round_reads_nothing_until_it_is_run_again(pull):
+    first = pull.head
+    pull.review(axes=AXES | {"Spec": "failed: no answer"})
+    second = pull.commit({"second.py": "print('second')\n"})
+    pull.review(base=first, round=2)
+    pull.stamp()
+    assert run(pull) == 1
+    assert judge(Facts(second, False, pull.body.read_text(), ready_commits(pull))).message == (
+        f"not reviewed: {first[:7]}"
+    )
+    pull.review(first)
+    assert run(pull) == 0
 
 
 def test_ac8_and_ac11_a_session_without_the_notes_carries_the_review_on_and_verifies_for_itself(pull, tmp_path, capsys):
@@ -356,7 +379,6 @@ def test_a_damaged_block_is_replaced_from_the_records(pull):
     ("argv", "problem"),
     [
         (["--target", "origin/nowhere"], "origin/nowhere is not a commit"),
-        (["--fix", "nowhere=S1"], "nowhere is not a commit"),
     ],
 )
 def test_what_git_cannot_find_is_an_error_and_changes_nothing(pull, capsys, argv, problem):

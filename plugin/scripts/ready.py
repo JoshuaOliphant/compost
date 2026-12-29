@@ -7,13 +7,12 @@
 # ABOUTME: says by the rule in ready_rule.py whether the branch is proven. `compost:finish` runs it; GitHub isn't asked.
 """CLI, run in the repo's checkout, on the branch's latest commit:
 
-  ready.py write --body FILE [--target origin/main] [--fix <commit>=<finding id>]
+  ready.py write --body FILE [--target origin/main]
                        put the proof block in FILE, which holds the pull request's text as it is now
   ready.py check --body FILE [--target origin/main]
                        only say whether FILE's proof covers the latest commit
 
 Each prints the verdict the ready check on GitHub will give, and `write` prints what to run for each thing missing.
-`--fix` names a commit made after the last round for one of its findings, when the round's record doesn't list it.
 
 Exit codes: 0 proven, 1 something is missing, 2 an error, with FILE unchanged."""
 
@@ -23,6 +22,7 @@ import argparse
 import re
 import sys
 from dataclasses import dataclass, replace
+from functools import cached_property, reduce
 from itertools import dropwhile
 from pathlib import Path, PurePosixPath
 
@@ -40,6 +40,7 @@ from ready_rule import (
     State,
     Verdict,
     Verify,
+    joined,
     judge,
     parse,
     put,
@@ -56,14 +57,11 @@ class Branch:
     head: str
     target: str
 
-    @property
-    def fork(self) -> str:
-        return git_lines(self.repo, "merge-base", self.target, self.head)[0]
-
-    def commits(self, since: str | None = None) -> list[Commit]:
-        """The branch's own commits, oldest first: all of them, as a pull request lists them, or those after `since`."""
-        left_out = [f"^{self.target}", *([f"^{since}"] if since else [])]
-        lines = git_lines(self.repo, "rev-list", "--topo-order", "--reverse", "--parents", self.head, *left_out)
+    @cached_property
+    def commits(self) -> list[Commit]:
+        """The branch's own commits, oldest first, as a pull request lists them."""
+        wanted = f"{self.target}..{self.head}"
+        lines = git_lines(self.repo, "rev-list", "--topo-order", "--reverse", "--parents", wanted)
         return [Commit(sha, tuple(parents)) for sha, *parents in map(str.split, lines)]
 
 
@@ -98,10 +96,10 @@ def merges_the_target(branch: Branch, commit: Commit) -> bool:
 
 
 def after(branch: Branch, review: Review) -> tuple[After, ...]:
-    """Each commit since the reviewed one that needs no review of its own, and why. Any other is left out."""
+    """Each commit no round read that needs no review of its own, and why. Any other is left out."""
     fixes = {sha: finding.id for finding in review.findings for sha in finding.commits}
     found = []
-    for commit in branch.commits(since=review.head):
+    for commit in unreviewed(replace(review, after=()), branch.commits):
         if merges_the_target(branch, commit):
             found.append(After(commit.sha, Kind.MERGE))
         elif len(commit.parents) == 1 and (paths := changed(branch.repo, commit.parents[0], commit.sha)):
@@ -121,29 +119,21 @@ def verified(branch: Branch) -> Verify | None:
 
 
 def reviewed(branch: Branch, before: Review | None) -> Review | None:
-    """The branch's last review: the newest record here, or the one the pull request already carries when that is newer
-    or this clone has none."""
-    here = next(review_log.rounds(branch.repo, branch.head, branch.fork), None)
-    if here is None or (before and before.head != here.head and built_on(branch.repo, here.head, before.head)):
-        return before if before and built_on(branch.repo, before.head, branch.head) else here
-    return here
+    """Every round on the branch as one review: those the pull request's proof already carries, then those recorded in
+    this clone. Its last round is the one that read furthest, whichever clone or order that was recorded in."""
+
+    def add(held: Review | None, now: Review) -> Review:
+        found = joined(held, now)
+        if held and held.head != now.head and built_on(branch.repo, now.head, held.head):
+            return replace(joined(found, held), findings=found.findings)
+        return found
+
+    if before and not built_on(branch.repo, before.head, branch.head):
+        before = None
+    return reduce(add, review_log.rounds(branch.repo, [commit.sha for commit in branch.commits]), before)
 
 
-def with_fixes(review: Review, fixes: dict[str, str]) -> Review:
-    """`review` with each commit in `fixes` listed under the finding it fixed."""
-    known = {finding.id for finding in review.findings}
-    if unknown := sorted(set(fixes.values()) - known):
-        raise ProofError(f"the review has no finding {unknown[0]}")
-    listed = tuple(
-        replace(finding, outcome="fixed", commits=finding.commits + more)
-        if (more := tuple(sha for sha, name in fixes.items() if name == finding.id))
-        else finding
-        for finding in review.findings
-    )
-    return replace(review, findings=listed)
-
-
-def prove(branch: Branch, body: str, fixes: dict[str, str]) -> tuple[str, list[str]]:
+def prove(branch: Branch, body: str) -> tuple[str, list[str]]:
     """`body` with the proof the branch's records give, and what to run for each thing they lack."""
     try:
         before = parse(body) or Proof()
@@ -159,10 +149,9 @@ def prove(branch: Branch, body: str, fixes: dict[str, str]) -> tuple[str, list[s
         todo.append(f"{why}: run compost:review on the whole branch, up to {short}.")
         review = before.review
     else:
-        review = with_fixes(review, fixes)
         review = replace(review, after=after(branch, review))
-        if missed := [commit.sha for commit in unreviewed(review, branch.commits())]:
-            older = any(built_on(branch.repo, sha, review.base) for sha in missed)
+        if missed := [commit.sha for commit in unreviewed(review, branch.commits)]:
+            older = any(built_on(branch.repo, sha, review.head) for sha in missed)
             what = "on the whole branch" if older else f"for a short round from {review.head[:7]}"
             todo.append(f"Not reviewed: {', '.join(sha[:7] for sha in missed)}. Run compost:review {what}.")
     proof = Proof(verify or before.verify, review)
@@ -170,12 +159,7 @@ def prove(branch: Branch, body: str, fixes: dict[str, str]) -> tuple[str, list[s
 
 
 def verdict(branch: Branch, body: str) -> Verdict:
-    return judge(Facts(branch.head, False, body, branch.commits()))
-
-
-def fix(repo: Path, given: str) -> tuple[str, str]:
-    sha, _, name = given.partition("=")
-    return commit_of(repo, sha), name
+    return judge(Facts(branch.head, False, body, branch.commits))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -185,14 +169,13 @@ def main(argv: list[str] | None = None) -> int:
         command = commands.add_parser(name)
         command.add_argument("--body", type=Path, required=True)
         command.add_argument("--target", default="origin/main")
-    commands.choices["write"].add_argument("--fix", action="append", default=[], metavar="COMMIT=FINDING")
     args = parser.parse_args(argv)
     repo = Path.cwd()
     try:
         branch = Branch(repo, commit_of(repo, "HEAD"), commit_of(repo, args.target))
         body, todo = args.body.read_text(), []
         if args.command == "write":
-            body, todo = prove(branch, body, dict(fix(repo, given) for given in args.fix))
+            body, todo = prove(branch, body)
             args.body.write_text(body)
         said = verdict(branch, body)
     except (GitError, ProofError, OSError) as error:
