@@ -14,16 +14,20 @@ yours to do without asking.
 
 ## Steps
 
-1. **Confirm the branch is ready.** A `compost:review` outcome is recorded for every issue in
-   the work: its step 6 comment on the issue, or its result in this session for work with no
-   issue. If one is missing, stop and run `compost:review` now, whatever the size of the diff.
-   A skipped review is a gap to close here, never a line under Risk, and so is one recorded as
-   incomplete on an axis. Every `compost:review`
-   finding is fixed or answered on the issue with a `file:line` reason. `compost:verify` ran on
-   the current HEAD: read its stamp rather than your memory of the run, with
-   `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/stamp.py show HEAD`. It prints the summary verify's step 10
-   wrote on this SHA, or `none`. `none` means verify never said done on this commit, or commits
-   landed after it did: run `compost:verify` again first.
+1. **Confirm the branch is ready.** Ready means verify and review covered the latest commit, and one
+   script decides that. Put the pull request's text in a file (an empty file when none is open yet), then:
+
+   ```bash
+   uv run ${CLAUDE_PLUGIN_ROOT}/scripts/ready.py write --body <file> --target origin/<target>
+   ```
+
+   Step 3 says which branch the target is. The script writes the proof block in that file from verify's stamp and review's record, and prints `Ready:`, or
+   `Not ready:` with the skill to run for each thing missing. Run what it names and then run it again, until
+   it says ready. Never write or edit the block yourself. A skipped review is a gap to close here, whatever
+   the size of the diff, never a line under Risk. A fix you made for a finding after the round was recorded
+   takes `--fix <commit>=<finding id>`. Open findings are fixed, or answered on the issue with a `file:line`
+   reason and recorded again; one a ruling parked stays open, and the pull request stays a draft for the user.
+   Say "ready" of a pull request only when the last run said `Ready:` for its latest commit.
 
 2. **Record where you are.** Capture these now, because cleanup runs from another directory:
 
@@ -99,6 +103,10 @@ yours to do without asking.
    porcelain: `gh pr create` goes through GraphQL, which Claude Code cloud sessions block. With a
    local tracker, post the same body on the issue file instead, and skip the forge reading below.
 
+   Every push after step 1 moves the latest commit, so run step 1's `ready.py write` on the final body, last
+   thing before you post it, whichever forge it goes to. When it doesn't say `Ready:`, the pull request stays
+   a draft, and your report says "not ready" with what is missing.
+
    Local green proves the branch, not the PR. Read the PR as the forge sees it, with the tracker
    doc's **Merge state**, **Checks**, and **Review threads** commands, in that order: a conflict
    voids the checks, and a fix for a review thread changes the code CI runs on. Let running
@@ -110,6 +118,10 @@ yours to do without asking.
      thread: fix it (a commit, then a reply naming it), dismiss it with a concrete disproof (the
      `file:line` or the run that shows it wrong), or ask the user when it turns on intent. Never
      change code only to quiet a bot.
+   - **`compost/ready`:** where the repo has the ready check on, this status is no CI check, and nothing
+     finishes it but you. Pending or failing, it names what is missing: do that by step 1 and post the body
+     again. Never wait for it, rerun it or diagnose it. When it isn't there, its job didn't run: go by what
+     `ready.py` said here, and say in your report that the job didn't run.
    - **CI:** classify a failure before acting on it. A flake or an infrastructure failure (a
      timeout, a lost runner, a failed download) earns one fresh run of the failed jobs; the same
      failure twice was never a flake. A failure in code the diff never touched may be a stale
@@ -126,7 +138,7 @@ yours to do without asking.
 
 6. **Stop for the merge decision when the target is the default branch.** Report the PR link,
    the merge-result run, the forge's checks on the PR's head, and three options: merge, keep the branch open for more feedback, or
-   discard. Wait for the answer. A merge into an integration branch that is not the default
+   discard. Call the pull request ready only as step 1 allows; otherwise say "not ready" and what is missing. Wait for the answer. A merge into an integration branch that is not the default
    branch does not need to wait; go on to step 7. When the user picks a merge method other than
    a merge commit (squash, rebase), set it on the PR at once (on GitLab,
    `glab mr update <n> --squash-before-merge`), so a merge the user clicks by hand uses it too.
