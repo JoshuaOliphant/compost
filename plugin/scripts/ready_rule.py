@@ -16,6 +16,7 @@ CONTEXT = "compost/ready"
 FORMAT = 1
 OPENS, CLOSES = "<!-- compost-proof", "<!-- /compost-proof -->"
 TITLE, VERIFIED, REVIEWED, FOLLOWED = "**Proof**", "- Verify passed on ", "- Review round ", "- After the review, "
+OURS = (TITLE, VERIFIED, REVIEWED, FOLLOWED, CLOSES)
 BLOCK = re.compile(r"<!-- compost-proof (\d+) (\{.*\}) -->\s*")
 FINDING_ID = re.compile(r"[\w.-]{1,20}")
 AXES = ("Standards", "Spec")
@@ -291,7 +292,8 @@ def put(body: str, proof: Proof) -> str:
     lines = [line for line, _ in prose_lines(body)]
     found = openings(body)
     for start in reversed(found):
-        del lines[start : block_end(lines, start)]
+        end = block_end(lines, start)
+        lines[start:end] = [line for line in lines[start + 1 : end] if line.strip() and not line.startswith(OURS)]
     if found:
         lines.insert(found[0], block_text(proof))
     else:
@@ -311,7 +313,7 @@ def block_end(lines: list[str], start: int) -> int:
         return marked + 1
     end = start + 1
     for at in after:
-        if lines[at].startswith((TITLE, VERIFIED, REVIEWED, FOLLOWED)):
+        if lines[at].startswith(OURS):
             end = at + 1
         elif lines[at].strip():
             break

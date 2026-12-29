@@ -66,9 +66,13 @@ def mode(repo: Path, rev: str, path: str) -> str:
     return git(repo, "ls-tree", "--full-tree", rev, "--", path).stdout.partition(" ")[0]
 
 
+def git_bytes(repo: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    """Bytes, since a change of line endings or in a file that isn't UTF-8 is a change too."""
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True)
+
+
 def held(repo: Path, rev: str, path: str) -> str | None:
-    # Bytes, since a change of line endings or in a file that isn't UTF-8 is a change too.
-    shown = subprocess.run(["git", "-C", str(repo), "show", f"{rev}:{path}"], capture_output=True)
+    shown = git_bytes(repo, "show", f"{rev}:{path}")
     try:
         return None if shown.returncode else without_version(path, shown.stdout.decode())
     except UnicodeDecodeError:
@@ -94,6 +98,6 @@ def settles_only_version(repo: Path, base: str, ours: str, theirs: str, merged: 
     with tempfile.TemporaryDirectory() as folder:
         files = [Path(folder) / str(at) for at in range(3)]
         for file, side in zip(files, sides, strict=False):
-            file.write_text(side or "")
-        joined = git(repo, "merge-file", "-p", *map(str, files))
-    return joined.returncode == 0 and joined.stdout == sides[-1]
+            file.write_bytes((side or "").encode())
+        joined = git_bytes(repo, "merge-file", "-p", *map(str, files))
+    return joined.returncode == 0 and joined.stdout.decode() == sides[-1]

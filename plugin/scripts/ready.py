@@ -64,6 +64,12 @@ class Branch:
         lines = git_lines(self.repo, "rev-list", "--topo-order", "--reverse", "--parents", wanted)
         return [Commit(sha, tuple(parents)) for sha, *parents in map(str.split, lines)]
 
+    @cached_property
+    def former_heads(self) -> list[str]:
+        """What the branch pointed at before, newest first, as this clone remembers it."""
+        name = git(self.repo, "symbolic-ref", "--quiet", "HEAD").stdout.strip()
+        return git(self.repo, "log", "--walk-reflogs", "--format=%H", name).stdout.split() if name else []
+
     def has(self, one: Round) -> bool:
         return built_on(self.repo, one.base, self.head) and built_on(self.repo, one.head, self.head)
 
@@ -121,15 +127,23 @@ def prove(branch: Branch, body: str) -> tuple[str, list[str]]:
         before = parse(body) or Proof()
     except ProofError:
         before = Proof()
-    recorded = review_log.rounds(branch.repo, [commit.sha for commit in branch.commits])
-    held = gathered([*before.rounds, *recorded])
-    # A round whose commits were rewritten read nothing that is here now. What it left open may still be.
-    kept = tuple(
-        as_it_stands(branch, one) if branch.has(one) else one for one in held if branch.has(one) or one.blocking
-    )
-    proof = Proof(verified(branch) or before.verify, kept)
+    noted = dict.fromkeys([*branch.former_heads, *(commit.sha for commit in branch.commits)])
+    held = gathered([*before.rounds, *review_log.rounds(branch.repo, list(noted))])
+    rounds = tuple(now for now in (as_it_stands(branch, one) for one in held) if still_counts(branch, now))
+    proof = Proof(verified(branch) or before.verify, rounds)
     proof = replace(proof, after=after(branch, proof) if proof.rounds else ())
     return (put(body, proof) if proof != Proof() else body), missing(branch, proof)
+
+
+def still_counts(branch: Branch, one: Round) -> bool:
+    """A round whose commits an amend or a rebase took off the branch read nothing that is here now. It counts for what
+    it left open, and for a fix that is here."""
+    if branch.has(one) or one.blocking:
+        return True
+    fixes = [sha for finding in one.findings for sha in finding.commits]
+    return not built_on(branch.repo, one.head, branch.head) and any(
+        built_on(branch.repo, sha, branch.head) for sha in fixes
+    )
 
 
 def as_it_stands(branch: Branch, one: Round) -> Round:
@@ -152,9 +166,9 @@ def missing(branch: Branch, proof: Proof) -> list[str]:
     elif failed := incomplete(proof, missed, branch.commits):
         todo.append(f"A review is incomplete on {' and '.join(failed)}: run compost:review again for what it read.")
     elif missed:
-        last = proof.rounds[-1].head
-        later = all(built_on(branch.repo, last, commit.sha) for commit in missed)
-        what = f"for a short round from {last[:7]}" if later else "on the whole branch"
+        last = next((one.head for one in reversed(proof.rounds) if branch.has(one)), None)
+        later = last and all(built_on(branch.repo, last, commit.sha) for commit in missed)
+        what = f"for a short round from {last[:7]}" if last and later else "on the whole branch"
         todo.append(f"Not reviewed: {', '.join(one.sha[:7] for one in missed)}. Run compost:review {what}.")
     for one in proof.rounds:
         for finding in one.blocking:

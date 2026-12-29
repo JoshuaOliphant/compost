@@ -352,6 +352,11 @@ FENCED = "```\n<!-- compost-proof 1 { } -->\n```\n"
             "Goal\n{}\nCloses #1\n",
             id="a-block-that-lost-its-last-line-leaves-no-words-behind",
         ),
+        pytest.param(
+            "Goal\n" + put("", PROVEN).replace("<!-- /", "Please check X.\n<!-- /") + "Closes #1\n",
+            "Goal\n{}Please check X.\nCloses #1\n",
+            id="a-line-typed-into-the-block-moves-below-it",
+        ),
     ],
 )
 def test_ac6_writing_the_proof_leaves_the_rest_of_the_text_alone(before, after):

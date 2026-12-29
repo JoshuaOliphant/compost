@@ -301,6 +301,26 @@ def test_ac10_a_merge_that_settles_only_the_version_and_the_changelog_still_coun
 SETTINGS = '{\n  "version": "%s",\n  "name": "app",\n  "strict": %s\n}\n'
 
 
+def test_ac10_line_endings_do_not_hide_that_a_merge_settled_only_the_version(pull):
+    def version(number: str) -> dict[str, str]:
+        return {"v.py": f'__version__ = "{number}"\r\nname = "app"\r\n'}
+
+    pull.commit(version("1.1"))
+    pull.review()
+    pull.move_main(version("1.2"))
+    merge(pull, version("1.3"))
+    pull.stamp()
+    assert run(pull) == 1  # both sides added the file, so there is no text of it before them to merge from
+
+    pull.review(round=2)
+    pull.commit(version("1.4"))
+    pull.review(round=3)
+    pull.move_main(version("1.2.1"))
+    merge(pull, version("1.5"))
+    pull.stamp()
+    assert run(pull) == 0
+
+
 @pytest.mark.parametrize(("kept", "proven"), [("true", True), ("false", False)])
 def test_ac10_a_merge_that_settles_the_version_keeps_what_the_target_changed_beside_it(pull, kept, proven):
     pull.move_main({"plugin.json": SETTINGS % ("1.0.0", "false")})
@@ -548,6 +568,64 @@ def test_an_open_finding_outlives_the_commit_it_was_found_on(pull, capsys):
     pull.review(found_on, "--rewritten", round=2, findings=[found | {"outcome": "refuted"}])
     assert run(pull) == 0
     assert [one.round for one in pull.proof.rounds] == [1, 3, 4]
+
+
+def amended(pull: Pull) -> str:
+    run_git(pull.repo, "commit", "-q", "--amend", "-m", "reworded")
+    pull.stamp()
+    return pull.head
+
+
+BLOCKER = {"id": "B1", "severity": "blocker", "outcome": "parked"}
+
+
+def test_an_open_finding_outlives_an_amend_made_before_any_proof_was_written(pull):
+    pull.review(findings=[BLOCKER])
+    amended(pull)
+    pull.review(round=2)
+    assert run(pull) == 1
+    assert [one.id for held in pull.proof.rounds for one in held.blocking] == ["B1"]
+
+
+def test_without_a_branch_there_is_no_history_of_it_to_read(pull):
+    run_git(pull.repo, "switch", "-q", "--detach")
+    pull.review()
+    pull.stamp()
+    assert run(pull) == 0
+
+
+def test_a_fix_for_a_finding_on_a_rewritten_commit_counts(pull):
+    found_on = pull.head
+    pull.review(findings=[BLOCKER])
+    amended(pull)
+    pull.review(round=2)
+    fixed = pull.commit({"export.py": "print('b')\n"}, "fix B1")
+    pull.stamp()
+    pull.review(found_on, "--rewritten", findings=[BLOCKER | {"outcome": "fixed", "commits": [fixed]}])
+    assert run(pull) == 0
+    assert pull.later == [(fixed, Kind.FIX, "B1")]
+
+
+def test_a_finding_whose_commit_and_fix_were_both_rewritten_is_open_again(pull):
+    reviewed = pull.head
+    fixed = pull.commit({"export.py": "print('b')\n"}, "fix B1")
+    pull.review(reviewed, findings=[BLOCKER | {"outcome": "fixed", "commits": [fixed]}])
+    run_git(pull.repo, "reset", "-q", "--hard", reviewed)
+    amended(pull)
+    pull.review(round=2)
+    assert run(pull) == 1
+
+
+def test_a_commit_rewritten_after_a_review_needs_only_a_short_round(pull, capsys):
+    first = pull.head
+    pull.review()
+    pull.commit({"second.py": "print('second')\n"})
+    pull.review(base=first, round=2, findings=[BLOCKER])
+    last = amended(pull)
+    assert run(pull) == 1
+    assert (
+        f"Not reviewed: {last[:7]}. Run compost:review for a short round from {first[:7]}." in capsys.readouterr().out
+    )
 
 
 def test_a_finding_is_open_again_once_its_fix_left_the_branch(pull, capsys):
