@@ -177,6 +177,13 @@ def test_rounds_of_each_part_add_up_and_a_round_run_again_makes_good_a_failed_on
     assert judge(facts(Proof(VERIFIED, parts[1:2]))).message == "not reviewed: bbbbbbb and 1 more"
 
 
+def test_a_round_of_one_lane_reads_nothing_of_the_lane_its_base_holds():
+    """As compost:implement gives them for a lane landed by a merge: the base is the branch, with the other lane in it."""
+    lanes = [Commit(ONE, (BASE,)), Commit(TWO, (BASE,)), Commit(THREE, (ONE, TWO))]
+    second = review((After(THREE, Kind.MERGE),), base=ONE, head=TWO)
+    assert judge(facts(second, commits=lanes)).message == "not reviewed: bbbbbbb"
+
+
 @pytest.mark.parametrize(
     ("failed", "state"), [pytest.param(2, State.MISSING, id="the-last"), pytest.param(1, State.PROVEN, id="the-first")]
 )
@@ -271,12 +278,17 @@ def test_a_round_reads_back_whole():
         ({"axes": AXES | {"Spec": 1}}, "Spec must be .completed."),
         ({"axes": AXES | {"Spec": "skipped: ran out of time"}}, "Spec must be .completed."),
         ({"axes": AXES | {"Standards": "skipped: no spec found"}}, "Standards must be .completed."),
+        ({"axes": AXES | {"Tests": "completed"}}, "axes must name Standards and Spec"),
         ({"built_in": " "}, "built_in must be text"),
+        ({"built_in": 5}, "built_in must be text"),
         ({"comment": ""}, "comment must be text"),
         ({"time": "yesterday"}, "time must be"),
         ({"time": "2026-12-29T10:00:00"}, "time must be"),
         ({"first": ""}, "first must be"),
         ({"findings": "none"}, "findings must be a list"),
+        ({"findings": {}}, "findings must be a list"),
+        ({"findings": ["none"]}, "findings must be a list"),
+        ({"findings": [{"id": 1, "severity": "major", "outcome": "open"}]}, "a finding's id"),
         ({"findings": [{"id": "S 1", "severity": "major", "outcome": "fixed"}]}, "a finding's id"),
         ({"findings": [{"id": "1", "severity": "huge", "outcome": "fixed"}]}, "finding 1: severity"),
         ({"findings": [{"id": "1", "severity": "major", "outcome": "ignored"}]}, "finding 1: outcome"),
@@ -328,6 +340,10 @@ def test_the_block_says_the_same_in_words():
     ) in said
 
 
+def test_a_round_that_found_nothing_says_so():
+    assert "read up to ddddddd. Findings: none. [Its comment]" in put("", PROVEN)
+
+
 FENCED = "```\n<!-- compost-proof 1 { } -->\n```\n"
 
 
@@ -345,7 +361,9 @@ FENCED = "```\n<!-- compost-proof 1 { } -->\n```\n"
             id="two-blocks-become-one",
         ),
         pytest.param(
-            "Goal\n<!-- compost-proof 1 {cut\nCloses #1\n", "Goal\n{}Closes #1\n", id="a-cut-block-loses-one-line"
+            "Goal\n\n\n<!-- compost-proof 1 {cut\nCloses #1\n**Proof**\n",
+            "Goal\n\n\n{}Closes #1\n**Proof**\n",
+            id="a-cut-block-loses-one-line",
         ),
         pytest.param(
             f"Goal\n{put('', PROVEN).replace('<!-- /compost-proof -->', '')}Closes #1\n",

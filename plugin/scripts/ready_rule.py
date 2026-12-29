@@ -282,8 +282,6 @@ def parse(body: str) -> Proof | None:
         data = json.loads(block.group(2)) if block else None
     except (ValueError, RecursionError):
         data = None
-    if data is None:
-        raise ProofError("the proof block's first line is damaged")
     return read_proof(data)
 
 

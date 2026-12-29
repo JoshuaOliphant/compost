@@ -150,6 +150,12 @@ def test_ac16_a_fork_or_a_bot_gets_no_status_and_no_error(github, theirs, capsys
     assert "No status for this pull request" in capsys.readouterr().out
 
 
+def test_a_pull_request_whose_author_left_github_still_gets_a_status(github):
+    github.pull = pull(user=None)
+    assert github.run() == 0
+    assert [sent["state"] for _, sent in github.statuses] == ["success"]
+
+
 def test_a_pull_request_closed_before_the_job_ran_keeps_the_status_it_had(github):
     github.pull = pull(state="closed", body=None)
     assert github.run(pull()) == 0

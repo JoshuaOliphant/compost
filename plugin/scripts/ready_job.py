@@ -10,8 +10,6 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
 from ready_rule import CONTEXT, Commit, Facts, judge, outside
 
 PAGE = 100
@@ -46,9 +44,9 @@ def commits_of(number: int, call: Call) -> list[Commit]:
         page += 1
 
 
-def main(env: Mapping[str, str] = os.environ, call: Call | None = None) -> int:
+def main(env: Mapping[str, str] = os.environ) -> int:
     event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
-    call = call or api(env)
+    call = api(env)
     if why := outside(event["pull_request"], env["GITHUB_REPOSITORY"]):
         print(f"No status for this pull request: {why}.")
         return 0
