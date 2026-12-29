@@ -53,7 +53,7 @@ def test_ac9_a_round_is_recorded_on_the_commit_it_ended_on_with_its_short_shas_s
     assert (held.base, held.head, held.axes, held.built_in) == (base, head, axes, "ran")
     assert held.findings == (Finding("S1", "major", "fixed", (fixed,)), Finding("P1", "major", "parked"))
 
-    review_record.main(["show", "HEAD"])
+    assert review_record.main(["show", "HEAD"]) == 0
     assert json.loads(capsys.readouterr().out)["base"] == base
     review_record.main(["show", base])
     assert capsys.readouterr().out == "none\n"
@@ -96,6 +96,7 @@ def test_an_issue_landed_by_a_merge_is_recorded_from_the_merges_two_parents(repo
         (lambda shas: {"base": "nowhere"}, "nowhere is not a commit"),
         (lambda shas: {"base": None}, "base must be a full commit SHA"),
         (lambda shas: {"findings": "none"}, "findings must be a list"),
+        (lambda shas: {"findings": ["none"]}, "findings must be a list"),
         (lambda shas: {"findings": [found("1", "fixed") | {"commits": "abc"}]}, "commits must be a list"),
         (lambda shas: {"findings": [found("1", "fixed", "nowhere")]}, "nowhere is not a commit"),
         (lambda shas: {"base": shas[2], "head": shas[1]}, "the round read nothing"),

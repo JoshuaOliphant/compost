@@ -60,7 +60,7 @@ def full(repo: Path, data: dict, rewritten: bool) -> dict:
     return ends | {"findings": findings}
 
 
-def record(repo: Path, rev: str, data: dict, rewritten: bool = False) -> Round:
+def record(repo: Path, rev: str, data: dict, rewritten: bool) -> Round:
     now = read_round(full(repo, data, rewritten) | {"time": datetime.now(timezone.utc).isoformat()})
     ended = commit_of(repo, rev)
     if not rewritten and not built_on(repo, now.base, ended):
