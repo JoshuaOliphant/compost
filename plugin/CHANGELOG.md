@@ -2,6 +2,14 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.93.3] - 2026-12-29
+
+### Removed
+
+- Two instructions from `compost:build` that agents follow without being told. In a paired test, all ten runs without each one still did it, as did all five runs with it. Ten of ten still allows a miss in up to 26% of runs, so put the text back if a run misses it. Neither was added for a recorded miss; both were in the skill's first version.
+  - Step 2: "Install dependencies with the project's own tool and run the suite once for a baseline, with the command `docs/agents/testing.md` records." The recorded command is now named in step 11, where the full suite runs.
+  - Step 11: "Post any ruling you made on the way as an issue comment: what, why, and the cost if wrong." The issue-tracker doc that `compost:setup` writes says the same.
+
 ## [0.93.2] - 2026-12-25
 
 ### Changed

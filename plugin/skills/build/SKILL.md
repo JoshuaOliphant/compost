@@ -40,10 +40,8 @@ no test counts until you have seen it fail for the right reason.
    from HEAD, so a feature branch's earlier work would be missing; use it only to enter a worktree
    you created this way.
 
-   Install dependencies with the project's own tool and run the suite once for a baseline, with
-   the command `docs/agents/testing.md` records. A test that is already red is pre-existing: file
-   an issue for it, fix it in its own `fix:` commit only if it blocks a gate, and post a ruling on
-   this issue saying which failures you are carrying.
+   A test that is already red is pre-existing: file an issue for it, fix it in its own `fix:` commit
+   only if it blocks a gate, and post a ruling on this issue saying which failures you are carrying.
 
 3. **Survey the suite before writing any test.** Find the fixtures, factories, case tables and
    naming the suite already has, and the tests that exercise the code you will change. Decide per AC
@@ -149,14 +147,13 @@ no test counts until you have seen it fail for the right reason.
     flags through step 5 of that skill, a break by hand of the behavior only it seems to pin, and
     fold it when that confirms another test catches the break.
 
-    Run the full suite. A failing test outside the change gets run on the base SHA first. Red there,
-    it is pre-existing: handle it as step 2 does. Green there, your change broke it: hand it to
-    `compost:diagnose`. Commit with a conventional message that names the issue, such as
-    `feat(auth): expire tokens at their expiry instant (#42)`. The issue closes when its PR merges,
-    not at commit, and it is not ready for a PR until `compost:verify` and then `compost:review` have
-    run on it, whatever its size. Tick this issue's own AC boxes; the parent's checklist is not yours
-    to tick. Post any ruling you made on the way as an issue comment: what, why, and the cost if
-    wrong.
+    Run the full suite with the command `docs/agents/testing.md` records. A failing test outside the
+    change gets run on the base SHA first. Red there, it is pre-existing: handle it as step 2 does.
+    Green there, your change broke it: hand it to `compost:diagnose`. Commit with a conventional
+    message that names the issue, such as `feat(auth): expire tokens at their expiry instant (#42)`.
+    The issue closes when its PR merges, not at commit, and it is not ready for a PR until
+    `compost:verify` and then `compost:review` have run on it, whatever its size. Tick this issue's
+    own AC boxes; the parent's checklist is not yours to tick.
 
 ## Next moves
 
