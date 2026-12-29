@@ -16,7 +16,19 @@ BASE, HEAD = "a" * 40, "b" * 40
 AXES = {"Standards": "completed", "Spec": "completed"}
 PROOF = Proof(
     Verify(HEAD, "6/6", "3/3", "ran"),
-    (Round(BASE, HEAD, 1, "workflow", AXES, "ran", "https://x/1", "2026-12-29T10:00:00+00:00"),),
+    (
+        Round(
+            BASE,
+            HEAD,
+            1,
+            "workflow",
+            AXES,
+            "ran",
+            "https://x/1",
+            "2026-12-29T10:00:00+00:00",
+            "2026-12-29T10:00:00+00:00",
+        ),
+    ),
 )
 TEMPLATE = PLUGIN_ROOT / "skills" / "setup" / "references" / "ready-workflow.yml"
 OWN = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "compost-ready.yml"

@@ -99,6 +99,7 @@ def test_an_issue_landed_by_a_merge_is_recorded_from_the_merges_two_parents(repo
         (lambda shas: {"findings": [found("1", "fixed") | {"commits": "abc"}]}, "commits must be a list"),
         (lambda shas: {"findings": [found("1", "fixed", "nowhere")]}, "nowhere is not a commit"),
         (lambda shas: {"base": shas[2], "head": shas[1]}, "the round read nothing"),
+        (lambda shas: {"base": shas[3]}, "for a whole branch it is the merge-base"),
         (lambda shas: {"head": shas[3]}, "record the round on the commit it ended on"),
         (lambda shas: {"findings": [found("1", "fixed", shas[3])]}, "record the round on the commit it ended on"),
     ],

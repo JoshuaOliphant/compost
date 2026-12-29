@@ -29,7 +29,7 @@ def body(*findings: tuple[str, str], rounds=1) -> str:
             AXES,
             "ran",
             "https://x/1",
-            f"2027-01-0{n}T10:00:00+00:00",
+            *[f"2027-01-0{n}T10:00:00+00:00"] * 2,
             found,
         )
         for n, found in enumerate([held, *[()] * (rounds - 1)], 1)

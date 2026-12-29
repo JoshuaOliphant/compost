@@ -74,7 +74,7 @@ class Finding:
 @dataclass(frozen=True)
 class Round:
     """One review round: what it read, which is what `head` has and `base` lacks, and what it found. `time` is when it
-    was recorded, and `comment` links what it said."""
+    was recorded, `first` when it was the first time, and `comment` links what it said."""
 
     base: str
     head: str
@@ -84,6 +84,7 @@ class Round:
     built_in: str
     comment: str
     time: str
+    first: str
     findings: tuple[Finding, ...] = ()
 
     @property
@@ -94,6 +95,10 @@ class Round:
     def name(self) -> tuple[str, str, int, str]:
         """What stays the same when a round is recorded again."""
         return self.base, self.head, self.round, self.comment
+
+    @property
+    def blocking(self) -> list[Finding]:
+        return [finding for finding in self.findings if finding.blocks]
 
 
 @dataclass(frozen=True)
@@ -107,11 +112,15 @@ class After:
 
 @dataclass(frozen=True)
 class Proof:
-    """`rounds` is in the order they were recorded."""
+    """`rounds` is in the order they were first recorded."""
 
     verify: Verify | None = None
     rounds: tuple[Round, ...] = ()
     after: tuple[After, ...] = ()
+
+    @property
+    def complete(self) -> list[Round]:
+        return [one for one in self.rounds if not one.failed]
 
 
 @dataclass(frozen=True)
@@ -203,18 +212,19 @@ def read_round(record: object) -> Round:
         axes=axes,
         built_in=text(data, "built_in"),
         comment=text(data, "comment"),
-        time=moment(data),
+        time=moment(data, "time"),
+        first=moment(data, "first") if "first" in data else moment(data, "time"),
         findings=findings,
     )
 
 
-def moment(data: dict) -> str:
-    value = text(data, "time")
+def moment(data: dict, name: str) -> str:
+    value = text(data, name)
     try:
         aware = datetime.fromisoformat(value).utcoffset() is not None
     except ValueError:
         aware = False
-    need(aware, "time must be a date and time with its offset")
+    need(aware, f"{name} must be a date and time with its offset")
     return value
 
 
@@ -225,7 +235,10 @@ def read_after(data: dict, rounds: tuple[Round, ...]) -> After:
     if kind != Kind.FIX:
         return After(commit, kind)
     named = [one for held in rounds for one in held.findings if one.id == data.get("finding")]
-    need(any(commit in one.commits for one in named), "a fix must be one its finding's record names")
+    need(
+        any(one.outcome == "fixed" and commit in one.commits for one in named),
+        "a fix must be one that a fixed finding names",
+    )
     return After(commit, kind, named[0].id)
 
 
@@ -238,15 +251,16 @@ def read_proof(record: object) -> Proof:
 
 
 def gathered(records: Iterable[Round]) -> tuple[Round, ...]:
-    """Each round once, in the order they were recorded. One recorded again keeps the findings the later record leaves
-    out, and takes its word on the others."""
+    """Each round once, in the order they were first recorded. One recorded again keeps the findings the later record
+    leaves out, and takes its word on the others."""
     rounds: dict[tuple, Round] = {}
     for now in sorted(records, key=lambda one: datetime.fromisoformat(one.time)):
-        before = rounds.pop(now.name, now)
+        before = rounds.get(now.name, now)
         named = {finding.id for finding in now.findings}
         kept = tuple(finding for finding in before.findings if finding.id not in named)
-        rounds[now.name] = replace(now, findings=kept + now.findings)
-    return tuple(rounds.values())
+        first = min(before.first, now.first, key=datetime.fromisoformat)
+        rounds[now.name] = replace(now, first=first, findings=kept + now.findings)
+    return tuple(sorted(rounds.values(), key=lambda one: datetime.fromisoformat(one.first)))
 
 
 def openings(body: str) -> list[int]:
@@ -265,7 +279,7 @@ def parse(body: str) -> Proof | None:
         raise NewerBlock("the proof block is in a newer format")
     try:
         data = json.loads(block.group(2)) if block else None
-    except ValueError:
+    except (ValueError, RecursionError):
         data = None
     if data is None:
         raise ProofError("the proof block's first line is damaged")
@@ -291,10 +305,12 @@ def put(body: str, proof: Proof) -> str:
 def block_end(lines: list[str], start: int) -> int:
     """The line after the block that opens at `start`. One that lost its closing line ends with the last line that
     `block_text` writes."""
+    after = range(start + 1, len(lines))
+    marked = next((at for at in after if lines[at].startswith((OPENS, CLOSES))), start)
+    if lines[marked].startswith(CLOSES):
+        return marked + 1
     end = start + 1
-    for at in range(start + 1, len(lines)):
-        if lines[at].startswith(CLOSES):
-            return at + 1
+    for at in after:
         if lines[at].startswith((TITLE, VERIFIED, REVIEWED, FOLLOWED)):
             end = at + 1
         elif lines[at].strip():
@@ -306,11 +322,12 @@ def block_text(proof: Proof) -> str:
     """The block: one line for a program inside a comment, and the same facts in words under it."""
     # An angle bracket in a value could end the comment early.
     line = json.dumps(asdict(proof)).replace("<", "\\u003c").replace(">", "\\u003e")
-    said = [
+    words = [
         *([verify_words(proof.verify)] if proof.verify else []),
         *map(round_words, proof.rounds),
         *(f"{FOLLOWED}{one.commit[:7]}: {after_words(one)}." for one in proof.after),
     ]
+    said = [" ".join(one.split()) for one in words]
     return "\n".join([f"{OPENS} {FORMAT} {line} -->", TITLE, "", *said, CLOSES, ""])
 
 
@@ -354,8 +371,13 @@ def judge(facts: Facts) -> Verdict:
 
 def proven_words(proof: Proof, facts: Facts) -> str:
     fixes = sum(one.kind == Kind.FIX for one in proof.after)
+    with_spec = [one for one in proof.complete if one.axes["Spec"] == COMPLETED]
     notes = [
-        *(["no spec to compare with"] if any(one.axes["Spec"] == NO_SPEC for one in proof.rounds) else []),
+        *(
+            ["no spec to compare with"]
+            if read_by(proof.complete, facts.commits) - read_by(with_spec, facts.commits)
+            else []
+        ),
         *([f"{fixes} fixed after review"] if fixes else []),
     ]
     return "; ".join([f"proven: verify and review cover {facts.head[:7]}", *notes])
@@ -373,7 +395,7 @@ def review_gaps(proof: Proof, facts: Facts) -> list[str]:
     missed = unreviewed(proof, facts.commits)
     failed = incomplete(proof, missed, facts.commits)
     gaps = [f"review is incomplete on {' and '.join(failed)}"] if failed else []
-    if still_open := sum(finding.blocks for one in proof.rounds for finding in one.findings):
+    if still_open := sum(len(one.blocking) for one in proof.rounds):
         gaps.append(f"review has {still_open} open finding{'s' if still_open > 1 else ''}")
     if not facts.whole:
         gaps.append("too many commits to check")
@@ -399,7 +421,7 @@ def unreviewed(proof: Proof, commits: list[Commit]) -> list[Commit]:
     """The pull request's commits that no complete round read and the proof doesn't account for. A round that began
     partway leaves the commits before its base unread, and one that ended on a commit the branch no longer has read
     none of it."""
-    covered = read_by([one for one in proof.rounds if not one.failed], commits)
+    covered = read_by(proof.complete, commits)
     listed = {one.commit: one.kind for one in proof.after}
     return [
         commit

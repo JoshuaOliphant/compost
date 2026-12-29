@@ -4,24 +4,28 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import tempfile
 import tomllib
 from pathlib import Path, PurePosixPath
 
 from git_notes import git
 
-CHANGELOGS = ("", ".md", ".rst", ".txt")
+CHANGELOGS = (".md", ".rst", ".txt")
 JSON_MANIFESTS = ("package.json", "package-lock.json", "plugin.json", "manifest.json", "composer.json", "deno.json")
-TOML_MANIFESTS = ("pyproject.toml", "Cargo.toml", "uv.lock")
+TOML_MANIFESTS = ("pyproject.toml", "Cargo.toml", "uv.lock", "Cargo.lock")
 OWN_TABLES = (("project",), ("package",), ("tool", "poetry"), ("workspace", "package"))
-IN_THIS_FOLDER = ({"editable": "."}, {"virtual": "."})
+OWN_SOURCES = {"uv.lock": ({"editable": "."}, {"virtual": "."}), "Cargo.lock": (None,)}
+PLAIN_FILE = "100644"
 VERSION_FILE = re.compile(r"\s*v?\d[\w.+-]*\s*")
 PYTHON_VERSION = re.compile(r"""^__version__\s*=\s*["'][^"']*["']\s*$""", re.MULTILINE)
 
 
 def is_changelog(path: str) -> bool:
+    """Whether `path` is named as a changelog is. Without an extension only CHANGELOG is, since a script may be called
+    `changelog`."""
     name = PurePosixPath(path)
-    return name.stem.upper() == "CHANGELOG" and name.suffix.lower() in CHANGELOGS
+    return name.name == "CHANGELOG" or (name.stem.upper() == "CHANGELOG" and name.suffix.lower() in CHANGELOGS)
 
 
 def without_version(path: str, content: str) -> str | None:
@@ -33,7 +37,8 @@ def without_version(path: str, content: str) -> str | None:
             holders = [data, data.get("packages", {}).get("")] if name == "package-lock.json" else [data]
         elif name in TOML_MANIFESTS:
             data = tomllib.loads(content)
-            holders = own_packages(data) if name == "uv.lock" else [within(data, table) for table in OWN_TABLES]
+            own = OWN_SOURCES.get(name)
+            holders = [one for one in data.get("package", []) if one.get("source") in own] if own else tables(data)
         elif name.endswith(".py"):
             return PYTHON_VERSION.sub("", content)
         else:
@@ -43,7 +48,7 @@ def without_version(path: str, content: str) -> str | None:
     for holder in holders:
         if isinstance(holder, dict) and isinstance(holder.get("version"), str):
             del holder["version"]
-    return json.dumps(data, indent=1, sort_keys=True, default=str)
+    return json.dumps(data, indent=1, default=str)
 
 
 def within(data: object, table: tuple[str, ...]) -> object:
@@ -52,29 +57,43 @@ def within(data: object, table: tuple[str, ...]) -> object:
     return data
 
 
-def own_packages(lock: dict) -> list[dict]:
-    return [one for one in lock.get("package", []) if one.get("source") in IN_THIS_FOLDER]
+def tables(data: dict) -> list[object]:
+    return [within(data, table) for table in OWN_TABLES]
+
+
+def mode(repo: Path, rev: str, path: str) -> str:
+    """How git keeps `path` in `rev`, such as 100755 for a program, or "" when it isn't there."""
+    return git(repo, "ls-tree", rev, "--", path).stdout.partition(" ")[0]
 
 
 def held(repo: Path, rev: str, path: str) -> str | None:
-    shown = git(repo, "show", f"{rev}:{path}")
-    return None if shown.returncode else without_version(path, shown.stdout)
+    # Bytes, since a change of line endings or in a file that isn't UTF-8 is a change too.
+    shown = subprocess.run(["git", "-C", str(repo), "show", f"{rev}:{path}"], capture_output=True)
+    try:
+        return None if shown.returncode else without_version(path, shown.stdout.decode())
+    except UnicodeDecodeError:
+        return None
 
 
 def only_version(repo: Path, old: str, new: str, path: str) -> bool:
     """Whether `path` is the changelog, or says the same in both commits but for the project's own version."""
+    if is_changelog(path):
+        return mode(repo, new, path) == PLAIN_FILE
     before, after = held(repo, old, path), held(repo, new, path)
-    return is_changelog(path) or (after is not None and before == after)
+    return after is not None and before == after and mode(repo, old, path) == mode(repo, new, path)
 
 
 def settles_only_version(repo: Path, base: str, ours: str, theirs: str, merged: str, path: str) -> bool:
     """Whether `path` as merged is the changelog, or both sides' changes in full but for the project's own version."""
+    revs = (ours, base, theirs, merged)
     if is_changelog(path):
-        return True
-    sides = [held(repo, rev, path) for rev in (ours, base, theirs, merged)]
+        return mode(repo, merged, path) == PLAIN_FILE
+    sides = [held(repo, rev, path) for rev in revs]
+    if None in sides or len({mode(repo, rev, path) for rev in revs}) > 1:
+        return False
     with tempfile.TemporaryDirectory() as folder:
         files = [Path(folder) / str(at) for at in range(3)]
         for file, side in zip(files, sides, strict=False):
             file.write_text(side or "")
         joined = git(repo, "merge-file", "-p", *map(str, files))
-    return None not in sides and joined.returncode == 0 and joined.stdout == sides[-1]
+    return joined.returncode == 0 and joined.stdout == sides[-1]

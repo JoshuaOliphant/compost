@@ -60,6 +60,10 @@ def full(repo: Path, data: dict) -> dict:
 def record(repo: Path, rev: str, data: dict) -> Round:
     now = read_round(full(repo, data) | {"time": datetime.now(timezone.utc).isoformat()})
     ended = commit_of(repo, rev)
+    if not built_on(repo, now.base, ended):
+        raise ProofError(
+            f"base {now.base[:7]} is not in {ended[:7]}'s history; for a whole branch it is the merge-base"
+        )
     if not git_lines(repo, "rev-list", "--max-count=1", f"{now.base}..{now.head}"):
         raise ProofError("the round read nothing: head has no commit that base lacks")
     named = [now.head, *(sha for finding in now.findings for sha in finding.commits)]

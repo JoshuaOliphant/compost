@@ -21,7 +21,9 @@ from __future__ import annotations
 import argparse
 import sys
 from dataclasses import dataclass, replace
+from datetime import datetime
 from functools import cached_property
+from itertools import takewhile
 from pathlib import Path
 
 import git_notes
@@ -35,6 +37,7 @@ from ready_rule import (
     Kind,
     Proof,
     ProofError,
+    Round,
     State,
     Verdict,
     Verify,
@@ -61,6 +64,9 @@ class Branch:
         lines = git_lines(self.repo, "rev-list", "--topo-order", "--reverse", "--parents", wanted)
         return [Commit(sha, tuple(parents)) for sha, *parents in map(str.split, lines)]
 
+    def has(self, one: Round) -> bool:
+        return built_on(self.repo, one.base, self.head) and built_on(self.repo, one.head, self.head)
+
 
 def changed(repo: Path, old: str, new: str) -> list[str]:
     return [
@@ -74,17 +80,21 @@ def merges_the_target(branch: Branch, commit: Commit) -> bool:
     if len(commit.parents) != 2 or not built_on(branch.repo, commit.parents[1], branch.target):
         return False
     ours, theirs = commit.parents
-    merged = git(branch.repo, "merge-tree", "--write-tree", ours, theirs)
+    merged = git(branch.repo, "merge-tree", "--write-tree", "--name-only", "-z", ours, theirs)
     if not merged.stdout:
         raise GitError(f"git could not redo the merge {commit.sha[:7]}: {merged.stderr.strip()}")
-    by_hand = changed(branch.repo, merged.stdout.split("\n", 1)[0], commit.sha)
+    # The tree, then each file in conflict, up to an empty name. A conflict without markers, as over a deleted file,
+    # leaves one side in the tree, so keeping that side shows no change against it.
+    tree, *rest = merged.stdout.split("\0")
+    by_hand = sorted({*takewhile(bool, rest), *changed(branch.repo, tree, commit.sha)})
     base = git_lines(branch.repo, "merge-base", ours, theirs)[0] if by_hand else ""
     return all(settles_only_version(branch.repo, base, ours, theirs, commit.sha, path) for path in by_hand)
 
 
 def after(branch: Branch, proof: Proof) -> tuple[After, ...]:
     """Each commit no round read that needs no review of its own, and why. Any other is left out."""
-    fixes = {sha: finding.id for one in proof.rounds for finding in one.findings for sha in finding.commits}
+    fixed = [finding for one in proof.rounds for finding in one.findings if finding.outcome == "fixed"]
+    fixes = {sha: finding.id for finding in fixed for sha in finding.commits}
     found = []
     for commit in unreviewed(replace(proof, after=()), branch.commits):
         if merges_the_target(branch, commit):
@@ -111,11 +121,21 @@ def prove(branch: Branch, body: str) -> tuple[str, list[str]]:
         before = parse(body) or Proof()
     except ProofError:
         before = Proof()
-    carried = [one for one in before.rounds if built_on(branch.repo, one.head, branch.head)]
     recorded = review_log.rounds(branch.repo, [commit.sha for commit in branch.commits])
-    proof = Proof(verified(branch) or before.verify, gathered([*carried, *recorded]))
+    held = gathered([*before.rounds, *recorded])
+    here = [one for one in held if branch.has(one)]
+    gone = [one for one in held if not branch.has(one) and one.blocking and not read_afresh(branch, here, one)]
+    proof = Proof(verified(branch) or before.verify, gathered([*here, *gone]))
     proof = replace(proof, after=after(branch, proof) if proof.rounds else ())
     return (put(body, proof) if proof != Proof() else body), missing(branch, proof)
+
+
+def read_afresh(branch: Branch, rounds: list[Round], gone: Round) -> bool:
+    """Whether one round since `gone` read the whole branch. An open finding on a commit that was rewritten holds until
+    then, because what it found may still be there."""
+    since = [one for one in rounds if datetime.fromisoformat(one.first) > datetime.fromisoformat(gone.first)]
+    alone = [Proof(rounds=(one,)) for one in since if not one.failed]
+    return any(not unreviewed(replace(one, after=after(branch, one)), branch.commits) for one in alone)
 
 
 def missing(branch: Branch, proof: Proof) -> list[str]:
@@ -132,6 +152,12 @@ def missing(branch: Branch, proof: Proof) -> list[str]:
         later = all(built_on(branch.repo, last, commit.sha) for commit in missed)
         what = f"for a short round from {last[:7]}" if later else "on the whole branch"
         todo.append(f"Not reviewed: {', '.join(one.sha[:7] for one in missed)}. Run compost:review {what}.")
+    for one in proof.rounds:
+        for finding in one.blocking:
+            what = "Fix it or answer it, then record that round again."
+            if not branch.has(one):
+                what = "The branch no longer has that round's commits: run compost:review on the whole branch."
+            todo.append(f"Still open: {finding.id} of round {one.round}, {one.comment}. {what}")
     return todo
 
 

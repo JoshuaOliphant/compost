@@ -30,8 +30,9 @@ MAIN = "f" * 40
 LINE = [Commit(ONE, (BASE,)), Commit(TWO, (ONE,)), Commit(THREE, (TWO,))]
 AXES = {"Standards": "completed", "Spec": "completed"}
 VERIFIED = Verify(THREE, "6/6", "21/21", "ran")
+NOW = "2026-12-29T10:00:00+00:00"
 LINK = "https://linear.app/x/issue/OLI-1#comment-2"
-REVIEWED = Round(BASE, THREE, 1, "workflow", AXES, "ran", LINK, "2026-12-29T10:00:00+00:00")
+REVIEWED = Round(BASE, THREE, 1, "workflow", AXES, "ran", LINK, NOW, NOW)
 PROVEN = Proof(VERIFIED, (REVIEWED,))
 
 
@@ -48,7 +49,8 @@ def finding(severity: str, outcome: str, name="1") -> Finding:
 
 
 def later(hour: int, **changed) -> Round:
-    return replace(REVIEWED, time=f"2026-12-29T{hour}:00:00+00:00", **changed)
+    at = f"2026-12-29T{hour}:00:00+00:00"
+    return replace(REVIEWED, **{"time": at, "first": at, **changed})
 
 
 def test_ac1_a_proof_that_covers_the_latest_commit_is_proven():
@@ -106,6 +108,10 @@ UNPROVEN = {
     ),
     "damaged-block": (Facts(THREE, False, DAMAGED, LINE), "the proof block can't be read"),
     "cut-block": (Facts(THREE, False, "<!-- compost-proof 1 {", LINE), "the proof block can't be read"),
+    "deeply-nested-block": (
+        Facts(THREE, False, f"<!-- compost-proof 1 {{{'[' * 100_000}}} -->", LINE),
+        "the proof block can't be read",
+    ),
     "two-blocks": (Facts(THREE, False, put("", PROVEN) * 2, LINE), "the proof block can't be read"),
     "newer-block": (
         Facts(THREE, False, "<!-- compost-proof 2 {} -->\n", LINE),
@@ -171,16 +177,37 @@ def test_rounds_of_each_part_add_up_and_a_round_run_again_makes_good_a_failed_on
     assert judge(facts(Proof(VERIFIED, parts[1:2]))).message == "not reviewed: bbbbbbb and 1 more"
 
 
+@pytest.mark.parametrize(
+    ("failed", "state"), [pytest.param(2, State.MISSING, id="the-last"), pytest.param(1, State.PROVEN, id="the-first")]
+)
+def test_recording_a_round_again_does_not_make_it_the_last_one(failed, state):
+    rounds = [later(10 + n, round=n, axes=FAILED_SPEC if n == failed else AXES) for n in (1, 2)]
+    again = replace(rounds[0], time="2026-12-29T13:00:00+00:00", first="2026-12-29T13:00:00+00:00")
+    assert judge(facts(Proof(VERIFIED, gathered([*rounds, again])))).state is state
+
+
 def test_a_round_recorded_again_updates_what_it_names_whatever_order_the_records_come_in():
     first = replace(REVIEWED, findings=(finding("major", "open"), finding("major", "open", "2")))
     again = later(11, findings=(finding("major", "fixed"),))
     other = later(12, round=2, findings=(finding("major", "parked"),))
     for records in ([first, again, other], [other, again, first], [again, first, other, first]):
         held = gathered(records)
-        assert [one.round for one in held] == [1, 2]
+        assert [(one.round, one.first, one.time) for one in held] == [
+            (1, REVIEWED.time, again.time),
+            (2, other.time, other.time),
+        ]
         assert {one.id: one.outcome for one in held[0].findings} == {"1": "fixed", "2": "open"}
         assert held[1] == other
         assert gathered([*held, *records]) == held
+
+
+def test_a_spec_read_by_a_later_round_leaves_no_word_that_there_was_none():
+    without = replace(REVIEWED, axes=AXES | {"Spec": "skipped: no spec found"})
+    assert (
+        judge(facts(Proof(VERIFIED, (without, later(11, round=2))))).message
+        == "proven: verify and review cover ddddddd"
+    )
+    assert judge(facts(Proof(VERIFIED, (without, later(11, base=TWO))))).message.endswith("no spec to compare with")
 
 
 @pytest.mark.parametrize(
@@ -223,7 +250,9 @@ RECORD = {
 
 def test_a_round_reads_back_whole():
     found = (Finding("S1", "major", "fixed", (THREE,)),)
-    assert read_round(RECORD) == Round(BASE, TWO, 2, "by hand", AXES, "ran", LINK, RECORD["time"], found)
+    assert read_round(RECORD) == Round(
+        BASE, TWO, 2, "by hand", AXES, "ran", LINK, RECORD["time"], RECORD["time"], found
+    )
 
 
 @pytest.mark.parametrize(
@@ -246,6 +275,7 @@ def test_a_round_reads_back_whole():
         ({"comment": ""}, "comment must be text"),
         ({"time": "yesterday"}, "time must be"),
         ({"time": "2026-12-29T10:00:00"}, "time must be"),
+        ({"first": ""}, "first must be"),
         ({"findings": "none"}, "findings must be a list"),
         ({"findings": [{"id": "S 1", "severity": "major", "outcome": "fixed"}]}, "a finding's id"),
         ({"findings": [{"id": "1", "severity": "huge", "outcome": "fixed"}]}, "finding 1: severity"),
@@ -266,10 +296,13 @@ def test_a_record_that_lacks_what_it_must_hold_is_refused(changed, problem):
         pytest.param({"commit": THREE, "kind": "tidy"}, id="unknown-kind"),
         pytest.param({"commit": THREE, "kind": "fix", "finding": "S9"}, id="no-such-finding"),
         pytest.param({"commit": SIDE, "kind": "fix", "finding": "S1"}, id="a-commit-the-finding-does-not-name"),
+        pytest.param({"commit": THREE, "kind": "fix", "finding": "S2"}, id="a-finding-that-was-not-fixed"),
     ],
 )
 def test_a_block_that_accounts_for_a_commit_without_a_reason_cannot_be_read(after):
-    line = json.dumps({"verify": None, "rounds": [RECORD], "after": [after]})
+    refuted = {"id": "S2", "severity": "major", "outcome": "refuted", "commits": [THREE]}
+    record = RECORD | {"findings": [*RECORD["findings"], refuted]}
+    line = json.dumps({"verify": None, "rounds": [record], "after": [after]})
     with pytest.raises(ProofError):
         parse(f"<!-- compost-proof 1 {line} -->\n")
 
@@ -337,4 +370,5 @@ def test_any_text_keeps_its_words_and_gives_the_proof_back(body, words):
     proof = Proof(VERIFIED, (replace(REVIEWED, axes=AXES | {"Spec": f"failed: {words}"}),))
     written = put(body, proof)
     assert parse(written) == proof
+    assert put(written, proof) == written
     assert written.startswith(body)

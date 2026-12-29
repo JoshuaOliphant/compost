@@ -22,6 +22,10 @@ UV_LOCK = (
     '[[package]]\nname = "app"\nversion = "%s"\nsource = { editable = "." }\n\n'
     '[[package]]\nname = "x"\nversion = "%s"\nsource = { registry = "https://pypi.org/simple" }\n'
 )
+CRATE_LOCK = (
+    '[[package]]\nname = "app"\nversion = "%s"\n\n'
+    '[[package]]\nname = "serde"\nversion = "%s"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n'
+)
 VERSIONED = {
     "app/__init__.py": '"""App."""\n__version__ = "1.0.0"\n',
     "package-lock.json": LOCK % ("1.0.0", "1.0.0", "4.0.0"),
@@ -29,6 +33,8 @@ VERSIONED = {
     "Cargo.toml": CRATE % ("1.0.0", "1.0"),
     "uv.lock": UV_LOCK % ("1.0.0", "2.0"),
     "VERSION": "1.0.0\n",
+    "Cargo.lock": CRATE_LOCK % ("1.0.0", "1.0"),
+    "package.json": '{"exports": {"import": "b", "default": "a"}}\n',
 }
 
 
@@ -152,7 +158,8 @@ def test_ac2_an_incomplete_round_and_what_it_found_are_never_left_out(pull, caps
     pull.review(round=2, axes=AXES | {"Spec": "failed: the issue could not be read"}, findings=[found])
     assert run(pull) == 1
     assert capsys.readouterr().out.splitlines()[-2:] == [
-        "A review is incomplete on Spec: run compost:review again for what it read.",
+        "Still open: 2-S1 of round 2, https://linear.app/x/issue/OLI-1. Fix it or answer it, then record that round "
+        "again.",
         "Not ready: review is incomplete on Spec; review has 1 open finding",
     ]
     pull.review(
@@ -202,6 +209,8 @@ def test_ac10_a_later_fix_counts_once_its_round_is_recorded_again(pull):
         pytest.param({"pyproject.toml": PROJECT % ("1.1.0", "2.0")}, id="a-python-project"),
         pytest.param({"Cargo.toml": CRATE % ("1.1.0", "1.0")}, id="a-crate"),
         pytest.param({"uv.lock": UV_LOCK % ("1.1.0", "2.0")}, id="uvs-lock"),
+        pytest.param({"Cargo.lock": CRATE_LOCK % ("1.1.0", "1.0")}, id="a-crates-lock"),
+        pytest.param({"CHANGELOG": "1.1.0\n"}, id="a-changelog-with-no-extension"),
         pytest.param({"VERSION": "1.1.0\n"}, id="a-version-file"),
     ],
 )
@@ -220,6 +229,9 @@ def test_ac10_a_version_and_changelog_commit_still_counts(pull, files):
         pytest.param({"plugin.json": '{\n  "name": "other",\n  "version": "1.1.0"\n}\n'}, id="a-version-and-more"),
         pytest.param({"CHANGELOG.md": "# 1.1.0\n", "export.py": "print('b')\n"}, id="a-changelog-and-code"),
         pytest.param({"export.py": "print('a')\nprint('b')\n"}, id="code"),
+        pytest.param({"Cargo.lock": CRATE_LOCK % ("1.0.0", "2.0")}, id="a-dependency-in-a-crates-lock"),
+        pytest.param({"bin/changelog": "#!/bin/sh\n"}, id="a-script-called-changelog"),
+        pytest.param({"package.json": '{"exports": {"default": "a", "import": "b"}}\n'}, id="keys-in-another-order"),
         pytest.param({"src/changelog.py": "import os\n"}, id="code-named-like-a-changelog"),
         pytest.param({"changelog_parser.md": "Run this.\n"}, id="a-doc-named-like-a-changelog"),
         pytest.param({"pyproject.toml": PROJECT % ("1.0.0", "3.0")}, id="a-dependency-in-a-python-project"),
@@ -301,13 +313,63 @@ def test_ac10_a_merge_that_settles_the_version_keeps_what_the_target_changed_bes
     assert run(pull) == int(not proven)
 
 
-def test_a_file_that_is_not_utf_8_is_a_change_like_any_other(pull):
+def change_bytes(pull: Pull) -> None:
+    (pull.repo / "menu.py").write_bytes(b"# caf\xe8\n")
+
+
+def change_line_endings(pull: Pull) -> None:
+    (pull.repo / "export.py").write_bytes(b"print('a')\r\n")
+
+
+def change_mode(pull: Pull) -> None:
+    (pull.repo / "export.py").chmod(0o755)
+
+
+def run_the_changelog(pull: Pull) -> None:
+    (pull.repo / "CHANGELOG.md").chmod(0o755)
+
+
+@pytest.mark.parametrize("change", [change_bytes, change_line_endings, change_mode, run_the_changelog])
+def test_a_change_that_text_does_not_show_needs_a_round_too(pull, change):
+    (pull.repo / "menu.py").write_bytes(b"# caf\xe9\n")
+    pull.commit({}, "menu")
     pull.review()
-    (pull.repo / "menu.txt").write_bytes(b"caf\xe9\n")
-    more = pull.commit({}, "menu")
+    change(pull)
+    more = pull.commit({}, "unseen")
     pull.stamp()
     assert run(pull) == 1
     assert judge(Facts(more, False, pull.body.read_text(), ready_commits(pull))).message == f"not reviewed: {more[:7]}"
+
+
+def drop(pull: Pull) -> None:
+    run_git(pull.repo, "rm", "-q", "other.py")
+
+
+def change_picture(pull: Pull) -> None:
+    (pull.repo / "a.bin").write_bytes(b"\0theirs")
+
+
+@pytest.mark.parametrize("theirs", [drop, change_picture])
+def test_ac10_a_conflict_that_leaves_no_markers_needs_a_short_round_too(pull, theirs):
+    """Git's own merge holds one side of these, so keeping that side looks like no change to it."""
+    run_git(pull.repo, "switch", "-q", "--detach", "origin/main")
+    (pull.repo / "a.bin").write_bytes(b"\0first")
+    commit(pull.repo, {"other.py": "print('other')\n"}, "both files")
+    run_git(pull.repo, "push", "-q", "origin", "HEAD:main")
+    run_git(pull.repo, "switch", "-q", "export")
+    merge(pull)
+    (pull.repo / "a.bin").write_bytes(b"\0ours")
+    pull.commit({"other.py": "print('ours')\n"})
+    pull.review()
+    run_git(pull.repo, "switch", "-q", "--detach", "origin/main")
+    theirs(pull)
+    commit(pull.repo, {}, "on main")
+    run_git(pull.repo, "push", "-q", "origin", "HEAD:main")
+    run_git(pull.repo, "switch", "-q", "export")
+    merge(pull, {})
+    pull.stamp()
+    assert run(pull) == 1
+    assert pull.later == []
 
 
 def test_ac10_a_merge_with_any_other_conflict_settled_by_hand_needs_a_short_round(pull):
@@ -440,7 +502,11 @@ def test_an_id_two_sessions_both_used_names_two_findings(pull, two_clones, capsy
     pull.review(base=first, findings=[{"id": "1-S1", "severity": "minor", "outcome": "fixed", "commits": [more]}])
     pull.stamp()
     assert run(pull) == 1
-    assert "Not ready: review has 1 open finding" in capsys.readouterr().out
+    assert capsys.readouterr().out.splitlines()[-2:] == [
+        "Still open: 1-S1 of round 1, https://linear.app/x/issue/OLI-1. Fix it or answer it, then record that round "
+        "again.",
+        "Not ready: review has 1 open finding",
+    ]
 
 
 def test_a_session_without_the_stamp_is_not_told_to_verify_a_proven_commit_again(pull, two_clones, capsys):
@@ -458,6 +524,27 @@ def test_the_line_endings_a_browser_wrote_stay(pull):
     pull.review()
     run(pull)
     assert pull.body.read_bytes().startswith(b"Adds export.\r\n\r\nCloses #1\r\n\n<!-- compost-proof")
+
+
+def test_an_open_finding_outlives_the_commit_it_was_found_on(pull, capsys):
+    first = pull.head
+    pull.review()
+    pull.commit({"second.py": "print('second')\n"})
+    pull.review(round=2, findings=[{"id": "2-B1", "severity": "blocker", "outcome": "parked"}])
+    pull.stamp()
+    assert run(pull) == 1
+    run_git(pull.repo, "commit", "-q", "--amend", "-m", "reworded")
+    pull.stamp()
+    pull.review(base=first, round=3)
+    capsys.readouterr()
+    assert run(pull) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "Still open: 2-B1 of round 2, https://linear.app/x/issue/OLI-1. The branch no longer has that round's commits: "
+        "run compost:review on the whole branch.",
+        "Not ready: review has 1 open finding",
+    ]
+    pull.review(round=4)
+    assert run(pull) == 0
 
 
 def test_a_review_of_commits_the_branch_no_longer_has_is_not_carried(pull, capsys):
