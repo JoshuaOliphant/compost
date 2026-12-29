@@ -804,7 +804,7 @@ def test_the_commands_verify_review_and_finish_give_turn_an_unproven_branch_into
                 "whatever the size of the diff, never a line under Risk",
                 "Never write or edit the block yourself",
                 'Say "ready" of a pull request only when the last run said `Ready:` for its latest commit',
-                'the pull request stays a draft, and your report says "not ready" with what is missing',
+                'one already marked ready goes back: `gh pr ready <n> --undo`, or the GitHub tool a cloud session has), and your report says "not ready" with what is missing',
                 "go by what `ready.py` said here, and say in your report that the job didn't run",
                 "Never wait for it, rerun it or diagnose it",
                 "Call the pull request ready only as step 1 allows",
