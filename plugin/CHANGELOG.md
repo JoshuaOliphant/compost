@@ -2,6 +2,19 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.94.0] - 2026-12-29
+
+### Added
+
+- A pull request says whether compost's verify and review covered its latest commit (OLI-752, part one). Of 20 pull requests merged after Dec 23, 3 had compost's review on record.
+  - `compost:review` records each round as a git note on the commit it ended on, with `review_record.py`. Rounds add up, so reviews of each issue cover a branch once they have read all of it.
+  - `compost:finish` turns verify's stamp and those rounds into a proof block in the pull request's text, with `ready.py write`. It names what is missing instead of writing a line it has no record for. A merge of the target branch, a version and changelog commit, and a fix the review's record names may follow a review; any other commit needs a short round.
+  - `compost:setup` offers the ready check: a small GitHub job that sets the `compost/ready` status by the same rule. It blocks nothing, runs no code from the pull request, and is off until you say yes.
+
+### Changed
+
+- `compost:finish` calls a pull request ready only when `ready.py` said so of its latest commit, and otherwise leaves it a draft (OLI-755).
+
 ## [0.93.3] - 2026-12-29
 
 ### Removed

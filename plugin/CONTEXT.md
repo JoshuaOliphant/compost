@@ -178,6 +178,17 @@ reviews only the lines changed since that head and is told those rulings. `compo
 an issue at three. In code: `since` and `prior` in `review-changes.js`.
 _Avoid_: review pass, iteration.
 
+**Proof block**: the lines `compost:finish` puts in a pull request's text from verify's stamp and review's
+recorded rounds: which commit each covered, the findings by outcome, and what came after the review. A
+program reads the comment in it, a person the words under it. In code: `Proof` in `ready_rule.py`, written by
+`ready.py` alone.
+_Avoid_: proof (alone), evidence section.
+
+**Ready check**: the GitHub job a repo turns on in `compost:setup`, which compares the proof block with the
+pull request's latest commit and sets the `compost/ready` status. It shows and blocks nothing. In code:
+`ready_job.py`, by the rule in `ready_rule.py`.
+_Avoid_: ready gate, merge gate, readiness (that is the readiness record's).
+
 **Preregistration**: the file `compost:experiment` commits before an eval runs: the question, the
 decision each outcome leads to, the prediction and the claims it rests on with the evidence read for
 each (its basis), the full SHA under test, controls, n, the members of every counted set, the bars,
