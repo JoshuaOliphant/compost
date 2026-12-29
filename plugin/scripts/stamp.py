@@ -8,56 +8,18 @@
 from __future__ import annotations
 
 import argparse
-import json
-import subprocess
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
-REF = "compost-verify"
+import git_notes
+from git_notes import VERIFY, GitError
+
 NONE = "none"
-
-
-class GitError(Exception):
-    pass
-
-
-def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
-
-
-def git_lines(repo: Path, *args: str) -> list[str]:
-    """Runs a git command in `repo` and returns its stdout lines, raising GitError when it fails."""
-    ran = git(repo, *args)
-    if ran.returncode:
-        raise GitError(ran.stderr.strip())
-    return ran.stdout.splitlines()
-
-
-def commit_of(repo: Path, rev: str) -> str:
-    ran = git(repo, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}")
-    if ran.returncode:
-        raise GitError(f"{rev} is not a commit")
-    return ran.stdout.strip()
-
-
-def read(repo: Path, rev: str) -> str | None:
-    """The stamp on `rev`, or None when it has none. A note is per SHA, so a stamp on an older commit never counts."""
-    sha = commit_of(repo, rev)
-    shown = git(repo, "notes", f"--ref={REF}", "show", sha)
-    return shown.stdout.strip() or None
-
-
-def write(repo: Path, rev: str, summary: dict) -> None:
-    """Stamps `rev` with the summary plus the time it was written, replacing any stamp already there."""
-    sha = commit_of(repo, rev)
-    line = json.dumps({**summary, "time": datetime.now(timezone.utc).isoformat(timespec="seconds")})
-    git_lines(repo, "notes", f"--ref={REF}", "add", "--force", "--message", line, sha)
 
 
 def log(repo: Path, revisions: str) -> list[tuple[str, str | None]]:
     """Every commit `git rev-list <revisions>` names, newest first, with its stamp or None."""
-    return [(sha, read(repo, sha)) for sha in git_lines(repo, "rev-list", revisions)]
+    return [(sha, git_notes.read(repo, VERIFY, sha)) for sha in git_notes.git_lines(repo, "rev-list", revisions)]
 
 
 def main(argv: list[str] | None = None, out=sys.stdout) -> int:
@@ -72,16 +34,13 @@ def main(argv: list[str] | None = None, out=sys.stdout) -> int:
     repo = Path.cwd()
     try:
         if args.command == "write":
-            try:
-                summary = json.loads(args.summary)
-            except json.JSONDecodeError:
-                summary = None
-            if not isinstance(summary, dict):
+            summary = git_notes.json_object(args.summary)
+            if summary is None:
                 print("stamp.py: --json takes one JSON object", file=sys.stderr)
                 return 2
-            write(repo, args.rev, summary)
+            git_notes.write(repo, VERIFY, args.rev, summary)
         elif args.command == "show":
-            print(read(repo, args.rev) or NONE, file=out)
+            print(git_notes.read(repo, VERIFY, args.rev) or NONE, file=out)
         else:
             for sha, stamped in log(repo, args.revisions):
                 print(f"{sha[:12]} {stamped or NONE}", file=out)
