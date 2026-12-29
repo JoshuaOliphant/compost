@@ -577,6 +577,7 @@ def amended(pull: Pull) -> str:
 
 
 BLOCKER = {"id": "B1", "severity": "blocker", "outcome": "parked"}
+FIXED = BLOCKER | {"outcome": "fixed"}
 
 
 def test_an_open_finding_outlives_an_amend_made_before_any_proof_was_written(pull):
@@ -699,3 +700,56 @@ def test_ac12_check_and_the_job_give_one_answer(pull):
     run(pull)
     assert judge(Facts(pull.head, False, pull.body.read_text(), ready_commits(pull))).state is State.PROVEN
     assert run(pull, command="check") == 0
+
+
+def test_a_fix_amended_into_the_commit_it_fixes_still_needs_a_round(pull, capsys):
+    """What `--rewritten` closes is the finding. The commit holds code no round has read."""
+    first = pull.head
+    pull.review()
+    pull.commit({"second.py": "print('second')\n"})
+    found_on = pull.head
+    pull.review(base=first, round=2, findings=[BLOCKER])
+    (pull.repo / "unread.py").write_text("print('unread')\n")
+    run_git(pull.repo, "add", "unread.py")
+    last = amended(pull)
+    pull.review(found_on, "--rewritten", base=first, round=2, findings=[FIXED | {"commits": [last]}])
+    assert run(pull) == 1
+    assert f"Not ready: not reviewed: {last[:7]}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("how", ["squash", "merge"])
+def test_a_branch_started_again_after_its_merge_forgets_the_first_pull_request(pull, how):
+    pull.review(findings=[BLOCKER])
+    branch = run_git(pull.repo, "branch", "--show-current")
+    run_git(pull.repo, "switch", "-q", "--detach", "origin/main")
+    run_git(pull.repo, "merge", "-q", *(["--squash"] if how == "squash" else ["--no-ff", "--no-edit"]), branch)
+    if how == "squash":
+        run_git(pull.repo, "commit", "-qm", "the first pull request (#1)")
+    run_git(pull.repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    run_git(pull.repo, "switch", "-q", "-C", branch, "origin/main")
+    pull.commit({"next.py": "print('next')\n"})
+    pull.review(base=run_git(pull.repo, "rev-parse", "origin/main"))
+    pull.stamp()
+    assert run(pull) == 0
+    assert [one.head for one in pull.proof.rounds] == [pull.head]
+
+
+def test_a_branch_squashed_onto_its_base_keeps_what_was_open(pull):
+    pull.review(findings=[BLOCKER])
+    run_git(pull.repo, "reset", "-q", "--soft", "origin/main")
+    run_git(pull.repo, "commit", "-qm", "squashed")
+    pull.review(round=2)
+    pull.stamp()
+    assert run(pull) == 1
+    assert [one.id for held in pull.proof.rounds for one in held.blocking] == ["B1"]
+
+
+def test_a_git_that_shows_signatures_changes_nothing(pull, tmp_path):
+    header, message = run_git(pull.repo, "cat-file", "commit", "HEAD").split("\n\n", 1)
+    signed = tmp_path / "signed"
+    signed.write_text(f"{header}\ngpgsig -----BEGIN SSH SIGNATURE-----\n -----END SSH SIGNATURE-----\n\n{message}\n")
+    run_git(pull.repo, "reset", "-q", "--hard", run_git(pull.repo, "hash-object", "-t", "commit", "-w", str(signed)))
+    run_git(pull.repo, "config", "log.showSignature", "true")
+    pull.review()
+    pull.stamp()
+    assert run(pull) == 0

@@ -66,9 +66,16 @@ class Branch:
 
     @cached_property
     def former_heads(self) -> list[str]:
-        """What the branch pointed at before, newest first, as this clone remembers it."""
+        """What the branch pointed at before, newest first, as this clone remembers it. A branch started again from the
+        target after its pull request merged forgets that pull request; one squashed onto its own base doesn't."""
         name = git(self.repo, "symbolic-ref", "--quiet", "HEAD").stdout.strip()
-        return git(self.repo, "log", "--walk-reflogs", "--format=%H", name).stdout.split() if name else []
+        heads, restarted = [], None
+        for sha in git(self.repo, "rev-list", "--walk-reflogs", name).stdout.split() if name else []:
+            if built_on(self.repo, sha, self.target):
+                restarted = restarted or sha
+            elif not restarted or built_on(self.repo, restarted, sha):
+                heads.append(sha)
+        return heads
 
     def has(self, one: Round) -> bool:
         return built_on(self.repo, one.base, self.head) and built_on(self.repo, one.head, self.head)
@@ -97,11 +104,22 @@ def merges_the_target(branch: Branch, commit: Commit) -> bool:
     return all(settles_only_version(branch.repo, base, ours, theirs, commit.sha, path) for path in by_hand)
 
 
+def fixes_made(branch: Branch, proof: Proof) -> dict[str, str]:
+    """Each commit that fixes a finding, and which. It has to build on what that round read, or a later one did: an
+    amended commit holds its fix beside code no round has seen."""
+    fixes = {}
+    for at, one in enumerate(proof.rounds):
+        read = [later.head for later in proof.rounds[at:] if later in proof.complete and branch.has(later)]
+        for finding in one.findings:
+            for sha in finding.commits if finding.outcome == "fixed" else ():
+                if any(built_on(branch.repo, head, sha) for head in read):
+                    fixes[sha] = finding.id
+    return fixes
+
+
 def after(branch: Branch, proof: Proof) -> tuple[After, ...]:
     """Each commit no round read that needs no review of its own, and why. Any other is left out."""
-    fixed = [finding for one in proof.rounds for finding in one.findings if finding.outcome == "fixed"]
-    fixes = {sha: finding.id for finding in fixed for sha in finding.commits}
-    found = []
+    fixes, found = fixes_made(branch, proof), []
     for commit in unreviewed(replace(proof, after=()), branch.commits):
         if merges_the_target(branch, commit):
             found.append(After(commit.sha, Kind.MERGE))
