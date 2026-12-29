@@ -1,0 +1,23 @@
+name: compost ready check
+
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize, ready_for_review, converted_to_draft]
+
+permissions:
+  pull-requests: read
+  statuses: write
+
+jobs:
+  ready:
+    name: Say whether verify and review covered the latest commit
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set the status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context=compost/ready \
+            -f description="Trying whether this job may set a status"
