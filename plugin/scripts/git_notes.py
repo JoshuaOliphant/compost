@@ -15,7 +15,7 @@ class GitError(Exception):
 
 
 def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, errors="replace")
 
 
 def git_lines(repo: Path, *args: str) -> list[str]:

@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import ready_count
-from ready_rule import Finding, Proof, Read, Review, Verify, put
+from ready_rule import Finding, Proof, Round, Verify, put
 
 REPO = "acme/app"
 BASE, HEAD = "a" * 40, "b" * 40
@@ -17,21 +17,29 @@ AXES = {"Standards": "completed", "Spec": "completed"}
 
 def body(*findings: tuple[str, str], rounds=1) -> str:
     held = tuple(
-        Finding(str(n), severity, outcome) for n, (severity, outcome) in enumerate(findings)
+        Finding(str(n), severity, outcome, (HEAD,))
+        for n, (severity, outcome) in enumerate(findings)
     )
-    earlier = tuple(Read(f"{n:040x}", HEAD) for n in range(1, rounds))
-    return put(
-        "",
-        Proof(
-            Verify(HEAD, "1/1", "1/1", "ran"),
-            Review(BASE, HEAD, 1, "workflow", AXES, "ran", held, "", earlier),
-        ),
+    made = tuple(
+        Round(
+            BASE,
+            HEAD,
+            n,
+            "workflow",
+            AXES,
+            "ran",
+            "https://x/1",
+            f"2027-01-0{n}T10:00:00+00:00",
+            found,
+        )
+        for n, found in enumerate([held, *[()] * (rounds - 1)], 1)
     )
+    return put("", Proof(Verify(HEAD, "1/1", "1/1", "ran"), made))
 
 
 class GitHub:
     def __init__(self):
-        self.pulls, self.statuses, self.comments = [], {}, {}
+        self.pulls, self.statuses, self.comments, self.pushed = [], {}, {}, {}
 
     def merge(
         self, state="success", text: str | None = "", at="2027-01-10T10:00:00Z", **changed
@@ -53,8 +61,12 @@ class GitHub:
         held = self.statuses.setdefault(pull["head"]["sha"], [])
         held.insert(0, {"context": context, "state": state, "created_at": at})
 
-    def comment(self, pull: dict, login: str, at: str, reply_to=None) -> None:
-        said = {"user": {"login": login}, "created_at": at, "in_reply_to_id": reply_to}
+    def comment(self, pull: dict, login: str | None, at: str, reply_to=None) -> None:
+        said = {
+            "user": {"login": login} if login else None,
+            "created_at": at,
+            "in_reply_to_id": reply_to,
+        }
         self.comments.setdefault(pull["number"], []).append(said)
 
     def get(self, path: str) -> list:
@@ -64,6 +76,10 @@ class GitHub:
         if part == "pulls":
             assert "state=closed" in query
             held = self.pulls
+        elif part.endswith("/commits"):
+            number = int(part.split("/")[1])
+            head = self.pulls[number - 1]["head"]["sha"]
+            held = [{"sha": sha} for sha in [*self.pushed.get(number, []), head]]
         elif part.startswith("commits/"):
             held = self.statuses.get(part.split("/")[1], [])
         else:
@@ -91,7 +107,7 @@ def test_ac23_each_pull_request_says_what_was_proven_upheld_and_raised_later(git
         rounds=2,
     )
     pull = github.merge(text=text)
-    github.comment(pull, "linear[bot]", "2027-01-10T09:30:00Z")
+    github.comment(pull, None, "2027-01-10T09:30:00Z")
     github.comment(pull, "linear[bot]", "2027-01-10T08:30:00Z")
     github.comment(pull, "linear[bot]", "2027-01-10T09:30:00Z", reply_to=5)
     github.comment(pull, "sam", "2027-01-10T09:31:00Z")
@@ -101,6 +117,18 @@ def test_ac23_each_pull_request_says_what_was_proven_upheld_and_raised_later(git
         "Others raised 1 problems after the proof.",
         "Not due yet: 1 of 20 have merged, and the date is 2027-02-14.",
     ]
+
+
+def test_ac23_a_problem_raised_after_the_first_proof_counts_though_its_fix_was_proven_again(
+    github, capsys
+):
+    pull = github.merge()
+    github.pushed[1] = [BASE]
+    github.statuses[BASE] = [
+        {"context": "compost/ready", "state": "success", "created_at": "2027-01-10T07:00:00Z"}
+    ]
+    github.comment(pull, "linear[bot]", "2027-01-10T08:00:00Z")
+    assert github.count(capsys)[0].endswith("1 raised later")
 
 
 def test_ac23_what_counts_is_the_status_the_last_commit_had_when_it_merged(github, capsys):

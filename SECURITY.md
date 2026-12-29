@@ -112,4 +112,5 @@ signature over that exact commit, made in the last half hour, with every check g
 change only skill text, `NOTICE`, the changelog, the pins in `plugin/pile.toml` and the version. It
 always runs `main`'s own copy of the rules, in `.github/purl/`. Adding a key there, or widening what a
 signed commit may change, needs the maintainer's yes. CI's own token only reads, because the same
-agent can open pull requests here.
+agent can open pull requests here. The ready check's token also writes commit statuses, so its job
+runs nothing from the pull request, and the passkey rules don't read statuses.

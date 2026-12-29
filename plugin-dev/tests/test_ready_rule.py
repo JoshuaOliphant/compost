@@ -14,14 +14,15 @@ from ready_rule import (
     Kind,
     Proof,
     ProofError,
-    Review,
+    Round,
     State,
     Verdict,
     Verify,
+    gathered,
     judge,
     parse,
     put,
-    read_review,
+    read_round,
 )
 
 BASE, ONE, TWO, THREE, SIDE = (letter * 40 for letter in "abcde")
@@ -29,40 +30,66 @@ MAIN = "f" * 40
 LINE = [Commit(ONE, (BASE,)), Commit(TWO, (ONE,)), Commit(THREE, (TWO,))]
 AXES = {"Standards": "completed", "Spec": "completed"}
 VERIFIED = Verify(THREE, "6/6", "21/21", "ran")
-REVIEWED = Review(BASE, THREE, 1, "workflow", AXES, "ran", comment="https://linear.app/x/issue/OLI-1#comment-2")
-PROVEN = Proof(VERIFIED, REVIEWED)
+LINK = "https://linear.app/x/issue/OLI-1#comment-2"
+REVIEWED = Round(BASE, THREE, 1, "workflow", AXES, "ran", LINK, "2026-12-29T10:00:00+00:00")
+PROVEN = Proof(VERIFIED, (REVIEWED,))
 
 
 def facts(proof: Proof | None = PROVEN, *, draft=False, commits=LINE, head=THREE, **more) -> Facts:
     return Facts(head, draft, put("What it does.\n", proof) if proof else "What it does.\n", commits, **more)
 
 
-def review(**changed) -> Proof:
-    return replace(PROVEN, review=replace(REVIEWED, **changed))
+def review(after=(), **changed) -> Proof:
+    return Proof(VERIFIED, (replace(REVIEWED, **changed),), after)
 
 
 def finding(severity: str, outcome: str, name="1") -> Finding:
-    return Finding(name, severity, outcome)
+    return Finding(name, severity, outcome, (THREE,) if outcome == "fixed" else ())
+
+
+def later(hour: int, **changed) -> Round:
+    return replace(REVIEWED, time=f"2026-12-29T{hour}:00:00+00:00", **changed)
 
 
 def test_ac1_a_proof_that_covers_the_latest_commit_is_proven():
     assert judge(facts()) == Verdict(State.PROVEN, "proven: verify and review cover ddddddd")
 
 
+FAILED_SPEC = AXES | {"Spec": "failed: the reviewer did not return"}
 DAMAGED = put("", PROVEN).replace('"round": 1', '"round": 1,,')
 UNPROVEN = {
     "no-block": (facts(None), "no proof from verify or review"),
     "empty-block": (facts(Proof()), "no proof from verify or review"),
     "older-verify": (facts(replace(PROVEN, verify=replace(VERIFIED, commit=TWO))), "verify ran on an older commit"),
     "no-verify": (facts(replace(PROVEN, verify=None)), "no verify on record"),
-    "no-review": (facts(replace(PROVEN, review=None)), "no review on record"),
+    "no-review": (facts(Proof(VERIFIED)), "no review on record"),
     "failed-axis": (
-        facts(review(axes=AXES | {"Spec": "failed: the reviewer did not return"})),
+        facts(review(axes=FAILED_SPEC)),
         "review is incomplete on Spec",
     ),
     "both-axes-failed": (
         facts(review(axes={"Standards": "failed: x", "Spec": "failed: y"})),
         "review is incomplete on Standards and Spec",
+    ),
+    "last-round-failed-though-an-earlier-one-read-it-all": (
+        facts(Proof(VERIFIED, (REVIEWED, later(11, round=2, axes=FAILED_SPEC)))),
+        "review is incomplete on Spec",
+    ),
+    "failed-round-of-commits-no-other-read": (
+        facts(Proof(VERIFIED, (replace(REVIEWED, head=TWO, axes=FAILED_SPEC), later(11, base=TWO)))),
+        "review is incomplete on Spec",
+    ),
+    "open-in-an-earlier-round-under-an-id-used-again": (
+        facts(
+            Proof(
+                VERIFIED,
+                (
+                    replace(REVIEWED, findings=(finding("blocker", "open"),)),
+                    later(11, round=2, findings=(finding("minor", "refuted"),)),
+                ),
+            )
+        ),
+        "review has 1 open finding",
     ),
     "open-blocker": (facts(review(findings=(finding("blocker", "open"),))), "review has 1 open finding"),
     "parked-major-counts-as-open": (
@@ -74,7 +101,7 @@ UNPROVEN = {
     "review-that-began-partway": (facts(review(base=ONE)), "not reviewed: bbbbbbb"),
     "commits-that-could-not-be-listed": (facts(whole=False), "too many commits to check"),
     "two-gaps": (
-        facts(Proof(replace(VERIFIED, commit=ONE), None)),
+        facts(Proof(replace(VERIFIED, commit=ONE))),
         "verify ran on an older commit; no review on record",
     ),
     "damaged-block": (Facts(THREE, False, DAMAGED, LINE), "the proof block can't be read"),
@@ -107,7 +134,8 @@ def test_ac3_a_new_commit_takes_the_proof_away_until_the_block_accounts_for_it()
 
     accounted = Proof(
         replace(VERIFIED, commit=SIDE),
-        replace(REVIEWED, findings=(finding("major", "fixed"),), after=(After(SIDE, Kind.FIX, "1"),)),
+        (replace(REVIEWED, findings=(Finding("1", "major", "fixed", (SIDE,)),)),),
+        (After(SIDE, Kind.FIX, "1"),),
     )
     assert judge(replace(pushed, body=put(pushed.body, accounted))) == Verdict(
         State.PROVEN, "proven: verify and review cover eeeeeee; 1 fixed after review"
@@ -133,6 +161,28 @@ def test_ac9_a_spec_axis_with_no_spec_counts_and_the_status_says_so():
     )
 
 
+def test_rounds_of_each_part_add_up_and_a_round_run_again_makes_good_a_failed_one():
+    parts = (
+        replace(REVIEWED, head=TWO, axes=FAILED_SPEC),
+        later(11, base=TWO),
+        later(12, head=TWO, round=2),
+    )
+    assert judge(facts(Proof(VERIFIED, parts))).state is State.PROVEN
+    assert judge(facts(Proof(VERIFIED, parts[1:2]))).message == "not reviewed: bbbbbbb and 1 more"
+
+
+def test_a_round_recorded_again_updates_what_it_names_whatever_order_the_records_come_in():
+    first = replace(REVIEWED, findings=(finding("major", "open"), finding("major", "open", "2")))
+    again = later(11, findings=(finding("major", "fixed"),))
+    other = later(12, round=2, findings=(finding("major", "parked"),))
+    for records in ([first, again, other], [other, again, first], [again, first, other, first]):
+        held = gathered(records)
+        assert [one.round for one in held] == [1, 2]
+        assert {one.id: one.outcome for one in held[0].findings} == {"1": "fixed", "2": "open"}
+        assert held[1] == other
+        assert gathered([*held, *records]) == held
+
+
 @pytest.mark.parametrize(
     "harmless", [finding("minor", "open"), finding("blocker", "refuted"), finding("blocker", "fixed")]
 )
@@ -151,17 +201,8 @@ def test_a_minor_a_refuted_or_a_fixed_finding_keeps_nothing_back(harmless):
     ],
 )
 def test_the_longest_message_fits_in_a_status_description(axes, ending):
-    long = facts(
-        Proof(
-            replace(VERIFIED, commit=ONE),
-            replace(
-                REVIEWED,
-                head=ONE,
-                axes=axes,
-                findings=tuple(finding("major", "open", str(n)) for n in range(1200)),
-            ),
-        )
-    )
+    found = tuple(finding("major", "open", str(n)) for n in range(1200))
+    long = facts(Proof(replace(VERIFIED, commit=ONE), (replace(REVIEWED, head=ONE, axes=axes, findings=found),)))
     message = judge(replace(long, commits=[*LINE, *(Commit(f"{n:040x}", (THREE,)) for n in range(247))])).message
     assert message.endswith(ending)
     assert len(message) <= 140
@@ -174,14 +215,15 @@ RECORD = {
     "path": "by hand",
     "axes": AXES,
     "built_in": "ran",
+    "comment": LINK,
+    "time": "2026-12-29T10:00:00.5+00:00",
     "findings": [{"id": "S1", "severity": "major", "outcome": "fixed", "commits": [THREE]}],
 }
 
 
-def test_a_review_record_reads_back_whole():
-    assert read_review(RECORD) == Review(
-        BASE, TWO, 2, "by hand", AXES, "ran", (Finding("S1", "major", "fixed", (THREE,)),)
-    )
+def test_a_round_reads_back_whole():
+    found = (Finding("S1", "major", "fixed", (THREE,)),)
+    assert read_round(RECORD) == Round(BASE, TWO, 2, "by hand", AXES, "ran", LINK, RECORD["time"], found)
 
 
 @pytest.mark.parametrize(
@@ -195,47 +237,61 @@ def test_a_review_record_reads_back_whole():
         ({"axes": "both"}, "axes must be an object"),
         ({"round": True}, "round must be"),
         ({"axes": {"Standards": "completed"}}, "axes must name Standards and Spec"),
-        ({"axes": AXES | {"Spec": "failed"}}, "Spec must be completed, or"),
-        ({"axes": AXES | {"Spec": 1}}, "Spec must be completed, or"),
+        ({"axes": AXES | {"Spec": "failed"}}, "Spec must be .completed."),
+        ({"axes": AXES | {"Spec": "failed: "}}, "Spec must be .completed."),
+        ({"axes": AXES | {"Spec": 1}}, "Spec must be .completed."),
+        ({"axes": AXES | {"Spec": "skipped: ran out of time"}}, "Spec must be .completed."),
+        ({"axes": AXES | {"Standards": "skipped: no spec found"}}, "Standards must be .completed."),
         ({"built_in": " "}, "built_in must be text"),
-        ({"comment": 5}, "comment must be a link"),
+        ({"comment": ""}, "comment must be text"),
+        ({"time": "yesterday"}, "time must be"),
+        ({"time": "2026-12-29T10:00:00"}, "time must be"),
         ({"findings": "none"}, "findings must be a list"),
         ({"findings": [{"id": "S 1", "severity": "major", "outcome": "fixed"}]}, "a finding's id"),
         ({"findings": [{"id": "1", "severity": "huge", "outcome": "fixed"}]}, "finding 1: severity"),
         ({"findings": [{"id": "1", "severity": "major", "outcome": "ignored"}]}, "finding 1: outcome"),
         ({"findings": [{"id": "1", "severity": "major", "outcome": "fixed", "commits": "x"}]}, "finding 1: commits"),
+        ({"findings": [{"id": "1", "severity": "major", "outcome": "fixed"}]}, "finding 1: a fixed one must name"),
         ({"findings": [{"id": "1", "severity": "minor", "outcome": "open"}] * 2}, "two findings share an id"),
-        ({"earlier": [[BASE, ONE]]}, "earlier must be a list of objects"),
-        ({"earlier": [{"base": BASE}]}, "head must be a full commit SHA"),
-        ({"after": [{"commit": THREE, "kind": "tidy"}]}, "a later commit's kind"),
-        ({"after": [{"commit": THREE, "kind": "fix", "finding": "S9"}]}, "a fix must name a finding"),
     ],
 )
 def test_a_record_that_lacks_what_it_must_hold_is_refused(changed, problem):
     with pytest.raises(ProofError, match=problem):
-        read_review(RECORD | changed)
+        read_round(RECORD | changed)
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        pytest.param({"commit": THREE, "kind": "tidy"}, id="unknown-kind"),
+        pytest.param({"commit": THREE, "kind": "fix", "finding": "S9"}, id="no-such-finding"),
+        pytest.param({"commit": SIDE, "kind": "fix", "finding": "S1"}, id="a-commit-the-finding-does-not-name"),
+    ],
+)
+def test_a_block_that_accounts_for_a_commit_without_a_reason_cannot_be_read(after):
+    line = json.dumps({"verify": None, "rounds": [RECORD], "after": [after]})
+    with pytest.raises(ProofError):
+        parse(f"<!-- compost-proof 1 {line} -->\n")
 
 
 def test_the_block_says_the_same_in_words():
     said = put(
         "",
-        Proof(
-            VERIFIED,
-            replace(
-                REVIEWED,
-                axes=AXES | {"Spec": "skipped: no spec found"},
-                findings=(finding("major", "fixed"), finding("minor", "refuted", "2")),
-                after=(After(ONE, Kind.MERGE), After(TWO, Kind.VERSION), After(THREE, Kind.FIX, "1")),
-            ),
+        review(
+            (After(ONE, Kind.MERGE), After(TWO, Kind.VERSION), After(THREE, Kind.FIX, "1")),
+            axes=AXES | {"Spec": "skipped: no spec found"},
+            findings=(finding("major", "fixed"), finding("minor", "refuted", "2")),
         ),
     )
-    assert "- Verify passed on ddddddd: gates 6/6, criteria 21/21, proof level ran." in said
     assert (
-        "- Review round 1 (workflow) covered ddddddd. Findings: 1 fixed, 1 refuted. Spec skipped: no spec found. "
+        "**Proof**\n\n"
+        "- Verify passed on ddddddd: gates 6/6, criteria 21/21, proof level ran.\n"
+        "- Review round 1 (workflow) read up to ddddddd. Findings: 1 fixed, 1 refuted. Spec skipped: no spec found. "
         "[Its comment](https://linear.app/x/issue/OLI-1#comment-2).\n"
-        "  - After it, bbbbbbb: a merge of the target branch.\n"
-        "  - After it, ccccccc: only the version and the changelog.\n"
-        "  - After it, ddddddd: a fix for finding 1.\n"
+        "- After the review, bbbbbbb: a merge of the target branch.\n"
+        "- After the review, ccccccc: only the version and the changelog.\n"
+        "- After the review, ddddddd: a fix for finding 1.\n"
+        "<!-- /compost-proof -->\n"
     ) in said
 
 
@@ -258,6 +314,11 @@ FENCED = "```\n<!-- compost-proof 1 { } -->\n```\n"
         pytest.param(
             "Goal\n<!-- compost-proof 1 {cut\nCloses #1\n", "Goal\n{}Closes #1\n", id="a-cut-block-loses-one-line"
         ),
+        pytest.param(
+            f"Goal\n{put('', PROVEN).replace('<!-- /compost-proof -->', '')}Closes #1\n",
+            "Goal\n{}\nCloses #1\n",
+            id="a-block-that-lost-its-last-line-leaves-no-words-behind",
+        ),
     ],
 )
 def test_ac6_writing_the_proof_leaves_the_rest_of_the_text_alone(before, after):
@@ -273,7 +334,7 @@ def test_a_proof_is_not_hidden_in_a_fence_nobody_closed():
 
 @given(st.text(alphabet=st.characters(blacklist_categories=["Cs"], blacklist_characters="`~")), st.text(min_size=1))
 def test_any_text_keeps_its_words_and_gives_the_proof_back(body, words):
-    proof = Proof(VERIFIED, replace(REVIEWED, axes=AXES | {"Spec": f"skipped: {json.dumps(words)}"}))
+    proof = Proof(VERIFIED, (replace(REVIEWED, axes=AXES | {"Spec": f"failed: {words}"}),))
     written = put(body, proof)
     assert parse(written) == proof
     assert written.startswith(body)

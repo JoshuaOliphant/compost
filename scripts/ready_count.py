@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin" / "scripts"))
 
-from ready_rule import CONTEXT, ProofError, State, parse
+from ready_rule import CONTEXT, ProofError, State, outside, parse
 
 DUE = date(2027, 2, 14)
 ENOUGH, TOO_FEW = 20, 10
@@ -35,7 +35,7 @@ Get = Callable[[str], list]
 @dataclass(frozen=True)
 class Merged:
     """One merged pull request: whether it was proven when it merged, the blockers and majors compost's review upheld on
-    it, the rounds that took, and the problems anyone else raised once it was proven."""
+    it, the rounds that took, and the problems anyone else raised once it was first proven."""
 
     name: str
     proven: bool
@@ -60,40 +60,56 @@ def pages(get: Get, path: str) -> list[dict]:
 
 
 def ours(pull: dict, repo: str, since: str) -> bool:
-    """Whether the check judged this pull request: merged since it was on, and neither a fork's nor a bot's."""
-    home = (pull["head"]["repo"] or {}).get("full_name")
-    return (pull["merged_at"] or "") >= since and home == repo and pull["user"]["type"] != "Bot"
+    """Whether the check judged this pull request: it merged since the check was on, and gets a status."""
+    return (pull["merged_at"] or "") >= since and not outside(pull, repo)
+
+
+def statuses(get: Get, repo: str, commit: str, until: str) -> list[tuple[str, str]]:
+    """When the check set each status on `commit` up to `until`, and which, oldest first."""
+    return sorted(
+        (one["created_at"], one["state"])
+        for one in pages(get, f"{repo}/commits/{commit}/statuses")
+        if one["context"] == CONTEXT and one["created_at"] <= until
+    )
+
+
+def author(held: dict) -> str:
+    # GitHub leaves out the author when an account was deleted.
+    return (held["user"] or {}).get("login", "")
 
 
 def read(get: Get, repo: str, pull: dict) -> Merged:
     number, merged_at = pull["number"], pull["merged_at"]
-    set_on_head = pages(get, f"{repo}/commits/{pull['head']['sha']}/statuses")
-    ready = sorted(
-        (one["created_at"], one["state"])
-        for one in set_on_head
-        if one["context"] == CONTEXT and one["created_at"] <= merged_at
-    )
-    proven_at = next((at for at, state in ready if state == State.PROVEN), None)
-    comments = pages(get, f"{repo}/pulls/{number}/comments") if proven_at else []
+    at_merge = statuses(get, repo, pull["head"]["sha"], merged_at)
+    pushed = [one["sha"] for one in pages(get, f"{repo}/pulls/{number}/commits")]
+    proven = [
+        at
+        for sha in pushed
+        for at, state in statuses(get, repo, sha, merged_at)
+        if state == State.PROVEN
+    ]
+    comments = pages(get, f"{repo}/pulls/{number}/comments") if proven else []
     raised = [
         one
         for one in comments
         if not one.get("in_reply_to_id")
-        and one["user"]["login"] != pull["user"]["login"]
-        and one["created_at"] > (proven_at or "")
+        and author(one) != author(pull)
+        and one["created_at"] > min(proven)
     ]
     try:
         proof = parse(pull["body"] or "")
     except ProofError:
         proof = None
-    review = proof and proof.review
+    rounds = proof.rounds if proof else ()
     return Merged(
         name=f"{repo}#{number}",
-        proven=bool(ready) and ready[-1][1] == State.PROVEN,
-        upheld=sum(one.severity != "minor" and one.outcome != "refuted" for one in review.findings)
-        if review
-        else 0,
-        rounds=len(review.reads) if review else 0,
+        proven=bool(at_merge) and at_merge[-1][1] == State.PROVEN,
+        upheld=sum(
+            one.severity != "minor" and one.outcome != "refuted"
+            for held in rounds
+            for one in held.findings
+        ),
+        rounds=len(rounds),
         raised_later=len(raised),
     )
 

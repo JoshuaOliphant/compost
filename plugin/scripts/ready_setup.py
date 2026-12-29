@@ -25,15 +25,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import gate_record
+from casetools.at_commit import FULL_SHA
 from ready_rule import CONTEXT
-from tracker import TrackerError, repo_of, run_command
+from tracker import TrackerError, remotes_of, repo_of, run_command
 
 Run = Callable[[list[str]], str]
 LIMIT, ON, DECLINED = "Ready check", "on", "declined"
 WORKFLOW = Path(".github/workflows/compost-ready.yml")
 TEMPLATE = Path(__file__).resolve().parents[1] / "skills" / "setup" / "references" / "ready-workflow.yml"
 COMPOST = "https://github.com/JoshuaOliphant/compost"
-PIN = re.compile(r'COMPOST: "([0-9a-f]{40})"')
+PIN = re.compile(rf'COMPOST: "({FULL_SHA.pattern})"')
 INSTRUCTIONS = ("AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", ".claude/AGENTS.md")
 SKILLS_BLOCK = "## Agent skills"
 LINE = (
@@ -53,7 +54,7 @@ class SetupError(Exception):
 
 def newest(run: Run) -> str:
     """compost's newest commit on its main branch."""
-    found = re.match(r"[0-9a-f]{40}\t", run(["git", "ls-remote", COMPOST, "refs/heads/main"]))
+    found = re.match(rf"{FULL_SHA.pattern}\t", run(["git", "ls-remote", COMPOST, "refs/heads/main"]))
     if not found:
         raise SetupError(f"could not read the newest commit of {COMPOST}")
     return found.group().strip()
@@ -88,7 +89,7 @@ def report(repo: Path, run: Run, now: datetime) -> str:
         return f"{LIMIT}: on, settled. {runs}{', the newest.' if held == latest else f'; `answer yes` puts it at {latest[:7]}.'}"
     if answer:
         return f"{LIMIT}: {answer}, settled."
-    origin = run(["git", "remote", "-v"]).partition("origin\t")[2].split(" ", 1)[0]
+    origin = remotes_of(run).get("origin", "")
     name = repo_of(origin)
     if not name or "github.com" not in origin:
         return f"{LIMIT}: not offered. It needs a repo on GitHub."
@@ -103,16 +104,23 @@ def report(repo: Path, run: Run, now: datetime) -> str:
 def instructions(repo: Path) -> Path:
     for name in INSTRUCTIONS:
         path = repo / name
-        if path.is_file() and SKILLS_BLOCK in path.read_text().splitlines():
+        if path.is_file() and SKILLS_BLOCK in headings(path.read_text()):
             return path
     raise SetupError(f"no instructions file here has a `{SKILLS_BLOCK}` block; write that first")
 
 
+def headings(text: str) -> list[str]:
+    """Each line of `text` that starts a section, and "" for every other one, those in a code fence included."""
+    return [line.rstrip() if prose and line.startswith("## ") else "" for line, prose in gate_record.prose_lines(text)]
+
+
 def with_line(text: str) -> str:
     """`text` with the check's entry last in its Agent skills block."""
-    before, block = text.split(f"{SKILLS_BLOCK}\n", 1)
-    held, *rest = re.split(r"^(?=## )", block, maxsplit=1, flags=re.MULTILINE)
-    return "".join([before, f"{SKILLS_BLOCK}\n", held.rstrip("\n"), "\n", ENTRY, *(["\n", *rest] if rest else [])])
+    lines, starts = text.splitlines(keepends=True), headings(text)
+    block = starts.index(SKILLS_BLOCK)
+    end = next((at for at in range(block + 1, len(lines)) if starts[at]), len(lines))
+    held, rest = "".join(lines[:end]).rstrip("\n"), "".join(lines[end:])
+    return f"{held}\n{ENTRY}{chr(10) if rest else ''}{rest}"
 
 
 def apply(repo: Path, yes: bool, run: Run) -> str:

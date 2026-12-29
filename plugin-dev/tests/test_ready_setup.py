@@ -123,6 +123,22 @@ def test_the_entry_goes_last_when_the_block_ends_the_file(repo):
     assert repo.text("CLAUDE.md").endswith("In the core docs.\n" + ready_setup.ENTRY)
 
 
+FENCED = "```bash\n## Agent skills\n## start it\n```\n"
+
+
+def test_a_heading_shown_in_a_code_fence_is_not_taken_for_the_block(repo):
+    before, after = f"# App\n\n{FENCED}\n## Agent skills\n\n{FENCED}", "\n## Tests\n\nRun them.\n"
+    (repo.path / "AGENTS.md").write_text(before + after)
+    repo.cli("answer", "yes")
+    assert repo.text("AGENTS.md") == before + ready_setup.ENTRY + after
+
+
+def test_origin_is_the_remote_of_that_name(repo, capsys):
+    run_git(repo.path, "remote", "add", "backup-origin", "git@github.com:other/mirror.git")
+    assert repo.cli("report") == 0
+    assert "The repo is public" in capsys.readouterr().out
+
+
 def test_ac18_a_second_yes_moves_the_job_to_the_newest_commit_and_adds_nothing_twice(repo, capsys):
     repo.newest = f"{OLD}\trefs/heads/main\n"
     repo.cli("answer", "yes")

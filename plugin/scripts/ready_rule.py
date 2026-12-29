@@ -4,19 +4,23 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime
 from enum import Enum
 
+from casetools.at_commit import FULL_SHA
 from gate_record import prose_lines
 
 CONTEXT = "compost/ready"
 FORMAT = 1
 OPENS, CLOSES = "<!-- compost-proof", "<!-- /compost-proof -->"
+TITLE, VERIFIED, REVIEWED, FOLLOWED = "**Proof**", "- Verify passed on ", "- Review round ", "- After the review, "
 BLOCK = re.compile(r"<!-- compost-proof (\d+) (\{.*\}) -->\s*")
-SHA = re.compile(r"[0-9a-f]{40}")
 FINDING_ID = re.compile(r"[\w.-]{1,20}")
 AXES = ("Standards", "Spec")
-COMPLETED, SKIPPED, FAILED = "completed", "skipped", "failed"
+COMPLETED, NO_SPEC, FAILED = "completed", "skipped: no spec found", "failed: "
+AXIS_WORDS = f'{{}} must be "{COMPLETED}", "{FAILED}<why>", or for Spec "{NO_SPEC}"'
 SEVERITIES = ("blocker", "major", "minor")
 OUTCOMES = ("fixed", "refuted", "parked", "open")
 PATHS = ("workflow", "by hand")
@@ -68,27 +72,9 @@ class Finding:
 
 
 @dataclass(frozen=True)
-class After:
-    """A commit that came after the reviewed one, and why the review still counts."""
-
-    commit: str
-    kind: Kind
-    finding: str = ""
-
-
-@dataclass(frozen=True)
-class Read:
-    """What one round read: the commits `head` has and `base` lacks. `comment` links what it said."""
-
-    base: str
-    head: str
-    comment: str = ""
-
-
-@dataclass(frozen=True)
-class Review:
-    """One round, which read what `head` has and `base` lacks, or several joined: then `earlier` holds what the rounds
-    before the last one read, and `findings` is every round's."""
+class Round:
+    """One review round: what it read, which is what `head` has and `base` lacks, and what it found. `time` is when it
+    was recorded, and `comment` links what it said."""
 
     base: str
     head: str
@@ -96,25 +82,36 @@ class Review:
     path: str
     axes: dict[str, str]
     built_in: str
+    comment: str
+    time: str
     findings: tuple[Finding, ...] = ()
-    comment: str = ""
-    earlier: tuple[Read, ...] = ()
-    after: tuple[After, ...] = ()
 
     @property
     def failed(self) -> list[str]:
         return [axis for axis in AXES if self.axes[axis].startswith(FAILED)]
 
     @property
-    def reads(self) -> tuple[Read, ...]:
-        """What each complete round read, this one last."""
-        return self.earlier if self.failed else (*self.earlier, Read(self.base, self.head, self.comment))
+    def name(self) -> tuple[str, str, int, str]:
+        """What stays the same when a round is recorded again."""
+        return self.base, self.head, self.round, self.comment
+
+
+@dataclass(frozen=True)
+class After:
+    """A commit no round read, and why it needs no review of its own."""
+
+    commit: str
+    kind: Kind
+    finding: str = ""
 
 
 @dataclass(frozen=True)
 class Proof:
+    """`rounds` is in the order they were recorded."""
+
     verify: Verify | None = None
-    review: Review | None = None
+    rounds: tuple[Round, ...] = ()
+    after: tuple[After, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -153,7 +150,7 @@ def mapping(value: object, name: str) -> dict:
 
 def sha(data: dict, name: str) -> str:
     value = data.get(name)
-    need(isinstance(value, str) and bool(SHA.fullmatch(value)), f"{name} must be a full commit SHA")
+    need(isinstance(value, str) and bool(FULL_SHA.fullmatch(value)), f"{name} must be a full commit SHA")
     return str(value)
 
 
@@ -163,20 +160,10 @@ def text(data: dict, name: str) -> str:
     return str(value)
 
 
-def link(data: dict) -> str:
-    value = data.get("comment", "")
-    need(isinstance(value, str), "comment must be a link")
-    return str(value)
-
-
 def items(data: dict, name: str) -> list[dict]:
     value = data.get(name, [])
     need(isinstance(value, list) and all(isinstance(item, dict) for item in value), f"{name} must be a list of objects")
     return value
-
-
-def read_range(data: dict) -> Read:
-    return Read(sha(data, "base"), sha(data, "head"), link(data))
 
 
 def read_verify(record: object) -> Verify:
@@ -191,57 +178,75 @@ def read_finding(data: dict) -> Finding:
     need(outcome in OUTCOMES, f"finding {name}: outcome must be one of {', '.join(OUTCOMES)}")
     commits = data.get("commits", [])
     need(isinstance(commits, list), f"finding {name}: commits must be a list")
+    need(outcome != "fixed" or bool(commits), f"finding {name}: a fixed one must name the commits that fixed it")
     return Finding(str(name), str(severity), str(outcome), tuple(sha({"commit": one}, "commit") for one in commits))
 
 
-def read_after(data: dict, findings: set[str]) -> After:
-    kind = data.get("kind")
-    need(
-        kind in [known.value for known in Kind],
-        f"a later commit's kind must be one of {', '.join(k.value for k in Kind)}",
-    )
-    found = data.get("finding", "")
-    need(kind != Kind.FIX or found in findings, "a fix must name a finding in the record")
-    return After(sha(data, "commit"), Kind(kind), found if kind == Kind.FIX else "")
-
-
-def read_review(record: object) -> Review:
-    data = mapping(record, "review")
+def read_round(record: object) -> Round:
+    data = mapping(record, "a review round")
     axes = mapping(data.get("axes"), "axes")
     need(set(axes) == set(AXES), f"axes must name {' and '.join(AXES)}")
     for axis, status in axes.items():
-        ran = isinstance(status, str) and (status == COMPLETED or re.fullmatch(rf"({SKIPPED}|{FAILED}): .+", status))
-        need(bool(ran), f"{axis} must be {COMPLETED}, or {SKIPPED} or {FAILED} with a reason after a colon")
+        failed = isinstance(status, str) and status.startswith(FAILED) and status != FAILED
+        need(failed or status == COMPLETED or (axis, status) == ("Spec", NO_SPEC), AXIS_WORDS.format(axis))
     count = data.get("round")
     if type(count) is not int or count < 1:
         raise ProofError("round must be a number from 1 up")
     need(data.get("path") in PATHS, f"path must be one of {', '.join(PATHS)}")
     findings = tuple(read_finding(item) for item in items(data, "findings"))
-    ids = {finding.id for finding in findings}
-    need(len(ids) == len(findings), "two findings share an id")
-    return Review(
+    need(len({finding.id for finding in findings}) == len(findings), "two findings share an id")
+    return Round(
         base=sha(data, "base"),
         head=sha(data, "head"),
         round=count,
         path=str(data["path"]),
         axes=axes,
         built_in=text(data, "built_in"),
+        comment=text(data, "comment"),
+        time=moment(data),
         findings=findings,
-        comment=link(data),
-        earlier=tuple(read_range(item) for item in items(data, "earlier")),
-        after=tuple(read_after(item, ids) for item in items(data, "after")),
     )
 
 
-def joined(before: Review | None, now: Review) -> Review:
-    """`now` with what the rounds before it read and found. A finding `now` names again has the outcome `now` gives."""
-    if before is None:
-        return now
-    named = {finding.id for finding in now.findings}
-    kept = tuple(finding for finding in before.findings if finding.id not in named)
-    others = {(one.base, one.head): one for one in before.reads + now.earlier}
-    others.pop((now.base, now.head), None)
-    return replace(now, earlier=tuple(others.values()), findings=kept + now.findings)
+def moment(data: dict) -> str:
+    value = text(data, "time")
+    try:
+        aware = datetime.fromisoformat(value).utcoffset() is not None
+    except ValueError:
+        aware = False
+    need(aware, "time must be a date and time with its offset")
+    return value
+
+
+def read_after(data: dict, rounds: tuple[Round, ...]) -> After:
+    kinds = [known.value for known in Kind]
+    need(data.get("kind") in kinds, f"a later commit's kind must be one of {', '.join(kinds)}")
+    commit, kind = sha(data, "commit"), Kind(data["kind"])
+    if kind != Kind.FIX:
+        return After(commit, kind)
+    named = [one for held in rounds for one in held.findings if one.id == data.get("finding")]
+    need(any(commit in one.commits for one in named), "a fix must be one its finding's record names")
+    return After(commit, kind, named[0].id)
+
+
+def read_proof(record: object) -> Proof:
+    data = mapping(record, "the proof")
+    verify, rounds = data.get("verify"), gathered(read_round(item) for item in items(data, "rounds"))
+    return Proof(
+        verify and read_verify(verify), rounds, tuple(read_after(item, rounds) for item in items(data, "after"))
+    )
+
+
+def gathered(records: Iterable[Round]) -> tuple[Round, ...]:
+    """Each round once, in the order they were recorded. One recorded again keeps the findings the later record leaves
+    out, and takes its word on the others."""
+    rounds: dict[tuple, Round] = {}
+    for now in sorted(records, key=lambda one: datetime.fromisoformat(one.time)):
+        before = rounds.pop(now.name, now)
+        named = {finding.id for finding in now.findings}
+        kept = tuple(finding for finding in before.findings if finding.id not in named)
+        rounds[now.name] = replace(now, findings=kept + now.findings)
+    return tuple(rounds.values())
 
 
 def openings(body: str) -> list[int]:
@@ -264,8 +269,7 @@ def parse(body: str) -> Proof | None:
         data = None
     if data is None:
         raise ProofError("the proof block's first line is damaged")
-    verify, review = data.get("verify"), data.get("review")
-    return Proof(verify and read_verify(verify), review and read_review(review))
+    return read_proof(data)
 
 
 def put(body: str, proof: Proof) -> str:
@@ -273,9 +277,7 @@ def put(body: str, proof: Proof) -> str:
     lines = [line for line, _ in prose_lines(body)]
     found = openings(body)
     for start in reversed(found):
-        ends = (at for at in range(start + 1, len(lines)) if lines[at].startswith((CLOSES, OPENS)))
-        end = next(ends, start)
-        del lines[start : end + 1 if lines[end].startswith(CLOSES) else start + 1]
+        del lines[start : block_end(lines, start)]
     if found:
         lines.insert(found[0], block_text(proof))
     else:
@@ -286,35 +288,42 @@ def put(body: str, proof: Proof) -> str:
     return written
 
 
+def block_end(lines: list[str], start: int) -> int:
+    """The line after the block that opens at `start`. One that lost its closing line ends with the last line that
+    `block_text` writes."""
+    end = start + 1
+    for at in range(start + 1, len(lines)):
+        if lines[at].startswith(CLOSES):
+            return at + 1
+        if lines[at].startswith((TITLE, VERIFIED, REVIEWED, FOLLOWED)):
+            end = at + 1
+        elif lines[at].strip():
+            break
+    return end
+
+
 def block_text(proof: Proof) -> str:
     """The block: one line for a program inside a comment, and the same facts in words under it."""
-    held = {name: asdict(part) for name, part in (("verify", proof.verify), ("review", proof.review)) if part}
     # An angle bracket in a value could end the comment early.
-    line = json.dumps(held).replace("<", "\\u003c").replace(">", "\\u003e")
+    line = json.dumps(asdict(proof)).replace("<", "\\u003c").replace(">", "\\u003e")
     said = [
         *([verify_words(proof.verify)] if proof.verify else []),
-        *([review_words(proof.review)] if proof.review else []),
+        *map(round_words, proof.rounds),
+        *(f"{FOLLOWED}{one.commit[:7]}: {after_words(one)}." for one in proof.after),
     ]
-    return "\n".join([f"{OPENS} {FORMAT} {line} -->", "**Proof**", "", *said, CLOSES, ""])
+    return "\n".join([f"{OPENS} {FORMAT} {line} -->", TITLE, "", *said, CLOSES, ""])
 
 
 def verify_words(verify: Verify) -> str:
-    return f"- Verify passed on {verify.commit[:7]}: gates {verify.gates}, criteria {verify.ac}, proof level {verify.rung}."
+    return f"{VERIFIED}{verify.commit[:7]}: gates {verify.gates}, criteria {verify.ac}, proof level {verify.rung}."
 
 
-def comment_link(one: Review | Read) -> str:
-    return f" [Its comment]({one.comment})." if one.comment else ""
-
-
-def review_words(review: Review) -> str:
-    counts = [(outcome, sum(finding.outcome == outcome for finding in review.findings)) for outcome in OUTCOMES]
+def round_words(one: Round) -> str:
+    counts = [(outcome, sum(finding.outcome == outcome for finding in one.findings)) for outcome in OUTCOMES]
     found = ", ".join(f"{count} {outcome}" for outcome, count in counts if count) or "none"
-    axes = "".join(f" {axis} {review.axes[axis]}." for axis in AXES if review.axes[axis] != COMPLETED)
-    before = "".join(
-        f"\n  - Before it, a round read up to {one.head[:7]}.{comment_link(one)}" for one in review.earlier
-    )
-    later = "".join(f"\n  - After it, {one.commit[:7]}: {after_words(one)}." for one in review.after)
-    return f"- Review round {review.round} ({review.path}) covered {review.head[:7]}. Findings: {found}.{axes}{comment_link(review)}{before}{later}"
+    axes = "".join(f" {axis} {one.axes[axis]}." for axis in AXES if one.axes[axis] != COMPLETED)
+    read = f"{REVIEWED}{one.round} ({one.path}) read up to {one.head[:7]}"
+    return f"{read}. Findings: {found}.{axes} [Its comment]({one.comment})."
 
 
 def after_words(after: After) -> str:
@@ -334,19 +343,19 @@ def judge(facts: Facts) -> Verdict:
     except ProofError:
         gaps = ["the proof block can't be read"]
     else:
-        if proof is None or not (proof.verify or proof.review):
+        if proof is None or not (proof.verify or proof.rounds):
             gaps = ["no proof from verify or review"]
         else:
-            gaps = [*verify_gaps(proof.verify, facts), *review_gaps(proof.review, facts)]
-            if not gaps and proof.review:
-                return Verdict(State.PROVEN, proven_words(proof.review, facts))
+            gaps = [*verify_gaps(proof.verify, facts), *review_gaps(proof, facts)]
+            if not gaps:
+                return Verdict(State.PROVEN, proven_words(proof, facts))
     return Verdict(State.WAITING if facts.draft else State.MISSING, "; ".join(gaps))
 
 
-def proven_words(review: Review, facts: Facts) -> str:
-    fixes = sum(one.kind == Kind.FIX for one in review.after)
+def proven_words(proof: Proof, facts: Facts) -> str:
+    fixes = sum(one.kind == Kind.FIX for one in proof.after)
     notes = [
-        *(["no spec to compare with"] if review.axes["Spec"].startswith(SKIPPED) else []),
+        *(["no spec to compare with"] if any(one.axes["Spec"] == NO_SPEC for one in proof.rounds) else []),
         *([f"{fixes} fixed after review"] if fixes else []),
     ]
     return "; ".join([f"proven: verify and review cover {facts.head[:7]}", *notes])
@@ -358,32 +367,51 @@ def verify_gaps(verify: Verify | None, facts: Facts) -> list[str]:
     return [] if verify.commit == facts.head else ["verify ran on an older commit"]
 
 
-def review_gaps(review: Review | None, facts: Facts) -> list[str]:
-    if not review:
+def review_gaps(proof: Proof, facts: Facts) -> list[str]:
+    if not proof.rounds:
         return ["no review on record"]
-    gaps = [f"review is incomplete on {' and '.join(review.failed)}"] if review.failed else []
-    if still_open := sum(finding.blocks for finding in review.findings):
+    missed = unreviewed(proof, facts.commits)
+    failed = incomplete(proof, missed, facts.commits)
+    gaps = [f"review is incomplete on {' and '.join(failed)}"] if failed else []
+    if still_open := sum(finding.blocks for one in proof.rounds for finding in one.findings):
         gaps.append(f"review has {still_open} open finding{'s' if still_open > 1 else ''}")
     if not facts.whole:
         gaps.append("too many commits to check")
-    elif not review.failed and (missed := unreviewed(review, facts.commits)):
+    elif missed and not failed:
         more = f" and {len(missed) - 1} more" if len(missed) > 1 else ""
         gaps.append(f"not reviewed: {missed[0].sha[:7]}{more}")
     return gaps
 
 
-def unreviewed(review: Review, commits: list[Commit]) -> list[Commit]:
-    """The pull request's commits that no round read and the review doesn't account for. A round that began partway leaves
-    the commits before its base unread, and one that ended on a commit the branch no longer has read none of it."""
-    graph = {commit.sha: commit for commit in commits}
-    covered = set().union(*(behind(one.head, graph) - behind(one.base, graph) for one in review.reads))
-    listed = {one.commit: one.kind for one in review.after}
+def incomplete(proof: Proof, missed: list[Commit], commits: list[Commit]) -> list[str]:
+    """The axes that failed in the last round, or in one that read commits no complete round did."""
+    lacking = {commit.sha for commit in missed}
+    failed = {
+        axis
+        for one in proof.rounds
+        if one is proof.rounds[-1] or lacking & read_by([one], commits)
+        for axis in one.failed
+    }
+    return [axis for axis in AXES if axis in failed]
+
+
+def unreviewed(proof: Proof, commits: list[Commit]) -> list[Commit]:
+    """The pull request's commits that no complete round read and the proof doesn't account for. A round that began
+    partway leaves the commits before its base unread, and one that ended on a commit the branch no longer has read
+    none of it."""
+    covered = read_by([one for one in proof.rounds if not one.failed], commits)
+    listed = {one.commit: one.kind for one in proof.after}
     return [
         commit
         for commit in commits
         if commit.sha not in covered
         and (commit.sha not in listed or (listed[commit.sha] == Kind.MERGE and len(commit.parents) < 2))
     ]
+
+
+def read_by(rounds: Iterable[Round], commits: list[Commit]) -> set[str]:
+    graph = {commit.sha: commit for commit in commits}
+    return set().union(*(behind(one.head, graph) - behind(one.base, graph) for one in rounds))
 
 
 def behind(start: str, graph: dict[str, Commit]) -> set[str]:
@@ -394,3 +422,11 @@ def behind(start: str, graph: dict[str, Commit]) -> set[str]:
             seen.add(at)
             waiting.extend(graph[at].parents)
     return seen
+
+
+def outside(pull: dict, repository: str) -> str | None:
+    """Why GitHub's `pull` gets no status in `repository`, or None when it does. A fork's token can't set one."""
+    # GitHub leaves out the head's repository when a fork was deleted, and the author when an account was.
+    if (pull["head"]["repo"] or {}).get("full_name") != repository:
+        return "it comes from a fork"
+    return "a bot opened it" if (pull["user"] or {}).get("type") == "Bot" else None

@@ -19,16 +19,15 @@ Exit codes: 0 proven, 1 something is missing, 2 an error, with FILE unchanged.""
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from dataclasses import dataclass, replace
-from functools import cached_property, reduce
-from itertools import dropwhile
-from pathlib import Path, PurePosixPath
+from functools import cached_property
+from pathlib import Path
 
 import git_notes
 import review_log
 from git_notes import VERIFY, GitError, built_on, commit_of, git, git_lines
+from own_version import only_version, settles_only_version
 from ready_rule import (
     After,
     Commit,
@@ -36,19 +35,17 @@ from ready_rule import (
     Kind,
     Proof,
     ProofError,
-    Review,
     State,
     Verdict,
     Verify,
-    joined,
+    gathered,
+    incomplete,
     judge,
     parse,
     put,
     read_verify,
     unreviewed,
 )
-
-VERSION_LINE = re.compile(r"""\s*(\w+\.)?["']?_{0,2}version_{0,2}["']?\s*[:=]\s*["'][^"']*["'],?\s*""")
 
 
 @dataclass(frozen=True)
@@ -71,15 +68,6 @@ def changed(repo: Path, old: str, new: str) -> list[str]:
     ]
 
 
-def only_version(repo: Path, old: str, new: str, path: str) -> bool:
-    """Whether `path` is the changelog, or differs between the two only on lines that hold a version."""
-    if PurePosixPath(path).name.upper().startswith("CHANGELOG"):
-        return True
-    diff = git_lines(repo, "diff", "-U0", "--no-color", "--no-ext-diff", old, new, "--", path)
-    body = [line for line in dropwhile(lambda line: not line.startswith("@@"), diff) if line[:1] in ("+", "-")]
-    return bool(body) and all(VERSION_LINE.fullmatch(line[1:]) for line in body)
-
-
 def merges_the_target(branch: Branch, commit: Commit) -> bool:
     """Whether this commit only brings the target in: git's own merge of its parents, or that with conflicts settled in
     nothing but the changelog and version lines."""
@@ -89,17 +77,16 @@ def merges_the_target(branch: Branch, commit: Commit) -> bool:
     merged = git(branch.repo, "merge-tree", "--write-tree", ours, theirs)
     if not merged.stdout:
         raise GitError(f"git could not redo the merge {commit.sha[:7]}: {merged.stderr.strip()}")
-    return all(
-        any(only_version(branch.repo, parent, commit.sha, path) for parent in commit.parents)
-        for path in changed(branch.repo, merged.stdout.split("\n", 1)[0], commit.sha)
-    )
+    by_hand = changed(branch.repo, merged.stdout.split("\n", 1)[0], commit.sha)
+    base = git_lines(branch.repo, "merge-base", ours, theirs)[0] if by_hand else ""
+    return all(settles_only_version(branch.repo, base, ours, theirs, commit.sha, path) for path in by_hand)
 
 
-def after(branch: Branch, review: Review) -> tuple[After, ...]:
+def after(branch: Branch, proof: Proof) -> tuple[After, ...]:
     """Each commit no round read that needs no review of its own, and why. Any other is left out."""
-    fixes = {sha: finding.id for finding in review.findings for sha in finding.commits}
+    fixes = {sha: finding.id for one in proof.rounds for finding in one.findings for sha in finding.commits}
     found = []
-    for commit in unreviewed(replace(review, after=()), branch.commits):
+    for commit in unreviewed(replace(proof, after=()), branch.commits):
         if merges_the_target(branch, commit):
             found.append(After(commit.sha, Kind.MERGE))
         elif len(commit.parents) == 1 and (paths := changed(branch.repo, commit.parents[0], commit.sha)):
@@ -118,44 +105,34 @@ def verified(branch: Branch) -> Verify | None:
         return None
 
 
-def reviewed(branch: Branch, before: Review | None) -> Review | None:
-    """Every round on the branch as one review: those the pull request's proof already carries, then those recorded in
-    this clone. Its last round is the one that read furthest, whichever clone or order that was recorded in."""
-
-    def add(held: Review | None, now: Review) -> Review:
-        found = joined(held, now)
-        if held and held.head != now.head and built_on(branch.repo, now.head, held.head):
-            return replace(joined(found, held), findings=found.findings)
-        return found
-
-    if before and not built_on(branch.repo, before.head, branch.head):
-        before = None
-    return reduce(add, review_log.rounds(branch.repo, [commit.sha for commit in branch.commits]), before)
-
-
 def prove(branch: Branch, body: str) -> tuple[str, list[str]]:
     """`body` with the proof the branch's records give, and what to run for each thing they lack."""
     try:
         before = parse(body) or Proof()
     except ProofError:
         before = Proof()
+    carried = [one for one in before.rounds if built_on(branch.repo, one.head, branch.head)]
+    recorded = review_log.rounds(branch.repo, [commit.sha for commit in branch.commits])
+    proof = Proof(verified(branch) or before.verify, gathered([*carried, *recorded]))
+    proof = replace(proof, after=after(branch, proof) if proof.rounds else ())
+    return (put(body, proof) if proof != Proof() else body), missing(branch, proof)
+
+
+def missing(branch: Branch, proof: Proof) -> list[str]:
     short, todo = branch.head[:7], []
-    verify = verified(branch)
-    if not verify:
+    if not proof.verify or proof.verify.commit != branch.head:
         todo.append(f"No verify stamp on {short}: run compost:verify on it.")
-    review = reviewed(branch, before.review)
-    if not review or review.failed:
-        why = f"The last review is incomplete on {' and '.join(review.failed)}" if review else "No review on record"
-        todo.append(f"{why}: run compost:review on the whole branch, up to {short}.")
-        review = before.review
-    else:
-        review = replace(review, after=after(branch, review))
-        if missed := [commit.sha for commit in unreviewed(review, branch.commits)]:
-            older = any(built_on(branch.repo, sha, review.head) for sha in missed)
-            what = "on the whole branch" if older else f"for a short round from {review.head[:7]}"
-            todo.append(f"Not reviewed: {', '.join(sha[:7] for sha in missed)}. Run compost:review {what}.")
-    proof = Proof(verify or before.verify, review)
-    return (put(body, proof) if proof != Proof() else body), todo
+    missed = unreviewed(proof, branch.commits)
+    if not proof.rounds:
+        todo.append(f"No review on record: run compost:review on the whole branch, up to {short}.")
+    elif failed := incomplete(proof, missed, branch.commits):
+        todo.append(f"A review is incomplete on {' and '.join(failed)}: run compost:review again for what it read.")
+    elif missed:
+        last = proof.rounds[-1].head
+        later = all(built_on(branch.repo, last, commit.sha) for commit in missed)
+        what = f"for a short round from {last[:7]}" if later else "on the whole branch"
+        todo.append(f"Not reviewed: {', '.join(one.sha[:7] for one in missed)}. Run compost:review {what}.")
+    return todo
 
 
 def verdict(branch: Branch, body: str) -> Verdict:
@@ -173,12 +150,13 @@ def main(argv: list[str] | None = None) -> int:
     repo = Path.cwd()
     try:
         branch = Branch(repo, commit_of(repo, "HEAD"), commit_of(repo, args.target))
-        body, todo = args.body.read_text(), []
+        # Bytes, so that line endings a browser wrote stay as they are.
+        body, todo = args.body.read_bytes().decode(), []
         if args.command == "write":
             body, todo = prove(branch, body)
-            args.body.write_text(body)
+            args.body.write_bytes(body.encode())
         said = verdict(branch, body)
-    except (GitError, ProofError, OSError) as error:
+    except (GitError, ProofError, OSError, UnicodeError) as error:
         print(f"ready.py: {error}", file=sys.stderr)
         return 2
     print("\n".join([*todo, f"{'Ready' if said.state is State.PROVEN else 'Not ready'}: {said.message}"]))

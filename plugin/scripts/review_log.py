@@ -1,12 +1,12 @@
 # ABOUTME: The rounds compost:review recorded on a branch: a git note under refs/notes/compost-review on each commit a round
-# ABOUTME: ended on. review_record.py adds to it, and ready.py joins every round on a branch into one proof.
+# ABOUTME: ended on. review_record.py adds to it, and ready.py puts every round on a branch into one proof.
 from __future__ import annotations
 
 from pathlib import Path
 
 import git_notes
 from git_notes import REVIEW
-from ready_rule import ProofError, Review, items, read_review
+from ready_rule import ProofError, Round, items, read_round
 
 
 def read(repo: Path, rev: str) -> list[dict]:
@@ -21,6 +21,6 @@ def add(repo: Path, rev: str, record: dict) -> None:
     git_notes.write(repo, REVIEW, rev, {"rounds": [*read(repo, rev), record]})
 
 
-def rounds(repo: Path, commits: list[str]) -> list[Review]:
+def rounds(repo: Path, commits: list[str]) -> list[Round]:
     """The rounds recorded on `commits`, in that order."""
-    return [read_review(record) for sha in commits for record in read(repo, sha)]
+    return [read_round(record) for sha in commits for record in read(repo, sha)]

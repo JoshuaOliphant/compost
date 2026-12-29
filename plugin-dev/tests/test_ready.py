@@ -15,6 +15,23 @@ STAMP = {"gates": "6/6", "ac": "3/3", "mutants": "9/9", "rung": "ran"}
 MANIFEST = '{\n  "name": "app",\n  "version": "%s"\n}\n'
 
 
+LOCK = '{"version": "%s", "packages": {"": {"version": "%s"}, "node_modules/x": {"version": "%s"}}}\n'
+PROJECT = '[project]\nname = "app"\nversion = "%s"\n\n[tool.dep]\nversion = "%s"\n'
+CRATE = '[package]\nname = "app"\nversion = "%s"\n\n[dependencies.serde]\nversion = "%s"\n'
+UV_LOCK = (
+    '[[package]]\nname = "app"\nversion = "%s"\nsource = { editable = "." }\n\n'
+    '[[package]]\nname = "x"\nversion = "%s"\nsource = { registry = "https://pypi.org/simple" }\n'
+)
+VERSIONED = {
+    "app/__init__.py": '"""App."""\n__version__ = "1.0.0"\n',
+    "package-lock.json": LOCK % ("1.0.0", "1.0.0", "4.0.0"),
+    "pyproject.toml": PROJECT % ("1.0.0", "2.0"),
+    "Cargo.toml": CRATE % ("1.0.0", "1.0"),
+    "uv.lock": UV_LOCK % ("1.0.0", "2.0"),
+    "VERSION": "1.0.0\n",
+}
+
+
 class Pull:
     """A branch off origin's main in a clone, with the text of its pull request in a file."""
 
@@ -65,7 +82,7 @@ class Pull:
 
     @property
     def later(self) -> list[tuple[str, Kind, str]]:
-        return [(one.commit, one.kind, one.finding) for one in self.proof.review.after]
+        return [(one.commit, one.kind, one.finding) for one in self.proof.after]
 
 
 @pytest.fixture
@@ -98,7 +115,7 @@ def test_ac6_the_block_holds_what_verify_and_review_recorded_and_the_rest_of_the
     capsys.readouterr()
     assert run(pull) == 0
     assert capsys.readouterr().out == f"Ready: proven: verify and review cover {pull.head[:7]}\n"
-    verify, review = pull.proof.verify, pull.proof.review
+    verify, (review,) = pull.proof.verify, pull.proof.rounds
     assert (verify.commit, verify.gates, verify.ac, verify.rung) == (pull.head, "6/6", "3/3", "ran")
     assert (review.head, review.round, review.path, review.comment) == (
         pull.head,
@@ -125,13 +142,24 @@ def test_ac7_with_no_record_no_line_is_written_and_the_answer_names_the_skill_an
     assert pull.body.read_text() == before
 
 
-def test_ac7_an_incomplete_review_writes_no_line(pull, capsys):
+@pytest.mark.parametrize("held_before", [False, True])
+def test_ac2_an_incomplete_round_and_what_it_found_are_never_left_out(pull, capsys, held_before):
     pull.stamp()
-    pull.review(axes=AXES | {"Spec": "failed: the issue could not be read"})
+    if held_before:
+        pull.review()
+        assert run(pull) == 0
+    found = {"id": "2-S1", "severity": "blocker", "outcome": "open"}
+    pull.review(round=2, axes=AXES | {"Spec": "failed: the issue could not be read"}, findings=[found])
     assert run(pull) == 1
-    assert "The last review is incomplete on Spec: run compost:review" in capsys.readouterr().out
-    assert pull.proof.review is None
-    assert pull.proof.verify.commit == pull.head
+    assert capsys.readouterr().out.splitlines()[-2:] == [
+        "A review is incomplete on Spec: run compost:review again for what it read.",
+        "Not ready: review is incomplete on Spec; review has 1 open finding",
+    ]
+    pull.review(
+        round=2, axes=AXES | {"Spec": "failed: the issue could not be read"}, findings=[found | {"outcome": "refuted"}]
+    )
+    pull.review(round=3)
+    assert run(pull) == 0
 
 
 def test_a_stamp_without_what_the_proof_shows_is_no_stamp(pull, capsys):
@@ -158,8 +186,10 @@ def test_ac10_a_later_fix_counts_once_its_round_is_recorded_again(pull):
     pull.review(reviewed, findings=[still_open | {"outcome": "fixed", "commits": [fixed]}])
     assert run(pull) == 0
     assert pull.later == [(fixed, Kind.FIX, "S1")]
-    assert {one.id: one.outcome for one in pull.proof.review.findings} == {"S1": "fixed", "S2": "parked"}
-    assert pull.proof.review.earlier == ()
+    assert {one.id: one.outcome for (held,) in [pull.proof.rounds] for one in held.findings} == {
+        "S1": "fixed",
+        "S2": "parked",
+    }
 
 
 @pytest.mark.parametrize(
@@ -167,10 +197,16 @@ def test_ac10_a_later_fix_counts_once_its_round_is_recorded_again(pull):
     [
         pytest.param({"plugin.json": MANIFEST % "1.1.0", "CHANGELOG.md": "# 1.1.0\n\n# 1.0.0\n"}, id="both"),
         pytest.param({"docs/changelog.md": "# 1.1.0\n"}, id="a-new-changelog"),
-        pytest.param({"app/__init__.py": '__version__ = "1.1.0"\n'}, id="a-python-version"),
+        pytest.param({"app/__init__.py": '"""App."""\n__version__ = "1.1.0"\n'}, id="a-python-version"),
+        pytest.param({"package-lock.json": LOCK % ("1.1.0", "1.1.0", "4.0.0")}, id="npms-lock"),
+        pytest.param({"pyproject.toml": PROJECT % ("1.1.0", "2.0")}, id="a-python-project"),
+        pytest.param({"Cargo.toml": CRATE % ("1.1.0", "1.0")}, id="a-crate"),
+        pytest.param({"uv.lock": UV_LOCK % ("1.1.0", "2.0")}, id="uvs-lock"),
+        pytest.param({"VERSION": "1.1.0\n"}, id="a-version-file"),
     ],
 )
 def test_ac10_a_version_and_changelog_commit_still_counts(pull, files):
+    pull.commit(VERSIONED)
     pull.review()
     bumped = pull.commit(files, "bump")
     pull.stamp()
@@ -184,9 +220,21 @@ def test_ac10_a_version_and_changelog_commit_still_counts(pull, files):
         pytest.param({"plugin.json": '{\n  "name": "other",\n  "version": "1.1.0"\n}\n'}, id="a-version-and-more"),
         pytest.param({"CHANGELOG.md": "# 1.1.0\n", "export.py": "print('b')\n"}, id="a-changelog-and-code"),
         pytest.param({"export.py": "print('a')\nprint('b')\n"}, id="code"),
+        pytest.param({"src/changelog.py": "import os\n"}, id="code-named-like-a-changelog"),
+        pytest.param({"changelog_parser.md": "Run this.\n"}, id="a-doc-named-like-a-changelog"),
+        pytest.param({"pyproject.toml": PROJECT % ("1.0.0", "3.0")}, id="a-dependency-in-a-python-project"),
+        pytest.param({"Cargo.toml": CRATE % ("1.0.0", "2.0")}, id="a-dependencys-version"),
+        pytest.param({"package-lock.json": LOCK % ("1.0.0", "1.0.0", "5.0.0")}, id="a-dependency-in-npms-lock"),
+        pytest.param({"uv.lock": UV_LOCK % ("1.0.0", "3.0")}, id="a-dependency-in-uvs-lock"),
+        pytest.param({"settings.json": '{"version": "2"}\n'}, id="a-version-of-something-else"),
+        pytest.param({"app/plugin.json": MANIFEST % "1.0.0"}, id="a-new-manifest"),
+        pytest.param({"plugin.json": "{"}, id="a-broken-manifest"),
+        pytest.param({"plugin.json": "[1]"}, id="a-manifest-that-is-no-object"),
+        pytest.param({"VERSION": "ask the release desk\n"}, id="no-version-in-the-version-file"),
     ],
 )
 def test_ac10_any_other_commit_needs_a_short_round(pull, capsys, files):
+    pull.commit(VERSIONED)
     pull.review()
     reviewed = pull.head
     more = pull.commit(files, "more")
@@ -238,6 +286,30 @@ def test_ac10_a_merge_that_settles_only_the_version_and_the_changelog_still_coun
     assert pull.later == [(merged, Kind.MERGE, "")]
 
 
+SETTINGS = '{\n  "version": "%s",\n  "name": "app",\n  "strict": %s\n}\n'
+
+
+@pytest.mark.parametrize(("kept", "proven"), [("true", True), ("false", False)])
+def test_ac10_a_merge_that_settles_the_version_keeps_what_the_target_changed_beside_it(pull, kept, proven):
+    pull.move_main({"plugin.json": SETTINGS % ("1.0.0", "false")})
+    merge(pull)
+    pull.commit({"plugin.json": SETTINGS % ("1.1.0", "false")})
+    pull.review()
+    pull.move_main({"plugin.json": SETTINGS % ("1.0.1", "true")})
+    merge(pull, {"plugin.json": SETTINGS % ("1.2.0", kept)})
+    pull.stamp()
+    assert run(pull) == int(not proven)
+
+
+def test_a_file_that_is_not_utf_8_is_a_change_like_any_other(pull):
+    pull.review()
+    (pull.repo / "menu.txt").write_bytes(b"caf\xe9\n")
+    more = pull.commit({}, "menu")
+    pull.stamp()
+    assert run(pull) == 1
+    assert judge(Facts(more, False, pull.body.read_text(), ready_commits(pull))).message == f"not reviewed: {more[:7]}"
+
+
 def test_ac10_a_merge_with_any_other_conflict_settled_by_hand_needs_a_short_round(pull):
     pull.review()
     pull.move_main({"export.py": "print('theirs')\n"})
@@ -285,10 +357,11 @@ def test_reviews_of_each_issue_add_up_to_the_whole_branch_and_one_does_not(pull,
     assert f"Not reviewed: {first[:7]}. Run compost:review on the whole branch." in capsys.readouterr().out
     pull.review(first, findings=[{"id": "A1", "severity": "major", "outcome": "refuted"}], comment="https://x/A")
     assert run(pull) == 0
-    review = pull.proof.review
-    assert (review.head, [one.id for one in review.findings]) == (second, ["B1", "A1"])
-    assert [(one.base, one.head) for one in review.earlier] == [(pull.base, first)]
-    assert f"  - Before it, a round read up to {first[:7]}. [Its comment](https://x/A)." in pull.body.read_text()
+    assert [(one.base, one.head, one.findings[0].id) for one in pull.proof.rounds] == [
+        (first, second, "B1"),
+        (pull.base, first, "A1"),
+    ]
+    assert f"read up to {first[:7]}. Findings: 1 refuted. [Its comment](https://x/A)." in pull.body.read_text()
     written = pull.body.read_text()
     assert run(pull) == 0
     assert pull.body.read_text() == written
@@ -302,9 +375,9 @@ def test_a_failed_round_reads_nothing_until_it_is_run_again(pull):
     pull.stamp()
     assert run(pull) == 1
     assert judge(Facts(second, False, pull.body.read_text(), ready_commits(pull))).message == (
-        f"not reviewed: {first[:7]}"
+        "review is incomplete on Spec"
     )
-    pull.review(first)
+    pull.review(first, round=2)
     assert run(pull) == 0
 
 
@@ -325,34 +398,66 @@ def test_ac8_and_ac11_a_session_without_the_notes_carries_the_review_on_and_veri
     assert run(pull) == 1
     assert f"No verify stamp on {bumped[:7]}: run compost:verify on it." in capsys.readouterr().out
     assert pull.proof.verify.commit == reviewed
-    assert (pull.proof.review.head, pull.later) == (reviewed, [(bumped, Kind.VERSION, "")])
+    assert (pull.proof.rounds[0].head, pull.later) == (reviewed, [(bumped, Kind.VERSION, "")])
 
     pull.stamp(ac="4/4")
     assert run(pull) == 0
     assert (pull.proof.verify.commit, pull.proof.verify.ac) == (bumped, "4/4")
 
 
-@pytest.mark.parametrize("carried_is_newer", [True, False])
-def test_the_newer_of_the_local_review_and_the_one_on_the_pull_request_is_used(pull, tmp_path, carried_is_newer):
-    """One session reviews and writes the proof, another reviews later in its own clone. Neither sees the other's notes."""
-    first = pull.head
-    pull.review()
-    second = pull.commit({"export.py": "print('b')\n"})
+@pytest.fixture
+def two_clones(pull, tmp_path) -> tuple[Path, Path]:
+    """The pull request's branch in two clones, as two sessions have it. Neither sees the other's notes."""
     run_git(pull.repo, "push", "-q", "origin", "export")
     elsewhere = tmp_path / "elsewhere"
     identified_clone(tmp_path / "origin.git", elsewhere)
     run_git(elsewhere, "switch", "-q", "export")
-    here = pull.repo
-    pull.enter(elsewhere if carried_is_newer else here)
-    pull.review(second if carried_is_newer else first, round=2)
+    return pull.repo, elsewhere
+
+
+@pytest.mark.parametrize("last", ["open", "refuted"])
+def test_the_outcome_recorded_last_holds_whichever_session_writes_the_proof(pull, two_clones, last):
+    first = {"open": "refuted", "refuted": "open"}[last]
+    here, elsewhere = two_clones
+    for repo, outcome in ((here, first), (elsewhere, last)):
+        pull.enter(repo)
+        pull.stamp()
+        pull.review(findings=[{"id": "S1", "severity": "major", "outcome": outcome}])
+        run(pull)
+    pull.enter(here)
+    assert run(pull) == int(last == "open")
+    assert [one.outcome for held in pull.proof.rounds for one in held.findings] == [last]
+
+
+def test_an_id_two_sessions_both_used_names_two_findings(pull, two_clones, capsys):
+    here, elsewhere = two_clones
+    pull.review(findings=[{"id": "1-S1", "severity": "blocker", "outcome": "parked"}])
     pull.stamp()
-    run(pull)
-    pull.enter(here if carried_is_newer else elsewhere)
+    assert run(pull) == 1
+    pull.enter(elsewhere)
+    first = pull.head
+    more = pull.commit({"export.py": "print('b')\n"})
+    pull.review(base=first, findings=[{"id": "1-S1", "severity": "minor", "outcome": "fixed", "commits": [more]}])
     pull.stamp()
-    if not carried_is_newer:
-        pull.review(second, round=3)
+    assert run(pull) == 1
+    assert "Not ready: review has 1 open finding" in capsys.readouterr().out
+
+
+def test_a_session_without_the_stamp_is_not_told_to_verify_a_proven_commit_again(pull, two_clones, capsys):
+    pull.review()
+    pull.stamp()
     assert run(pull) == 0
-    assert (pull.proof.review.head, pull.proof.review.round) == (second, 2 if carried_is_newer else 3)
+    pull.enter(two_clones[1])
+    capsys.readouterr()
+    assert run(pull) == 0
+    assert capsys.readouterr().out == f"Ready: proven: verify and review cover {pull.head[:7]}\n"
+
+
+def test_the_line_endings_a_browser_wrote_stay(pull):
+    pull.body.write_bytes(b"Adds export.\r\n\r\nCloses #1\r\n")
+    pull.review()
+    run(pull)
+    assert pull.body.read_bytes().startswith(b"Adds export.\r\n\r\nCloses #1\r\n\n<!-- compost-proof")
 
 
 def test_a_review_of_commits_the_branch_no_longer_has_is_not_carried(pull, capsys):

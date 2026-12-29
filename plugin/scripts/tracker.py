@@ -308,6 +308,14 @@ def repo_of(url: str) -> str | None:
     return f"{found.group(1)}/{found.group(2)}" if found else None
 
 
+def remotes_of(run: Run) -> dict[str, str]:
+    """Each remote's fetch address, by its name."""
+    remotes: dict[str, str] = {}
+    for name, url, *_ in (line.split() for line in run(["git", "remote", "-v"]).splitlines() if line.strip()):
+        remotes.setdefault(name, url)
+    return remotes
+
+
 def _github_repo(run: Run) -> tuple[str, str | None]:
     """The repo to read, and a note when gh would read another one.
 
@@ -317,9 +325,7 @@ def _github_repo(run: Run) -> tuple[str, str | None]:
     """
     if os.environ.get("GH_REPO"):
         return _PLACEHOLDER, None
-    remotes: dict[str, str] = {}
-    for name, url, *_ in (line.split() for line in run(["git", "remote", "-v"]).splitlines() if line.strip()):
-        remotes.setdefault(name, url)
+    remotes = remotes_of(run)
     origin = repo_of(remotes.get("origin", ""))
     if origin is None:
         return _PLACEHOLDER, None

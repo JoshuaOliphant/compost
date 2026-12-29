@@ -78,18 +78,15 @@ def test_a_note_that_holds_no_rounds_is_passed_over(repo, note):
     assert review_log.read(repo, "HEAD") == []
 
 
-def test_an_id_belongs_to_one_round_of_the_branch(repo, capsys):
-    base, first, second = history(repo)
-    write(record(base, first, findings=[found("S1", "open")]))
-    clash = record(first, second, findings=[found("S1", "fixed", second)])
-    assert write(clash) == 2
-    assert "another round has a finding S1; give this one an id of its own" in capsys.readouterr().err
-    assert len(review_log.read(repo, "HEAD")) == 1
-
-    run_git(repo, "branch", "landed")
-    third = commit(repo, {"file.txt": "v4\n"}, "more")
-    fresh = json.dumps(record(second, third, findings=[found("S1", "open")]))
-    assert review_record.main(["write", "--target", "landed", "--json", fresh]) == 0
+def test_an_issue_landed_by_a_merge_is_recorded_from_the_merges_two_parents(repo):
+    """As compost:implement gives them. The second lane's first parent holds the first lane, and isn't in its history."""
+    fork = history(repo)[-1]
+    for lane in ("a", "b"):
+        run_git(repo, "switch", "-q", "-c", lane, fork)
+        commit(repo, {f"{lane}.txt": "x\n"}, lane)
+        run_git(repo, "switch", "-q", "main")
+        run_git(repo, "merge", "-q", "--no-ff", "-m", f"land {lane}", lane)
+        assert write(record("HEAD^1", "HEAD^2")) == 0
 
 
 @pytest.mark.parametrize(
@@ -101,7 +98,7 @@ def test_an_id_belongs_to_one_round_of_the_branch(repo, capsys):
         (lambda shas: {"findings": "none"}, "findings must be a list"),
         (lambda shas: {"findings": [found("1", "fixed") | {"commits": "abc"}]}, "commits must be a list"),
         (lambda shas: {"findings": [found("1", "fixed", "nowhere")]}, "nowhere is not a commit"),
-        (lambda shas: {"base": shas[2], "head": shas[1]}, "base must come before head"),
+        (lambda shas: {"base": shas[2], "head": shas[1]}, "the round read nothing"),
         (lambda shas: {"head": shas[3]}, "record the round on the commit it ended on"),
         (lambda shas: {"findings": [found("1", "fixed", shas[3])]}, "record the round on the commit it ended on"),
     ],

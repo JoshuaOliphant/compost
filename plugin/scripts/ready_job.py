@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ready_rule import CONTEXT, Commit, Facts, judge
+from ready_rule import CONTEXT, Commit, Facts, judge, outside
 
 PAGE = 100
 Call = Callable[..., dict | list]
@@ -33,14 +33,6 @@ def api(env: Mapping[str, str]) -> Call:
             return json.load(answer)
 
     return call
-
-
-def outside(pull: dict, repository: str) -> str | None:
-    """Why this pull request gets no status, or None when it does. A fork's token can't set one."""
-    # GitHub leaves out the head's repository when a fork was deleted.
-    if (pull["head"]["repo"] or {}).get("full_name") != repository:
-        return "it comes from a fork"
-    return "a bot opened it" if pull["user"]["type"] == "Bot" else None
 
 
 def commits_of(number: int, call: Call) -> list[Commit]:
