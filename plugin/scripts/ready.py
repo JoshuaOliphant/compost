@@ -21,7 +21,6 @@ from __future__ import annotations
 import argparse
 import sys
 from dataclasses import dataclass, replace
-from datetime import datetime
 from functools import cached_property
 from itertools import takewhile
 from pathlib import Path
@@ -34,6 +33,7 @@ from ready_rule import (
     After,
     Commit,
     Facts,
+    Finding,
     Kind,
     Proof,
     ProofError,
@@ -123,19 +123,23 @@ def prove(branch: Branch, body: str) -> tuple[str, list[str]]:
         before = Proof()
     recorded = review_log.rounds(branch.repo, [commit.sha for commit in branch.commits])
     held = gathered([*before.rounds, *recorded])
-    here = [one for one in held if branch.has(one)]
-    gone = [one for one in held if not branch.has(one) and one.blocking and not read_afresh(branch, here, one)]
-    proof = Proof(verified(branch) or before.verify, gathered([*here, *gone]))
+    # A round whose commits were rewritten read nothing that is here now. What it left open may still be.
+    kept = tuple(
+        as_it_stands(branch, one) if branch.has(one) else one for one in held if branch.has(one) or one.blocking
+    )
+    proof = Proof(verified(branch) or before.verify, kept)
     proof = replace(proof, after=after(branch, proof) if proof.rounds else ())
     return (put(body, proof) if proof != Proof() else body), missing(branch, proof)
 
 
-def read_afresh(branch: Branch, rounds: list[Round], gone: Round) -> bool:
-    """Whether one round since `gone` read the whole branch. An open finding on a commit that was rewritten holds until
-    then, because what it found may still be there."""
-    since = [one for one in rounds if datetime.fromisoformat(one.first) > datetime.fromisoformat(gone.first)]
-    alone = [Proof(rounds=(one,)) for one in since if not one.failed]
-    return any(not unreviewed(replace(one, after=after(branch, one)), branch.commits) for one in alone)
+def as_it_stands(branch: Branch, one: Round) -> Round:
+    """`one` with each finding open again whose fixes have all left the branch."""
+
+    def now(finding: Finding) -> Finding:
+        lost = finding.commits and not any(built_on(branch.repo, sha, branch.head) for sha in finding.commits)
+        return replace(finding, outcome="open") if finding.outcome == "fixed" and lost else finding
+
+    return replace(one, findings=tuple(map(now, one.findings)))
 
 
 def missing(branch: Branch, proof: Proof) -> list[str]:
@@ -156,7 +160,7 @@ def missing(branch: Branch, proof: Proof) -> list[str]:
         for finding in one.blocking:
             what = "Fix it or answer it, then record that round again."
             if not branch.has(one):
-                what = "The branch no longer has that round's commits: run compost:review on the whole branch."
+                what = "Fix it or answer it, then record that round again with --rewritten, since its commits are gone."
             todo.append(f"Still open: {finding.id} of round {one.round}, {one.comment}. {what}")
     return todo
 

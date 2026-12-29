@@ -63,7 +63,7 @@ def tables(data: dict) -> list[object]:
 
 def mode(repo: Path, rev: str, path: str) -> str:
     """How git keeps `path` in `rev`, such as 100755 for a program, or "" when it isn't there."""
-    return git(repo, "ls-tree", rev, "--", path).stdout.partition(" ")[0]
+    return git(repo, "ls-tree", "--full-tree", rev, "--", path).stdout.partition(" ")[0]
 
 
 def held(repo: Path, rev: str, path: str) -> str | None:

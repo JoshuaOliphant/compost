@@ -60,7 +60,7 @@ class Pull:
     def stamp(self, **changed) -> None:
         git_notes.write(self.repo, "compost-verify", "HEAD", STAMP | changed)
 
-    def review(self, head: str | None = None, **changed) -> None:
+    def review(self, head: str | None = None, *options: str, **changed) -> None:
         data = {
             "base": self.base,
             "head": head or self.head,
@@ -70,7 +70,7 @@ class Pull:
             "built_in": "ran",
             "comment": "https://linear.app/x/issue/OLI-1",
         } | changed
-        assert review_record.main(["write", "--json", json.dumps(data)]) == 0
+        assert review_record.main(["write", *options, "--json", json.dumps(data)]) == 0
 
     def move_main(self, files: dict[str, str]) -> None:
         """Lands a commit on origin's main, as a merged pull request would, and fetches it."""
@@ -530,21 +530,49 @@ def test_an_open_finding_outlives_the_commit_it_was_found_on(pull, capsys):
     first = pull.head
     pull.review()
     pull.commit({"second.py": "print('second')\n"})
-    pull.review(round=2, findings=[{"id": "2-B1", "severity": "blocker", "outcome": "parked"}])
+    found_on, found = pull.head, {"id": "2-B1", "severity": "blocker", "outcome": "parked"}
+    pull.review(round=2, findings=[found])
     pull.stamp()
     assert run(pull) == 1
     run_git(pull.repo, "commit", "-q", "--amend", "-m", "reworded")
     pull.stamp()
     pull.review(base=first, round=3)
+    pull.review(round=4)
     capsys.readouterr()
     assert run(pull) == 1
     assert capsys.readouterr().out.splitlines() == [
-        "Still open: 2-B1 of round 2, https://linear.app/x/issue/OLI-1. The branch no longer has that round's commits: "
-        "run compost:review on the whole branch.",
+        "Still open: 2-B1 of round 2, https://linear.app/x/issue/OLI-1. Fix it or answer it, then record that round "
+        "again with --rewritten, since its commits are gone.",
         "Not ready: review has 1 open finding",
     ]
-    pull.review(round=4)
+    pull.review(found_on, "--rewritten", round=2, findings=[found | {"outcome": "refuted"}])
     assert run(pull) == 0
+    assert [one.round for one in pull.proof.rounds] == [1, 3, 4]
+
+
+def test_a_finding_is_open_again_once_its_fix_left_the_branch(pull, capsys):
+    reviewed = pull.head
+    pull.stamp()
+    fixed = pull.commit({"export.py": "print('b')\n"}, "fix S1")
+    pull.review(reviewed, findings=[{"id": "S1", "severity": "major", "outcome": "fixed", "commits": [fixed]}])
+    pull.stamp()
+    assert run(pull) == 0
+    run_git(pull.repo, "reset", "-q", "--hard", reviewed)
+    assert run(pull) == 1
+    assert "Not ready: review has 1 open finding" in capsys.readouterr().out
+
+
+def test_the_answer_is_the_same_from_any_folder_of_the_repo(pull, monkeypatch):
+    pull.commit({"docs/a.md": "a\n", "app/__init__.py": '__version__ = "1.0.0"\n'})
+    pull.review()
+    monkeypatch.chdir(pull.repo / "docs")
+    pull.commit({"CHANGELOG.md": "# 1.1.0\n"}, "bump")
+    pull.stamp()
+    assert run(pull) == 0
+    (pull.repo / "app/__init__.py").chmod(0o755)
+    pull.commit({"app/__init__.py": '__version__ = "1.1.0"\n'}, "bump and more")
+    pull.stamp()
+    assert run(pull) == 1
 
 
 def test_a_review_of_commits_the_branch_no_longer_has_is_not_carried(pull, capsys):
