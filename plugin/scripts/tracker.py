@@ -303,7 +303,7 @@ def _pages(text: str) -> list[dict]:
     return items
 
 
-def _repo_of(url: str) -> str | None:
+def repo_of(url: str) -> str | None:
     found = _REPO_PATH.search(url.strip())
     return f"{found.group(1)}/{found.group(2)}" if found else None
 
@@ -320,11 +320,11 @@ def _github_repo(run: Run) -> tuple[str, str | None]:
     remotes: dict[str, str] = {}
     for name, url, *_ in (line.split() for line in run(["git", "remote", "-v"]).splitlines() if line.strip()):
         remotes.setdefault(name, url)
-    origin = _repo_of(remotes.get("origin", ""))
+    origin = repo_of(remotes.get("origin", ""))
     if origin is None:
         return _PLACEHOLDER, None
     name = next((name for name in ("upstream", "github") if name in remotes), None)
-    other = _repo_of(remotes.get(name, "")) if name else None
+    other = repo_of(remotes.get(name, "")) if name else None
     if other and other.lower() != origin.lower():
         return origin, (
             f"gh's {_PLACEHOLDER} reads the `{name}` remote ({other}) here, not origin ({origin}): "

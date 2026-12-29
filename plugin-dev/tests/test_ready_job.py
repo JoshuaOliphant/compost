@@ -16,7 +16,7 @@ BASE, HEAD = "a" * 40, "b" * 40
 AXES = {"Standards": "completed", "Spec": "completed"}
 PROOF = Proof(Verify(HEAD, "6/6", "3/3", "ran"), Review(BASE, HEAD, 1, "workflow", AXES, "ran"))
 TEMPLATE = PLUGIN_ROOT / "skills" / "setup" / "references" / "ready-workflow.yml"
-OWN = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ready.yml"
+OWN = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "compost-ready.yml"
 
 
 def pull(**changed) -> dict:

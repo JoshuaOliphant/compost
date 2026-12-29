@@ -4,7 +4,6 @@
 # ABOUTME: the smoke, stamp, and verification rules the skills carry, that git tracks every shipped file, and that
 # ABOUTME: no script imports another script's entry module.
 import ast
-import io
 import itertools
 import json
 import os
@@ -15,12 +14,16 @@ import subprocess
 from pathlib import Path
 
 import gate_record
+import git_notes
 import limits
 import pile
 import pytest
+import ready
+import ready_setup
+import review_record
 import stamp
 import yaml
-from conftest import PLUGIN_ROOT, Forge, commit
+from conftest import PLUGIN_ROOT, Forge, commit, run_git
 from jevtools import core, meta
 
 LOCAL_ONLY = {"tests", ".venv", ".pytest_cache", "__pycache__"}
@@ -758,31 +761,81 @@ def step(skill: str, title: str) -> str:
     return re.split(r"^(?:\d+\. \*\*|## )", text.split(f"**{title}**", 1)[1], maxsplit=1, flags=re.MULTILINE)[0]
 
 
-def stamp_commands(text: str) -> list[list[str]]:
-    """Each `scripts/stamp.py ...` invocation in skill text, as stamp.main's argv, line continuations joined."""
-    return [shlex.split(call) for call in re.findall(r"scripts/stamp\.py ([^`\n]+)", text.replace("\\\n", " "))]
+def script_command(script: str, text: str) -> list[str]:
+    """The one `scripts/<script> ...` invocation in skill text, as its argv, line continuations joined."""
+    [call] = re.findall(rf"scripts/{re.escape(script)} ((?:'[^']*'|[^`'\n])+)", text.replace("\\\n", " "))
+    return shlex.split(call)
 
 
-def test_verify_stamps_only_on_done_and_finish_sends_an_unstamped_head_back_to_verify(work_repo, monkeypatch):
-    """Runs the stamp commands as the skills give them: finish's read prints none until verify's write runs."""
+def test_the_commands_verify_review_and_finish_give_turn_an_unproven_branch_into_a_ready_one(
+    work_repo, monkeypatch, capsys
+):
+    """Runs each command as its skill gives it, on a branch with one commit, and again after a commit nobody verified."""
     verify = step("verify", "Report the evidence.")
-    finish = " ".join(step("finish", "Confirm the branch is ready.").split())
     assert 'When you say "done", and never otherwise, stamp the commit' in " ".join(verify.split())
-    assert "`none` means" in finish and "run `compost:verify` again first" in finish
-    [write], [show] = stamp_commands(verify), stamp_commands(finish)
-    assert write[0] == "write" and show == ["show", "HEAD"]
     monkeypatch.chdir(work_repo)
+    base = run_git(work_repo, "rev-parse", "HEAD")
+    run_git(work_repo, "update-ref", "refs/remotes/origin/main", base)
+    head = commit(work_repo, {"file.txt": "work\n"}, "work")
+    (work_repo / "body.md").write_text("")
 
-    def shown() -> str:
-        out = io.StringIO()
-        assert stamp.main(show, out) == 0
-        return out.getvalue().strip()
+    given = script_command("ready.py", step("finish", "Confirm the branch is ready."))
+    proving = [{"<file>": "body.md", "origin/<target>": "origin/main"}.get(word, word) for word in given]
+    assert ready.main(proving) == 1
+    said = capsys.readouterr().out
+    assert "run compost:verify on it" in said and "run compost:review on the whole branch" in said
 
-    assert shown() == "none"
-    assert stamp.main(write) == 0
-    assert json.loads(shown())["ac"] == "7/7"
+    assert stamp.main(script_command("stamp.py", verify)) == 0
+    option, name, record = script_command("review_record.py", step("review", "Record the outcome on the issue."))
+    record = record.replace("<sha>", base, 1).replace("<sha>", head)
+    assert review_record.main([option, name, record]) == 0
+    assert ready.main(proving) == 0
+
     commit(work_repo, {"file.txt": "after verify\n"}, "a commit after verify")
-    assert shown() == "none"
+    assert ready.main(proving) == 1
+
+
+@pytest.mark.parametrize(
+    ("path", "phrases"),
+    [
+        (
+            "finish/SKILL.md",
+            [
+                "whatever the size of the diff, never a line under Risk",
+                "Never write or edit the block yourself",
+                'Say "ready" of a pull request only when the last run said `Ready:` for its latest commit',
+                'the pull request stays a draft, and your report says "not ready" with what is missing',
+                "go by what `ready.py` said here, and say in your report that the job didn't run",
+                "Never wait for it, rerun it or diagnose it",
+                "Call the pull request ready only as step 1 allows",
+            ],
+        ),
+        (
+            "implement/references/push-checks.md",
+            [
+                "with only that one pending or failing, CI is finished",
+                "Never wait for it, rerun it or diagnose it; `compost:finish` step 1 settles it",
+            ],
+        ),
+        (
+            "setup/references/limits.md",
+            [
+                "It is off until a yes",
+                "run `ready_setup.py answer yes` without asking: the yes stands",
+                "lines, and `ready_setup.py report`'s, in your own report as what setup would have proposed",
+            ],
+        ),
+    ],
+    ids=["ac12-ac13-finish", "ac13-implement", "ac20-setup"],
+)
+def test_the_skills_keep_the_ready_checks_side_of_a_run(path, phrases):
+    text = " ".join((PLUGIN_ROOT / "skills" / path).read_text().split())
+    assert [phrase for phrase in phrases if phrase not in text] == []
+
+
+def test_ac15_the_ready_check_adds_no_hook():
+    hooks = "".join(path.read_text() for path in (PLUGIN_ROOT / "hooks").iterdir() if path.is_file())
+    assert re.findall(r"\bready[\w-]*\.py|review_record|compost/ready", hooks) == []
 
 
 def test_readme_lists_every_skill():
@@ -868,6 +921,7 @@ REACHED_HOSTS = {
     "github.com",
     "api.github.com",
     "raw.githubusercontent.com",
+    "codeload.github.com",
     "cdn.tailwindcss.com",
     "cdn.jsdelivr.net",
 }
@@ -1062,7 +1116,7 @@ def test_the_readme_discloses_every_host_the_key_and_every_place_compost_writes(
     in_git_dir = set(re.findall(r'--git-common-dir"\]\)\.strip\(\)\)\s*/\s*"([^"]+)"', code))
     assert in_temp and in_git_dir, "the scan no longer finds compost's temp or git-directory files"
     assert sorted(name for name in in_temp | in_git_dir if f"`{name}" not in section) == []
-    assert f"`refs/notes/{stamp.REF}`" in section
+    assert [ref for ref in (git_notes.VERIFY, git_notes.REVIEW) if f"`refs/notes/{ref}`" not in section] == []
 
 
 def test_ui_smells_reference_covers_all_eight_and_defers_to_the_design_doc():
@@ -1420,5 +1474,5 @@ def test_ac31_a_scheduled_run_starts_in_auto_mode_and_no_prompt_is_answered_for_
 def test_the_limits_reference_names_every_line_the_script_records():
     text = (PLUGIN_ROOT / "skills" / "setup" / "references" / "limits.md").read_text()
     section = text.split("## The Limits section", 1)[1]
-    names = [gate_record.RED_STOP, *limits.LINES.values()]
+    names = [gate_record.RED_STOP, *limits.LINES.values(), ready_setup.LIMIT]
     assert [name for name in names if f"\n{name}: <" not in section] == []

@@ -42,6 +42,7 @@ def changed(repo, files: dict[str, str]) -> list[tuple[str, str, str]]:
         ("scripts/verify", "verify command"),
         ("scripts/verify.sh", "verify command"),
         (".github/workflows/ci.yml", "CI workflow"),
+        (".github/workflows/compost-ready.yml", "CI workflow"),
         (".pre-commit-config.yaml", "pre-commit"),
         ("ruff.toml", "lint/test config"),
         (".ruff.toml", "lint/test config"),
@@ -66,10 +67,11 @@ def test_a_changed_gate_file_is_a_gate_change(repo, path, kind):
     assert changed(repo, {path: "x\n"}) == [(kind, path, "file changed")]
 
 
-def test_a_deleted_gate_file_is_a_gate_change(repo):
-    commit(repo, {".github/workflows/ci.yml": "on: push\n"}, "ci")
+@pytest.mark.parametrize("workflow", ["ci.yml", "compost-ready.yml"])
+def test_a_deleted_gate_file_is_a_gate_change(repo, workflow):
+    commit(repo, {f".github/workflows/{workflow}": "on: push\n"}, "ci")
     base = run_git(repo, "rev-parse", "HEAD")
-    run_git(repo, "rm", "-q", ".github/workflows/ci.yml")
+    run_git(repo, "rm", "-q", f".github/workflows/{workflow}")
     run_git(repo, "commit", "-q", "-m", "drop ci")
 
     assert [change.kind for change in gate_drift.drift(repo, base, "HEAD")] == ["CI workflow"]

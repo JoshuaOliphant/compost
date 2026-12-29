@@ -174,8 +174,8 @@ edits the user made by hand.
     turned off but the orphans kept, run `--apply --keep-orphans`.
 
 11. **Limits.** Offer what holds an unattended run to the user's rules, by
-    [limits](references/limits.md): the red stop, locks on secrets, CI and held-back tests, and allow
-    rules too broad for auto mode. Run `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/limits.py report`, offer
+    [limits](references/limits.md): the red stop, locks on secrets, CI and held-back tests, allow
+    rules too broad for auto mode, and the ready check on pull requests. Run `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/limits.py report`, offer
     each unsettled one by itself, apply only a yes, and prove the locks before you commit them.
     Unattended, change nothing and put the report's lines in yours.
 

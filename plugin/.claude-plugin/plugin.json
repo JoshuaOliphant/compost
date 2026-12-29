@@ -27,6 +27,7 @@
       "github.com",
       "api.github.com",
       "raw.githubusercontent.com",
+      "codeload.github.com",
       "cdn.tailwindcss.com",
       "cdn.jsdelivr.net"
     ]

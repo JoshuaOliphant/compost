@@ -146,6 +146,13 @@ the conversation only.
 holding its summary (`scripts/stamp.py`; `show <rev>` prints it or `none`, `log <range>` lists a
 range). `compost:finish` reads the stamp on HEAD and pushes the notes after the branch.
 
+A pull request is ready when verify and review covered its latest commit. `compost:review` records each
+round in a git note of its own (`scripts/review_record.py`), and `compost:finish` turns both notes into a
+proof block in the pull request's text (`scripts/ready.py`), which also says what came after the review. A
+repo can turn on the ready check in `compost:setup`: a small GitHub job (`scripts/ready_job.py`) that compares
+the block with the latest commit and sets a `compost/ready` status. It blocks nothing. The rule is in
+`scripts/ready_rule.py` alone.
+
 Thresholds were chosen from the same labeled cases they are measured on, so treat the numbers as
 upper bounds until the tools have run on real work. The labeled cases are drawn from private
 projects and sessions, so they live in a separate private repo, `compost-evals`. With a checkout,
@@ -196,6 +203,9 @@ it reaches and keeps.
   skills run `git` and `gh` against your repo; verify links the screenshots it pushes to a branch of
   your repo; `compost:turn` copies the upstream repos listed in `pile.toml` through compostskills,
   and clones the marketplaces and candidate repos discovery reads.
+- **The ready check's job** (`codeload.github.com`), only in a repo where you said yes to it in
+  `compost:setup`: it runs on GitHub, not on your machine, downloads compost at one pinned commit, and may
+  read pull requests and set commit statuses, and nothing else. It runs no code from the pull request.
 - **Your repo's own gates**, only where the repo turned the red stop on (`Red stop: on` in its
   `docs/agents/testing.md`, off by default): when an unattended `compost:implement` or `compost:sift` run
   tries to stop, the Stop hook runs the commands that file marks `fast`, as it stood at the run's base,
@@ -233,7 +243,9 @@ What it writes on your machine and in your repo:
 - The OS temp directory: the diff review page's comments under `diff-review/`, `compost:deepen`'s
   HTML report, and the scratch files of `compost:thin` and mutation runs.
 - `refs/notes/compost-verify`: verify's stamps as git notes; `compost:finish` pushes them with the
-  branch.
+  branch. `refs/notes/compost-review`: review's rounds, which stay in your clone.
+- `.github/workflows/compost-ready.yml` and one line in your instructions file, only on your yes to the ready
+  check.
 - Issues, comments and draft PRs in your tracker, which the skills post as the work goes. Each
   comment a run posts ends with two lines: `compost-version: <version>`, the installed compost
   release, and `compost-session: <id>`.
