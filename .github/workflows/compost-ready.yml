@@ -22,7 +22,7 @@ jobs:
       - name: Compare the proof with the latest commit
         shell: bash
         env:
-          COMPOST: "efb7c1f5e9847526b3d8ea9a18dbd3950fa569da"
+          COMPOST: "751b1af29cf8d2c71bb8efbb114637d64fb2a706"
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir "$RUNNER_TEMP/compost"
