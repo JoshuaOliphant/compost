@@ -33,6 +33,7 @@ VERSIONED = {
     "Cargo.toml": CRATE % ("1.0.0", "1.0"),
     "uv.lock": UV_LOCK % ("1.0.0", "2.0"),
     "VERSION": "1.0.0\n",
+    "API_LEVEL": "1.0.0\n",
     "Cargo.lock": CRATE_LOCK % ("1.0.0", "1.0"),
     "package.json": '{"exports": {"import": "b", "default": "a"}}\n',
 }
@@ -243,6 +244,7 @@ def test_ac10_a_version_and_changelog_commit_still_counts(pull, files):
         pytest.param({"plugin.json": "{"}, id="a-broken-manifest"),
         pytest.param({"plugin.json": "[1]"}, id="a-manifest-that-is-no-object"),
         pytest.param({"VERSION": "ask the release desk\n"}, id="no-version-in-the-version-file"),
+        pytest.param({"API_LEVEL": "2.0.0\n"}, id="a-version-in-a-file-of-another-name"),
     ],
 )
 def test_ac10_any_other_commit_needs_a_short_round(pull, capsys, files):
@@ -396,6 +398,30 @@ def test_ac10_a_merge_with_any_other_conflict_settled_by_hand_needs_a_short_roun
     pull.review()
     pull.move_main({"export.py": "print('theirs')\n"})
     merge(pull, {"export.py": "print('both')\n"})
+    pull.stamp()
+    assert run(pull) == 1
+    assert pull.later == []
+
+
+@pytest.mark.parametrize("path", ["plugin.json", "CHANGELOG.md"])
+def test_ac10_a_merge_that_makes_a_version_file_a_program_needs_a_short_round(pull, path):
+    pull.commit({path: "# 1.1.0\n" if path == "CHANGELOG.md" else MANIFEST % "1.1.0"}, "bump")
+    pull.review()
+    pull.move_main({path: "# 1.2.0\n" if path == "CHANGELOG.md" else MANIFEST % "1.2.0"})
+    merge(pull, {path: "# 1.3.0\n" if path == "CHANGELOG.md" else MANIFEST % "1.3.0"})
+    (pull.repo / path).chmod(0o755)
+    run_git(pull.repo, "commit", "-q", "-a", "--amend", "--no-edit")
+    pull.stamp()
+    assert run(pull) == 1
+    assert pull.later == []
+
+
+@pytest.mark.parametrize("outcome", ["parked", "refuted"])
+def test_only_a_fixed_finding_has_a_fix(pull, outcome):
+    pull.review()
+    reviewed = pull.head
+    more = pull.commit({"export.py": "print('b')\n"}, "more")
+    pull.review(reviewed, findings=[{"id": "S1", "severity": "minor", "outcome": outcome, "commits": [more]}])
     pull.stamp()
     assert run(pull) == 1
     assert pull.later == []
