@@ -151,7 +151,6 @@ RULES = {
         "example, 'tasks of 2-5 minutes' or 'sized to fit one session')? Scoping work to one issue or one "
         "behavior, or noting that work will outlast a session, is not a size rule."
     ),
-    "redaction": "Does `passage.text` tell the agent to redact or strip secrets, credentials, or personal data?",
     "other_tracker": (
         "Does `passage.text`, anywhere in it, tell the agent to track tasks or progress in beads (`bd`), TodoWrite "
         "or TaskCreate, or markdown plan or ledger files, instead of the issue tracker? compost's local tracker, "
