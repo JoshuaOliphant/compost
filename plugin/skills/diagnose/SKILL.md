@@ -10,6 +10,12 @@ The goal is a fix at the root, proved by a check that went red on this bug befor
 after it. The why is in [fix root causes](../../canon/fix-root-causes.md) and
 [prove it works](../../canon/prove-it-works.md).
 
+## Redact
+
+Redact every secret before you show a command, its output or a captured log: write `<REDACTED>` in
+its place, and quote only the lines that carry the signal. Have the check read credentials from the
+environment. If what is left can't show the bug, say so.
+
 ## Steps
 
 1. **Read before you touch anything.** The whole error, the recent changes to the paths involved
@@ -31,16 +37,16 @@ after it. The why is in [fix root causes](../../canon/fix-root-causes.md) and
    to an agent eval to a script a person drives ([`hitl-loop.sh`](scripts/hitl-loop.sh)), are in
    [feedback loops](references/feedback-loops.md).
 
-   **Show the red before the first edit.** Run the command and put its failing output where the user
-   will see it (your reply, the issue, the PR, or the run transcript) before you edit any file the
-   check does not itself own. The output must show the user's symptom, not a neighbouring failure. A
-   check you have only read, reasoned about, or run against something else, such as inspecting an
-   SDK's fields or a function's signature, is not a red check. With no test suite in the tree, write
-   the check as a throwaway script or a new test; the check is the one file you may add before this
-   proof exists. No red output on record, no edit.
+   **Show the red before the first edit.** Run the command and put its failing output, redacted,
+   where the user will see it (your reply, the issue, the PR, or the run transcript) before you edit
+   any file the check does not itself own. The output must show the user's symptom, not a
+   neighbouring failure. A check you have only read, reasoned about, or run against something else,
+   such as inspecting an SDK's fields or a function's signature, is not a red check. With no test
+   suite in the tree, write the check as a throwaway script or a new test; the check is the one file
+   you may add before this proof exists. No red output on record, no edit.
 
    If you cannot build one, don't guess at a cause or a fix. Say what you tried and ask for an
-   environment that reproduces it, a captured artifact (a log dump, HAR, or core dump), or
+   environment that reproduces it, a redacted captured artifact (a log dump, HAR, or core dump), or
    permission to add temporary instrumentation in production. Unattended (`compost:implement`, a
    worker), post that request as a ruling comment on the issue, list it in the PR's Risk section,
    and carry on with the rest of the work; the user decides at `compost:finish`.

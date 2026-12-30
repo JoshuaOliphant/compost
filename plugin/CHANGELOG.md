@@ -2,6 +2,16 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.93.4] - 2026-12-30
+
+### Added
+
+- `compost:diagnose` has the agent replace every secret with `<REDACTED>` before it shows a command, its output or a captured log, and ask for captured artifacts already redacted (OLI-766). The rule is adapted from the Redact section of diagnosing-bugs in mattpocock/skills.
+
+### Removed
+
+- `rulings-lint` no longer flags a passage that tells the agent to redact secrets (OLI-766). The ruling behind it said a hook does that, and compost ships no such hook.
+
 ## [0.93.3] - 2026-12-29
 
 ### Removed

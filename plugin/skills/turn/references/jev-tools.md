@@ -31,10 +31,10 @@ Input: `prompt` or `prompts`. Output per prompt: `skill`, `margin`, `close`, `pr
 ## rulings-lint
 
 Passages of compost's own markdown that drift from its rulings: an unallowed stop for the user,
-asking permission to spawn agents, a test-first ritual, a time or context size rule, redaction,
-a tracker other than the issue tracker, and new tests where existing ones should be extended. Each
-passage gets one probability per rule; a rule flags at 0.5, except an unallowed stop at 0.45 and a
-test-first ritual at 0.7. Passages from `spec`, `setup`, `finish`, and slice's map interview carry
+asking permission to spawn agents, a test-first ritual, a time or context size rule, a tracker
+other than the issue tracker, and new tests where existing ones should be extended. Each passage gets
+one probability per rule; a rule flags at 0.5, except an unallowed stop at 0.45 and a test-first
+ritual at 0.7. Passages from `spec`, `setup`, `finish`, and slice's map interview carry
 a note that the user takes part there, so asking them is not held against the text.
 
 Measured on 36 real passages (24 from compost that an earlier version flagged wrongly, 12 known
@@ -51,6 +51,6 @@ Input: `{}` lints `skills/`, `canon/`, `agents/`, and `README.md`; `paths` limit
   "unallowed_stop": [{"file": "skills/slice/references/map-issue.md", "line": 80, "heading": "Charting the map",
     "excerpt": "1. Settle the destination with the user first, in an interview round; it fixes the scope.",
     "probability": 0.459}],
-  "asks_to_spawn": [], "tdd_ritual": [], "size_rule": [], "redaction": [], "other_tracker": [],
+  "asks_to_spawn": [], "tdd_ritual": [], "size_rule": [], "other_tracker": [],
   "new_test_bias": []}}
 ```
