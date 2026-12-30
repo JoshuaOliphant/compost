@@ -42,7 +42,8 @@ violations from superpowers, pstack, Matt Pocock's skills, autonomous-sdlc, and 
 13 violations caught with 2 to 4 false flags across three runs, where the first version caught 2 of
 4 at a third precision. Unallowed stops are the weak rule, with scores for real and false stops
 both near 0.45; a clear approval gate scores above 0.6. Over the whole plugin (1,000 passages,
-about 1M input tokens) it raised 3 flags. It is a triage aid: read each flag and rule on it.
+about 1M input tokens) it raised 3 flags. These figures count 2 violations of a redaction rule since
+retired, and nothing has been measured without it. It is a triage aid: read each flag and rule on it.
 
 Input: `{}` lints `skills/`, `canon/`, `agents/`, and `README.md`; `paths` limits it to some files.
 

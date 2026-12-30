@@ -114,7 +114,7 @@ as it does on any outage.
 | `question-value` | Score | spec | 24–25/25 (25 questions) |
 | `adr-worthy` | Noul ×3 | spec, deepen, implement | 24/24 (24 rulings) |
 | `route` | Choice | turn, description changes | 27-28/30 (30 real prompts, over the skills Claude may load on its own) |
-| `rulings-lint` | Noul ×8 | turn, compost's own text | 10/13 violations, 2–4 false flags (36 passages) |
+| `rulings-lint` | Noul ×7 | turn, compost's own text | 10/13 violations, 2–4 false flags (36 passages, 2 of them for a redaction rule since retired) |
 | `stop-guard` | Noul ×2 | Stop hook in implement runs | 32/32 on 3 runs (32 held-out stops, 16 allowed) |
 | `skill-drift` mod | Noul, one per skill step +2 | every skill-using turn | compost:build, 23 labeled turns, over six runs: deviated (by step) 0-1 false hits on 8 clean turns, 11-12/15 drifting flagged; missing guidance 4-5/5 flagged, 0-1 false hits on 18; corrected unmeasured |
 

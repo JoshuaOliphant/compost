@@ -535,6 +535,15 @@ def test_skills_carry_property_tests_the_flaky_test_ban_and_the_gate_round_cap(s
         assert phrase in rule, f"{skill}'s {step!r} step lacks {phrase!r}"
 
 
+def test_diagnose_redacts_secrets_from_what_it_shows_and_asks_for():
+    text = " ".join((PLUGIN_ROOT / "skills" / "diagnose" / "SKILL.md").read_text().split())
+    assert "## Redact" in text, "diagnose has no Redact section"
+    rule = text.split("## Redact", 1)[1].split("## ", 1)[0]
+    assert "before you show a command, its output or a captured log" in rule and "`<REDACTED>`" in rule
+    loop = step_text("diagnose", "Build the feedback loop.")
+    assert "failing output, redacted," in loop and "a redacted captured artifact" in loop
+
+
 def test_task_brief_caps_a_failing_gate_at_three_rounds_then_rules_and_moves_on():
     brief = " ".join((PLUGIN_ROOT / "skills" / "implement" / "references" / "task-brief.md").read_text().split())
     how = brief.split("## How to work", 1)[1].split("## Report", 1)[0]
