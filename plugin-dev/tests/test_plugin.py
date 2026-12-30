@@ -540,6 +540,7 @@ def test_diagnose_redacts_secrets_from_what_it_shows_and_asks_for():
     assert "## Redact" in text, "diagnose has no Redact section"
     rule = text.split("## Redact", 1)[1].split("## ", 1)[0]
     assert "before you show a command, its output or a captured log" in rule and "`<REDACTED>`" in rule
+    assert "quote only the lines that carry the signal" in rule and "can't show the bug, say so" in rule
     loop = step_text("diagnose", "Build the feedback loop.")
     assert "failing output, redacted," in loop and "a redacted captured artifact" in loop
 
