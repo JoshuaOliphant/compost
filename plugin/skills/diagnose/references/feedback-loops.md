@@ -89,7 +89,7 @@ is itself about time, such as a debounce interval.
 ## When to stop building
 
 The loop is ready when all four hold and you have run it at least once, showing the invocation and
-its output:
+its output, redacted:
 
 - Red-capable: it asserts the user's exact symptom on the real code path.
 - Deterministic: same verdict every run, or a pinned high rate for a flaky bug.

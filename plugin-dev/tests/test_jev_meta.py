@@ -161,10 +161,10 @@ def unit(text: str) -> dict:
         ("unallowed_stop", {"gate": 0.89, "allowed": 0.5}, False),
         ("tdd_ritual", {"tdd_ritual": 0.7}, True),
         ("tdd_ritual", {"tdd_ritual": 0.69}, False),
-        ("redaction", {"redaction": 0.5}, True),
-        ("redaction", {"redaction": 0.49}, False),
+        ("size_rule", {"size_rule": 0.5}, True),
+        ("size_rule", {"size_rule": 0.49}, False),
     ],
-    ids=["stop at", "stop under", "ritual at", "ritual under", "redaction at", "redaction under"],
+    ids=["stop at", "stop under", "ritual at", "ritual under", "size at", "size under"],
 )
 def test_rulings_lint_flags_a_passage_at_its_rules_threshold(rule, answers, flagged):
     text = "Wait for the user to approve the plan before writing any code at all."
@@ -180,18 +180,18 @@ def test_rulings_lint_flags_a_passage_at_its_rules_threshold(rule, answers, flag
 
 def test_rulings_lint_lists_flags_strongest_first_with_a_short_excerpt(monkeypatch):
     monkeypatch.setattr(meta, "EXCERPT", 12)
-    weak, strong = "Redact tokens before you paste a log.", "Redact every secret before showing output."
-    jev = StubJev(linting({weak: {"redaction": 0.6}, strong: {"redaction": 0.95}}))
+    weak, strong = "Size each task so it fits in one session.", "Keep every task under five minutes of work."
+    jev = StubJev(linting({weak: {"size_rule": 0.6}, strong: {"size_rule": 0.95}}))
     result = asyncio.run(meta.rulings_lint(jev, {"passages": [unit(weak), unit(strong)]}))
-    assert result["flags"]["redaction"] == [
+    assert result["flags"]["size_rule"] == [
         {
             "file": "skills/build/SKILL.md",
             "line": 3,
             "heading": "Steps",
-            "excerpt": "Redact every",
+            "excerpt": "Keep every t",
             "probability": 0.95,
         },
-        {"file": "skills/build/SKILL.md", "line": 3, "heading": "Steps", "excerpt": "Redact token", "probability": 0.6},
+        {"file": "skills/build/SKILL.md", "line": 3, "heading": "Steps", "excerpt": "Size each ta", "probability": 0.6},
     ]
 
 
