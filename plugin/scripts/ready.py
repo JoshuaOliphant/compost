@@ -181,13 +181,14 @@ def still_counts(branch: Branch, one: Round) -> bool:
 
 
 def as_it_stands(branch: Branch, one: Round) -> Round:
-    """`one` with each finding open again that lost a commit of its fix, since the rest may not fix it. A lost commit
-    still counts while the target has it, or once it landed when the code it fixed is gone from the branch too."""
+    """`one` with each finding open again that lost a commit of its fix, since the rest may not fix it. While the branch
+    has the code, a lost commit counts only when what it changed is back, as with a merge of the target. Once the code
+    is gone too, the commit has to have landed."""
 
     def kept(sha: str) -> bool:
         if built_on(branch.repo, sha, branch.head):
             return True
-        return branch.held_by(sha, branch.target) if branch.has(one) else branch.landed(sha)
+        return branch.held_by(sha, branch.head) if branch.has(one) else branch.landed(sha)
 
     def now(finding: Finding) -> Finding:
         lost = finding.outcome == "fixed" and not all(map(kept, finding.commits))

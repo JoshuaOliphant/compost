@@ -40,7 +40,7 @@ VERSIONED = {
     "policy.py": POLICY % ("1.0.0", "1.0.0"),
     "tool/pyproject.toml": DATED % ("1.0.0", "2027-01-01"),
     "old.py": 'print "old"\n__version__ = "1.0.0"\n',
-    "é.py": 'é = "é"; __version__ = "1.0.0"  # é\n',
+    "é.py": '# é\n# é\né = "é"; __version__ = "1.0.0"  # é\n',
     "Cargo.lock": CRATE_LOCK % ("1.0.0", "1.0"),
     "package.json": '{"exports": {"import": "b", "default": "a"}}\n',
 }
@@ -213,7 +213,9 @@ def test_ac10_a_later_fix_counts_once_its_round_is_recorded_again(pull):
         pytest.param({"plugin.json": MANIFEST % "1.1.0", "CHANGELOG.md": "# 1.1.0\n\n# 1.0.0\n"}, id="both"),
         pytest.param({"docs/changelog.md": "# 1.1.0\n"}, id="a-new-changelog"),
         pytest.param({"app/__init__.py": '"""App."""\n__version__ = "1.1.0"\n'}, id="a-python-version"),
-        pytest.param({"é.py": 'é = "é"; __version__ = "1.1.0"  # é\n'}, id="a-python-version-beside-other-words"),
+        pytest.param(
+            {"é.py": '# é\n# é\né = "é"; __version__ = "1.1.0"  # é\n'}, id="a-python-version-beside-other-words"
+        ),
         pytest.param({"tool/pyproject.toml": DATED % ("1.1.0", "2027-01-01")}, id="a-version-in-a-file-with-a-date"),
         pytest.param({"pyproject.toml": PROJECT % ("1!1.0", "2.0")}, id="a-python-projects-version-with-an-epoch"),
         pytest.param({"package-lock.json": LOCK % ("1.1.0", "1.1.0", "4.0.0")}, id="npms-lock"),
@@ -259,7 +261,11 @@ def test_ac10_a_version_and_changelog_commit_still_counts(pull, files):
         pytest.param({"policy.py": POLICY % ("1.0.0", "latest")}, id="no-version-in-a-python-version"),
         pytest.param({"pyproject.toml": PROJECT % ("latest", "2.0")}, id="no-version-in-a-projects-version"),
         pytest.param({"tool/pyproject.toml": DATED % ("1.1.0", '"2027-01-01"')}, id="a-date-made-text"),
-        pytest.param({"é.py": 'é = "e"; __version__ = "1.1.0"  # é\n'}, id="a-python-version-and-more"),
+        pytest.param({"tool/pyproject.toml": DATED % ("1.1.0", "2028-01-01")}, id="another-date"),
+        pytest.param({"é.py": '# é\n# é\né = "e"; __version__ = "1.1.0"  # é\n'}, id="a-python-version-and-more"),
+        pytest.param(
+            {"é.py": '# é\n# é\né = "é"; __version__ = """1.1.0\n"""  # é\n'}, id="a-python-version-over-two-lines"
+        ),
         pytest.param({"old.py": 'print "old"\n__version__ = "1.1.0"\n'}, id="python-that-does-not-parse"),
         pytest.param({"export.py": f"a = {'1+' * 20_000}1\n"}, id="python-too-deep-to-parse"),
         pytest.param({"export.py": "if a:\n pass\n" + "elif a:\n pass\n" * 20_000}, id="python-too-long-to-parse"),
@@ -994,7 +1000,7 @@ def test_a_fix_undone_before_the_rest_merged_does_not_settle_the_code_brought_ba
 
 
 @pytest.mark.parametrize("how", ["merge", "squash", "undone"])
-def test_a_fix_the_branch_lost_still_counts_while_main_has_it(pull, how):
+def test_a_fix_the_branch_lost_counts_again_once_it_comes_back_from_main(pull, how):
     reviewed = pull.head
     fixed = pull.commit({"export.py": "print('b')\n"}, "fix B1")
     pull.review(reviewed, findings=[FIXED | {"commits": [fixed]}])
@@ -1010,7 +1016,33 @@ def test_a_fix_the_branch_lost_still_counts_while_main_has_it(pull, how):
     pull.commit({"more.py": "print('more')\n"})
     pull.review(base=reviewed, round=2)
     pull.stamp()
+    assert run(pull) == 1
+    run_git(pull.repo, "merge", "-q", "--no-edit", "-X", "theirs", "origin/main")
+    pull.review(round=3)
+    pull.stamp()
     assert run(pull) == int(how == "undone")
+
+
+def test_a_fix_that_only_undid_the_code_is_lost_with_its_commit(pull):
+    """Main never had the code, so main seems to have the fix."""
+    reviewed = pull.head
+    run_git(pull.repo, "revert", "--no-edit", "HEAD")
+    pull.review(reviewed, findings=[FIXED | {"commits": [pull.head]}])
+    pull.stamp()
+    assert run(pull) == 0
+    run_git(pull.repo, "reset", "-q", "--hard", reviewed)
+    pull.stamp()
+    assert run(pull) == 1
+
+
+def test_a_refuted_finding_needs_no_commit(pull):
+    reviewed = pull.head
+    tried = pull.commit({"export.py": "print('b')\n"}, "try")
+    pull.review(reviewed, findings=[BLOCKER | {"outcome": "refuted", "commits": [tried]}])
+    run_git(pull.repo, "reset", "-q", "--hard", reviewed)
+    pull.stamp()
+    pull.review(round=2)
+    assert run(pull) == 0
 
 
 @pytest.mark.parametrize("found_in", ["merged", "left"])
