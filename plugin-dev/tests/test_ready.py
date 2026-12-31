@@ -906,6 +906,47 @@ def test_a_finding_stays_open_when_another_part_of_the_work_merged_alone(pull):
     assert [one.id for held in pull.proof.rounds for one in held.blocking] == ["B1"]
 
 
+@pytest.mark.parametrize("again", ["reset", "cherry-pick"])
+def test_a_fix_undone_before_the_rest_merged_does_not_settle_the_code_brought_back(pull, again):
+    """What merged holds neither the code nor its fix, though the last commit merged was built on both."""
+    reviewed = pull.head
+    fixed = pull.commit({"export.py": "print('b')\n"}, "fix B1")
+    pull.review(reviewed, findings=[FIXED | {"commits": [fixed]}])
+    run_git(pull.repo, "rm", "-q", "export.py")
+    pull.commit({"other.py": "print('other')\n"}, "only this")
+    squash_merge(pull, pull.head)
+    if again == "reset":
+        run_git(pull.repo, "reset", "-q", "--hard", reviewed)
+    else:
+        run_git(pull.repo, "reset", "-q", "--hard", "origin/main")
+        run_git(pull.repo, "cherry-pick", reviewed)
+        pull.review(base=run_git(pull.repo, "rev-parse", "origin/main"), round=2)
+    pull.stamp()
+    assert run(pull) == 1
+    assert [one.id for held in pull.proof.rounds for one in held.blocking] == ["B1"]
+
+
+@pytest.mark.parametrize("found_in", ["merged", "left"])
+def test_of_a_lane_that_merged_in_part_only_the_rest_keeps_its_finding(pull, found_in):
+    """The branch took the lane in whole, so it never pointed at the part that merged."""
+    branch = run_git(pull.repo, "branch", "--show-current")
+    run_git(pull.repo, "switch", "-q", "-c", "lane", "origin/main")
+    merged = pull.commit({"merged.py": "print('merged')\n"})
+    if found_in == "merged":
+        pull.review(findings=[BLOCKER])
+    left = pull.commit({"left.py": "print('left')\n"})
+    if found_in == "left":
+        pull.review(base=merged, findings=[BLOCKER])
+    run_git(pull.repo, "switch", "-q", branch)
+    run_git(pull.repo, "reset", "-q", "--hard", "lane")
+    squash_merge(pull, merged)
+    run_git(pull.repo, "reset", "-q", "--hard", "origin/main")
+    run_git(pull.repo, "cherry-pick", left)
+    pull.review(base=run_git(pull.repo, "rev-parse", "origin/main"), round=2)
+    pull.stamp()
+    assert run(pull) == int(found_in == "left")
+
+
 def test_a_commit_beside_what_a_round_read_is_no_fix_of_what_it_found(pull):
     branch, reviewed = run_git(pull.repo, "branch", "--show-current"), pull.head
     run_git(pull.repo, "switch", "-q", "-c", "beside", "origin/main")
