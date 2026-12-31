@@ -896,6 +896,19 @@ def test_a_merged_pull_requests_finding_is_settled_when_its_fix_can_be_seen_in_m
     assert not any(one.blocking for one in pull.proof.rounds)
 
 
+def test_a_merged_fix_settles_its_finding_on_a_branch_that_has_not_taken_main_in_yet(pull):
+    found_on = pull.head
+    pull.review(findings=[BLOCKER])
+    fixed = amended(pull)
+    pull.review(found_on, "--rewritten", findings=[FIXED | {"commits": [fixed]}])
+    run_git(pull.repo, "push", "-q", "origin", "HEAD:main")
+    run_git(pull.repo, "reset", "-q", "--hard", pull.base)
+    pull.commit({"next.py": "print('next')\n"})
+    pull.review()
+    pull.stamp()
+    assert run(pull) == 0
+
+
 def test_a_finding_stays_open_when_another_part_of_the_work_merged_alone(pull):
     pull.commit({"docs.md": "docs\n"})
     squash(pull, "origin/main")
