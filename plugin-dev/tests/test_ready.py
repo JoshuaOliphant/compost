@@ -1038,6 +1038,16 @@ def test_a_fix_the_branch_lost_counts_again_once_it_comes_back_from_main(pull, h
     assert run(pull) == int(how == "undone")
 
 
+def test_a_fix_still_here_counts_when_later_work_writes_over_it(pull):
+    reviewed = pull.head
+    fixed = pull.commit({"export.py": "print('b')\n"}, "fix B1")
+    pull.review(reviewed, findings=[FIXED | {"commits": [fixed]}])
+    pull.commit({"export.py": "print('c')\n"})
+    pull.review(base=fixed, round=2)
+    pull.stamp()
+    assert run(pull) == 0
+
+
 def test_a_fix_that_only_undid_the_code_is_lost_with_its_commit(pull):
     """Main never had the code, so main seems to have the fix."""
     reviewed = pull.head
