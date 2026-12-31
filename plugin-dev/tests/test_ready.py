@@ -639,7 +639,7 @@ def test_an_open_finding_outlives_the_commit_it_was_found_on(pull, capsys):
     assert run(pull) == 1
     assert capsys.readouterr().out.splitlines() == [
         "Still open: 2-B1 of round 2, https://linear.app/x/issue/OLI-1. Fix it or answer it, then record that round "
-        "again with --rewritten, since its commits are gone.",
+        "again with --rewritten, since its commits are gone. If its fix was merged, name the commit that merged it.",
         "Not ready: review has 1 open finding",
     ]
     pull.review(found_on, "--rewritten", round=2, findings=[found | {"outcome": "refuted"}])
@@ -874,18 +874,26 @@ def test_a_merged_pull_request_is_forgotten_though_main_has_changed_the_same_lin
     assert [one.head for one in pull.proof.rounds] == [pull.head]
 
 
-def test_a_finding_fixed_by_an_amend_that_merged_is_not_open_on_the_next_pull_request(pull):
+@pytest.mark.parametrize("then", ["other.py", "export.py"])
+def test_a_merged_pull_requests_finding_is_settled_when_its_fix_can_be_seen_in_main(pull, capsys, then):
+    """When later work wrote over the fix before the merge, nothing in main shows it, so it is asked about once."""
     found_on = pull.head
     pull.review(findings=[BLOCKER])
     (pull.repo / "export.py").write_text("print('b')\n")
     run_git(pull.repo, "add", ".")
     fixed = amended(pull)
     pull.review(found_on, "--rewritten", findings=[FIXED | {"commits": [fixed]}])
-    pull.commit({"export.py": "print('c')\n"}, "more")
+    pull.commit({then: "print('c')\n"}, "more")
     squash_merge(pull, pull.head)
     start_again(pull)
+    if then == "export.py":
+        assert run(pull) == 1
+        assert "If its fix was merged, name the commit that merged it." in capsys.readouterr().out
+        landed = run_git(pull.repo, "rev-parse", "origin/main")
+        pull.review(found_on, "--rewritten", findings=[FIXED | {"commits": [landed]}])
     assert run(pull) == 0
-    assert [one.head for one in pull.proof.rounds] == [pull.head]
+    assert pull.proof.rounds[-1].head == pull.head
+    assert not any(one.blocking for one in pull.proof.rounds)
 
 
 def test_a_finding_stays_open_when_another_part_of_the_work_merged_alone(pull):
@@ -906,24 +914,46 @@ def test_a_finding_stays_open_when_another_part_of_the_work_merged_alone(pull):
     assert [one.id for held in pull.proof.rounds for one in held.blocking] == ["B1"]
 
 
-@pytest.mark.parametrize("again", ["reset", "cherry-pick"])
+@pytest.mark.parametrize("again", ["reset", "cherry-pick", "cherry-pick-and-more"])
 def test_a_fix_undone_before_the_rest_merged_does_not_settle_the_code_brought_back(pull, again):
     """What merged holds neither the code nor its fix, though the last commit merged was built on both."""
-    reviewed = pull.head
+    reviewed = pull.commit({"notes.txt": "first\n"})
     fixed = pull.commit({"export.py": "print('b')\n"}, "fix B1")
     pull.review(reviewed, findings=[FIXED | {"commits": [fixed]}])
-    run_git(pull.repo, "rm", "-q", "export.py")
+    run_git(pull.repo, "rm", "-q", "export.py", "notes.txt")
     pull.commit({"other.py": "print('other')\n"}, "only this")
     squash_merge(pull, pull.head)
     if again == "reset":
         run_git(pull.repo, "reset", "-q", "--hard", reviewed)
     else:
         run_git(pull.repo, "reset", "-q", "--hard", "origin/main")
-        run_git(pull.repo, "cherry-pick", reviewed)
+        run_git(pull.repo, "cherry-pick", f"{pull.base}..{reviewed}")
+        if again == "cherry-pick-and-more":
+            pull.commit({"notes.txt": "changed\n"})
         pull.review(base=run_git(pull.repo, "rev-parse", "origin/main"), round=2)
     pull.stamp()
     assert run(pull) == 1
     assert [one.id for held in pull.proof.rounds for one in held.blocking] == ["B1"]
+
+
+@pytest.mark.parametrize("how", ["merge", "squash", "undone"])
+def test_a_fix_the_branch_lost_still_counts_while_main_has_it(pull, how):
+    reviewed = pull.head
+    fixed = pull.commit({"export.py": "print('b')\n"}, "fix B1")
+    pull.review(reviewed, findings=[FIXED | {"commits": [fixed]}])
+    pull.stamp()
+    assert run(pull) == 0
+    if how == "merge":
+        run_git(pull.repo, "push", "-q", "origin", "HEAD:main")
+    else:
+        squash_merge(pull, fixed)
+    run_git(pull.repo, "reset", "-q", "--hard", reviewed)
+    if how == "undone":
+        pull.move_main({"export.py": "print('a')\n"})
+    pull.commit({"more.py": "print('more')\n"})
+    pull.review(base=reviewed, round=2)
+    pull.stamp()
+    assert run(pull) == int(how == "undone")
 
 
 @pytest.mark.parametrize("found_in", ["merged", "left"])

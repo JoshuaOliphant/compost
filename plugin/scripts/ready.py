@@ -65,16 +65,11 @@ class Branch:
         return [Commit(sha, tuple(parents)) for sha, *parents in map(str.split, lines)]
 
     @cached_property
-    def former_heads(self) -> list[str]:
-        """What the branch pointed at before, newest first, as this clone remembers it."""
-        name = git(self.repo, "symbolic-ref", "--quiet", "HEAD").stdout.strip()
-        heads = git(self.repo, "rev-list", "--walk-reflogs", name).stdout.split() if name else []
-        return [*dict.fromkeys(heads)]
-
-    @cached_property
     def former_commits(self) -> list[str]:
-        """Each commit the branch held before, newest first, those of a lane it took in whole included."""
-        heads = self.former_heads
+        """Each commit the branch held before, as this clone remembers it, newest first, those of a lane it took in whole
+        included."""
+        name = git(self.repo, "symbolic-ref", "--quiet", "HEAD").stdout.strip()
+        heads = set(git(self.repo, "rev-list", "--walk-reflogs", name).stdout.split()) if name else set()
         return git_lines(self.repo, "rev-list", *heads, "--not", self.target) if heads else []
 
     def landed(self, sha: str) -> bool:
@@ -87,9 +82,6 @@ class Branch:
         # Only a commit that touched the same files can have brought the work in.
         since = ("--literal-pathspecs", "rev-list", "--first-parent", f"{base}..{self.target}", "--", *paths)
         return any(self.held_by(sha, commit) for commit in git_lines(self.repo, *since)) if paths else False
-
-    def under_what_landed(self, sha: str) -> bool:
-        return any(built_on(self.repo, sha, head) and self.landed(head) for head in self.former_heads)
 
     def held_by(self, sha: str, commit: str) -> bool:
         """Whether `commit` holds all that `sha` changed, since merging it in would change nothing."""
@@ -187,14 +179,13 @@ def still_counts(branch: Branch, one: Round) -> bool:
 
 
 def as_it_stands(branch: Branch, one: Round) -> Round:
-    """`one` with each finding open again that lost a commit of its fix, since the rest may not fix it. A fix isn't lost
-    when it landed, or when it went with a pull request that did and the code it fixed isn't here."""
-    here = branch.has(one) or branch.held_by(one.head, branch.head)
+    """`one` with each finding open again that lost a commit of its fix, since the rest may not fix it. A lost commit
+    still counts while the target has it, or once it landed when the code it fixed is gone from the branch too."""
 
     def kept(sha: str) -> bool:
-        if built_on(branch.repo, sha, branch.head) or branch.landed(sha):
+        if built_on(branch.repo, sha, branch.head):
             return True
-        return not here and branch.under_what_landed(sha)
+        return branch.held_by(sha, branch.target) if branch.has(one) else branch.landed(sha)
 
     def now(finding: Finding) -> Finding:
         lost = finding.outcome == "fixed" and not all(map(kept, finding.commits))
@@ -222,6 +213,7 @@ def missing(branch: Branch, proof: Proof) -> list[str]:
             what = "Fix it or answer it, then record that round again."
             if not branch.has(one):
                 what = "Fix it or answer it, then record that round again with --rewritten, since its commits are gone."
+                what += " If its fix was merged, name the commit that merged it."
             todo.append(f"Still open: {finding.id} of round {one.round}, {one.comment}. {what}")
     return todo
 
