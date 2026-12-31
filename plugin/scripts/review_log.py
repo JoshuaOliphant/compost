@@ -21,6 +21,11 @@ def add(repo: Path, rev: str, record: dict) -> None:
     git_notes.write(repo, REVIEW, rev, {"rounds": [*read(repo, rev), record]})
 
 
+def noted(repo: Path) -> list[str]:
+    """Every commit in this clone that holds a round."""
+    return [line.split()[1] for line in git_notes.git(repo, "notes", f"--ref={REVIEW}", "list").stdout.splitlines()]
+
+
 def rounds(repo: Path, commits: list[str]) -> list[Round]:
     """The rounds recorded on `commits`, in that order."""
     return [read_round(record) for sha in commits for record in read(repo, sha)]

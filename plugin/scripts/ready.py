@@ -157,8 +157,13 @@ def prove(branch: Branch, body: str) -> tuple[str, list[str]]:
         before = parse(body) or Proof()
     except ProofError:
         before = Proof()
-    noted = dict.fromkeys([*branch.former_commits, *(commit.sha for commit in branch.commits)])
-    held = gathered([*before.rounds, *review_log.rounds(branch.repo, list(noted))])
+    commits = dict.fromkeys([*branch.former_commits, *(commit.sha for commit in branch.commits)])
+    held = gathered([*before.rounds, *review_log.rounds(branch.repo, list(commits))])
+    if any(one.blocking for one in held):
+        # Its answer may be on a commit that has merged since, or on another branch.
+        names = {one.name for one in held}
+        every = review_log.rounds(branch.repo, review_log.noted(branch.repo))
+        held = gathered([*held, *(one for one in every if one.name in names)])
     rounds = tuple(now for now in (as_it_stands(branch, one) for one in held) if still_counts(branch, now))
     proof = Proof(verified(branch) or before.verify, rounds)
     proof = replace(proof, after=after(branch, proof) if proof.rounds else ())
