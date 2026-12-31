@@ -911,6 +911,22 @@ def test_a_merged_fix_settles_its_finding_on_a_branch_that_has_not_taken_main_in
     assert run(pull) == 0
 
 
+@pytest.mark.parametrize(("first", "last"), [("parked", "fixed"), ("fixed", "parked")])
+def test_the_answer_recorded_last_holds_whichever_branch_it_was_recorded_on(pull, first, last):
+    branch, reviewed = run_git(pull.repo, "branch", "--show-current"), pull.head
+    fixed = pull.commit({"export.py": "print('b')\n"}, "fix B1")
+    answers = {"parked": BLOCKER, "fixed": FIXED | {"commits": [fixed]}}
+    pull.review(reviewed, findings=[answers[first]])
+    pull.commit({"more.py": "print('more')\n"})
+    pull.review(base=reviewed, round=2)
+    run_git(pull.repo, "switch", "-q", "-c", "other")
+    pull.commit({"other.py": "print('other')\n"})
+    pull.review(reviewed, findings=[answers[last]])
+    run_git(pull.repo, "switch", "-q", branch)
+    pull.stamp()
+    assert run(pull) == int(last == "parked")
+
+
 def test_a_finding_stays_open_when_another_part_of_the_work_merged_alone(pull):
     pull.commit({"docs.md": "docs\n"})
     squash(pull, "origin/main")
