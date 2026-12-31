@@ -899,6 +899,8 @@ def test_a_merged_pull_requests_finding_is_settled_when_its_fix_can_be_seen_in_m
 def test_a_merged_fix_settles_its_finding_on_a_branch_that_has_not_taken_main_in_yet(pull):
     found_on = pull.head
     pull.review(findings=[BLOCKER])
+    (pull.repo / "export.py").write_text("print('b')\n")
+    run_git(pull.repo, "add", ".")
     fixed = amended(pull)
     pull.review(found_on, "--rewritten", findings=[FIXED | {"commits": [fixed]}])
     run_git(pull.repo, "push", "-q", "origin", "HEAD:main")
