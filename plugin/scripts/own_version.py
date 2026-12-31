@@ -46,7 +46,9 @@ def without_version(path: str, content: str) -> str | None:
     except (ValueError, AttributeError, SyntaxError):
         return None
     for holder in holders:
-        version = holder.get("version") if isinstance(holder, dict) else None
+        if not isinstance(holder, dict):
+            continue
+        version = holder.get("version")
         if isinstance(version, str) and VERSION_FILE.fullmatch(version):
             del holder["version"]
     # A date in TOML, marked with a character no file can hold, so that it never equals a string that reads like it.
