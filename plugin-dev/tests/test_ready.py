@@ -902,6 +902,18 @@ def test_a_merged_pull_requests_finding_is_settled_when_its_fix_can_be_seen_in_m
     assert not any(one.blocking for one in pull.proof.rounds)
 
 
+def test_what_was_open_when_it_merged_is_no_longer_this_pull_requests(pull):
+    pull.review(findings=[BLOCKER])
+    assert run(pull) == 1
+    run_git(pull.repo, "push", "-q", "origin", "HEAD:main")
+    run_git(pull.repo, "reset", "-q", "--hard", pull.base)
+    pull.commit({"next.py": "print('next')\n"})
+    pull.review()
+    pull.stamp()
+    assert run(pull) == 0
+    assert [one.head for one in pull.proof.rounds] == [pull.head]
+
+
 def test_a_merged_fix_settles_its_finding_once_the_branch_takes_main_in(pull):
     found_on = pull.head
     pull.review(findings=[BLOCKER])
