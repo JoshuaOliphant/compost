@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.93.5] - 2026-12-31
+
+### Removed
+
+- `compost:build`'s reason for not starting a new test file, since agents don't need it. The rule stays: the opening says the tests go into the suite that is already there, and step 4 says how. In two paired tests, all 20 runs without the reason put their tests into the files that were there, as did all ten with it. The second test used a repository with many test files that each cover one feature. Twenty of twenty still allows a miss in up to 14% of runs, so put the text back if a run misses it. It wasn't added for a recorded miss, and was in the skill's first version. The removed text: "The usual failure is a fresh test file per feature, with its own fixtures, its own mocks, and cases that re-prove what a neighbouring test already proves. A second suite growing beside the first costs more upkeep and makes behavior harder to find."
+
 ## [0.93.4] - 2026-12-30
 
 ### Added

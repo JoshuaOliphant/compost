@@ -7,11 +7,9 @@ license: MIT
 # Build
 
 Take one unblocked issue from the tracker to a committed change whose acceptance criteria are
-each proven by a test. The tests go into the suite that is already there. The usual failure is a
-fresh test file per feature, with its own fixtures, its own mocks, and cases that re-prove what a
-neighbouring test already proves. A second suite growing beside the first costs more upkeep and
-makes behavior harder to find. What this skill keeps from test-driven development is one property:
-no test counts until you have seen it fail for the right reason.
+each proven by a test. The tests go into the suite that is already there. What this skill keeps
+from test-driven development is one property: no test counts until you have seen it fail for the
+right reason.
 
 ## Steps
 
