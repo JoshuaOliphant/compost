@@ -621,16 +621,18 @@ def test_without_a_branch_there_is_no_history_of_it_to_read(pull):
     assert run(pull) == 0
 
 
-def test_a_fix_for_a_finding_on_a_rewritten_commit_counts(pull):
+def test_a_fix_for_a_finding_on_a_rewritten_commit_settles_it_and_needs_a_short_round(pull):
     found_on = pull.head
     pull.review(findings=[BLOCKER])
-    amended(pull)
+    reread = amended(pull)
     pull.review(round=2)
     fixed = pull.commit({"export.py": "print('b')\n"}, "fix B1")
     pull.stamp()
-    pull.review(found_on, "--rewritten", findings=[BLOCKER | {"outcome": "fixed", "commits": [fixed]}])
+    pull.review(found_on, "--rewritten", findings=[FIXED | {"commits": [fixed]}])
+    assert run(pull) == 1
+    assert pull.later == []
+    pull.review(base=reread, round=3)
     assert run(pull) == 0
-    assert pull.later == [(fixed, Kind.FIX, "B1")]
 
 
 def test_a_finding_whose_commit_and_fix_were_both_rewritten_is_open_again(pull):
@@ -760,11 +762,61 @@ def test_a_branch_started_again_after_its_merge_forgets_the_first_pull_request(p
     assert [one.head for one in pull.proof.rounds] == [pull.head]
 
 
-def test_a_branch_squashed_onto_its_base_keeps_what_was_open(pull):
+def test_work_undone_again_has_not_landed(pull):
+    """The target holds all of a branch that changes nothing, so that alone can't end what the branch remembers."""
     pull.review(findings=[BLOCKER])
-    run_git(pull.repo, "reset", "-q", "--soft", "origin/main")
-    run_git(pull.repo, "commit", "-qm", "squashed")
+    run_git(pull.repo, "revert", "--no-edit", "HEAD")
+    run_git(pull.repo, "reset", "-q", "--hard", "origin/main")
+    pull.commit({"export.py": "print('a')\n"}, "again")
     pull.review(round=2)
+    pull.stamp()
+    assert run(pull) == 1
+
+
+def test_an_older_part_reviewed_later_does_not_clear_a_fix_amended_into_the_newer(pull):
+    first = pull.head
+    found_on = pull.commit({"second.py": "print('second')\n"})
+    pull.review(base=first, findings=[BLOCKER])
+    pull.review(first, round=2)
+    (pull.repo / "unread.py").write_text("print('unread')\n")
+    run_git(pull.repo, "add", "unread.py")
+    last = amended(pull)
+    pull.review(found_on, "--rewritten", base=first, findings=[FIXED | {"commits": [last]}])
+    assert run(pull) == 1
+    assert pull.later == []
+
+
+def squash(pull: Pull, onto: str) -> None:
+    run_git(pull.repo, "reset", "-q", "--soft", onto)
+    run_git(pull.repo, "commit", "-qm", "squashed")
+
+
+def merge_then_squash(pull: Pull, onto: str) -> None:
+    run_git(pull.repo, "merge", "-q", "--no-edit", onto)
+    squash(pull, onto)
+
+
+def rebase_then_squash(pull: Pull, onto: str) -> None:
+    run_git(pull.repo, "rebase", "-q", onto)
+    squash(pull, onto)
+
+
+def pick_onto(pull: Pull, onto: str) -> None:
+    work = pull.head
+    run_git(pull.repo, "reset", "-q", "--hard", onto)
+    run_git(pull.repo, "cherry-pick", work)
+
+
+@pytest.mark.parametrize("moved", [False, True], ids=["same-main", "newer-main"])
+@pytest.mark.parametrize("rewrite", [merge_then_squash, rebase_then_squash, pick_onto])
+def test_a_branch_made_again_on_main_keeps_what_was_open(pull, rewrite, moved):
+    pull.review(findings=[BLOCKER])
+    pull.commit({"more.py": "print('more')\n"})
+    squash(pull, "origin/main")
+    if moved:
+        pull.move_main({"other.py": "print('other')\n"})
+    rewrite(pull, "origin/main")
+    pull.review(base=run_git(pull.repo, "rev-parse", "origin/main"), round=2)
     pull.stamp()
     assert run(pull) == 1
     assert [one.id for held in pull.proof.rounds for one in held.blocking] == ["B1"]

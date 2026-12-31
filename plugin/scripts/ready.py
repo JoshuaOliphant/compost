@@ -66,19 +66,28 @@ class Branch:
 
     @cached_property
     def former_heads(self) -> list[str]:
-        """What the branch pointed at before, newest first, as this clone remembers it. A branch started again from the
-        target after its pull request merged forgets that pull request; one squashed onto its own base doesn't."""
+        """What the branch pointed at before, newest first, as this clone remembers it, back to work that has landed in
+        the target: what came before that belongs to a pull request already merged."""
         name = git(self.repo, "symbolic-ref", "--quiet", "HEAD").stdout.strip()
-        heads, restarted = [], None
-        for sha in git(self.repo, "rev-list", "--walk-reflogs", name).stdout.split() if name else []:
-            if built_on(self.repo, sha, self.target):
-                restarted = restarted or sha
-            elif not restarted or built_on(self.repo, restarted, sha):
-                heads.append(sha)
-        return heads
+        before = git(self.repo, "rev-list", "--walk-reflogs", name).stdout.split() if name else []
+        of_the_target = set(git_lines(self.repo, "rev-list", "--first-parent", self.target))
+        return list(takewhile(lambda sha: not self.landed(sha), (sha for sha in before if sha not in of_the_target)))
+
+    def landed(self, sha: str) -> bool:
+        """Whether the target has this commit, or holds all it changed, as after a squash. A commit the target can't be
+        shown to hold hasn't landed, so what was found on it still counts."""
+        if built_on(self.repo, sha, self.target):
+            return True
+        base = git(self.repo, "merge-base", self.target, sha).stdout.strip()
+        merged = git(self.repo, "merge-tree", "--write-tree", self.target, sha).stdout.strip()
+        return merged == tree_of(self.repo, self.target) and bool(changed(self.repo, base, sha))
 
     def has(self, one: Round) -> bool:
         return built_on(self.repo, one.base, self.head) and built_on(self.repo, one.head, self.head)
+
+
+def tree_of(repo: Path, rev: str) -> str:
+    return git(repo, "rev-parse", f"{rev}^{{tree}}").stdout.strip()
 
 
 def changed(repo: Path, old: str, new: str) -> list[str]:
@@ -105,16 +114,17 @@ def merges_the_target(branch: Branch, commit: Commit) -> bool:
 
 
 def fixes_made(branch: Branch, proof: Proof) -> dict[str, str]:
-    """Each commit that fixes a finding, and which. It has to build on what that round read, or a later one did: an
-    amended commit holds its fix beside code no round has seen."""
-    fixes = {}
-    for at, one in enumerate(proof.rounds):
-        read = [later.head for later in proof.rounds[at:] if later in proof.complete and branch.has(later)]
-        for finding in one.findings:
-            for sha in finding.commits if finding.outcome == "fixed" else ():
-                if any(built_on(branch.repo, head, sha) for head in read):
-                    fixes[sha] = finding.id
-    return fixes
+    """Each commit that fixes a finding, and which. Only one made on top of what that round read counts. When the round's
+    own commits were rewritten nothing shows what the new ones hold, so they need a round, and so does their fix."""
+    return {
+        sha: finding.id
+        for one in proof.rounds
+        if branch.has(one)
+        for finding in one.findings
+        if finding.outcome == "fixed"
+        for sha in finding.commits
+        if built_on(branch.repo, one.head, sha)
+    }
 
 
 def after(branch: Branch, proof: Proof) -> tuple[After, ...]:
