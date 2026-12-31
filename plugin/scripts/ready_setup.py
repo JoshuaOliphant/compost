@@ -133,11 +133,12 @@ def apply(repo: Path, yes: bool, run: Run) -> str:
         if ENTRY not in told.read_text():
             told.write_text(with_line(told.read_text()))
         doc.write_text(gate_record.set_limit(recorded, LIMIT, ON))
-        return f"{LIMIT}: on, running compost at {commit[:7]}. Commit {WORKFLOW} and {told.relative_to(repo)}."
-    if gate_record.limit(recorded, LIMIT) == ON:
-        workflow.unlink(missing_ok=True)
-        for path in filter(Path.is_file, (repo / name for name in INSTRUCTIONS)):
-            path.write_text(path.read_text().replace(ENTRY, ""))
+        written = f"{WORKFLOW}, {told.relative_to(repo)} and {gate_record.TESTING_DOC}"
+        return f"{LIMIT}: on, running compost at {commit[:7]}. Commit {written}."
+    workflow.unlink(missing_ok=True)
+    for path in filter(Path.is_file, (repo / name for name in INSTRUCTIONS)):
+        if ENTRY in (text := path.read_text()):
+            path.write_text(text.replace(ENTRY, ""))
     doc.write_text(gate_record.set_limit(recorded, LIMIT, DECLINED))
     return f"{LIMIT}: declined."
 
