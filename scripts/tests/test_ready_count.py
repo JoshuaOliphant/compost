@@ -138,6 +138,8 @@ def test_ac23_what_counts_is_the_status_the_last_commit_had_when_it_merged(githu
     github.status(lost, "failure", "2027-01-10T09:30:00Z")
     github.status(lost, "success", "2027-01-10T09:45:00Z", context="ci/other")
     withdrawn = github.merge()
+    for _ in range(100):
+        github.status(withdrawn, "success", "2027-01-10T09:00:00Z", context="ci/other")
     github.status(withdrawn, "failure", "2027-01-10T09:00:00Z")
     github.merge(state=None, text=None)
     github.merge(state=None, text="<!-- compost-proof 1 {cut")

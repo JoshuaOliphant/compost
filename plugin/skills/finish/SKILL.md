@@ -87,7 +87,8 @@ yours to do without asking.
    when the remote shows another object or none, say "verify stamp not on the remote" under Risk
    instead of treating the push as done.
 
-   Open a draft PR against the target, or update the open one. The body has five sections: Goal, Decisions, Changes, Validation,
+   Open a draft PR against the target, or update the open one. A review round recorded as `in session` had
+   nowhere to go yet: post its comment on this PR. The body has five sections: Goal, Decisions, Changes, Validation,
    Risk. Decisions summarizes the rulings posted as issue comments. Validation carries
    `compost:verify`'s evidence, verify's Screenshots list as images, and the merge-result run.
    Risk calls the change a one-way or two-way door with its blast radius, names whatever is

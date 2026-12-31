@@ -813,6 +813,7 @@ def test_the_commands_verify_review_and_finish_give_turn_an_unproven_branch_into
             [
                 "whatever the size of the diff, never a line under Risk",
                 "Never write or edit the block yourself",
+                "A review round recorded as `in session` had nowhere to go yet: post its comment on this PR",
                 'Say "ready" of a pull request only when the last run said `Ready:` for its latest commit',
                 'one already marked ready goes back: `gh pr ready <n> --undo`, or the GitHub tool a cloud session has), and your report says "not ready" with what is missing',
                 "go by what `ready.py` said here, and say in your report that the job didn't run",
@@ -823,8 +824,7 @@ def test_the_commands_verify_review_and_finish_give_turn_an_unproven_branch_into
         (
             "review/SKILL.md",
             [
-                "When none is open yet, commit, push the branch and open it as a draft now",
-                "With no forge to open one on, give the comment in your reply",
+                'When none is open yet, don\'t open one for it: give the comment in your reply and record `"comment": "in session"`',
             ],
         ),
         (

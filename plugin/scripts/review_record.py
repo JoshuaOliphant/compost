@@ -18,7 +18,7 @@ The record is one JSON object:
   axes         {"Standards": s, "Spec": s}, each "completed" or "failed: <why>"; Spec may be "skipped: no spec found"
   built_in     "ran", or why the built-in code review didn't
   findings     [{"id", "severity": blocker|major|minor, "outcome": fixed|refuted|parked|open, "commits": [its fixes]}]
-  comment      the link to the round's comment
+  comment      the link to the round's comment, or "in session" when no issue or open pull request could hold it
 
 Rounds add up: a branch is reviewed when they read all of it between them. To change a finding's outcome later, record
 its round again, with the same base, head, round and comment and only that finding. --rewritten is for a round whose
