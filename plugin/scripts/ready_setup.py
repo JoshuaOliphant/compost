@@ -135,7 +135,8 @@ def apply(repo: Path, yes: bool, run: Run) -> str:
         doc.write_text(gate_record.set_limit(recorded, LIMIT, ON))
         written = f"{WORKFLOW}, {told.relative_to(repo)} and {gate_record.TESTING_DOC}"
         return f"{LIMIT}: on, running compost at {commit[:7]}. Commit {written}."
-    workflow.unlink(missing_ok=True)
+    if pinned(repo):
+        workflow.unlink()
     for path in filter(Path.is_file, (repo / name for name in INSTRUCTIONS)):
         if ENTRY in (text := path.read_text()):
             path.write_text(text.replace(ENTRY, ""))

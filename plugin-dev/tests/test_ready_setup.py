@@ -188,6 +188,14 @@ def test_oli770_ac2_a_no_takes_the_job_and_the_entry_out_when_testing_md_never_s
     assert repo.files() == before | {gate_record.TESTING_DOC: f"{TESTING}\n## Limits\n\nReady check: declined\n"}
 
 
+def test_oli770_a_no_leaves_a_workflow_of_that_name_that_compost_did_not_write(repo):
+    hand_written = "name: mine\non: push\n"
+    (repo.path / ready_setup.WORKFLOW).parent.mkdir(parents=True)
+    (repo.path / ready_setup.WORKFLOW).write_text(hand_written)
+    assert repo.cli("answer", "no") == 0
+    assert repo.text(str(ready_setup.WORKFLOW)) == hand_written
+
+
 @pytest.mark.parametrize("missing", ["the-block", "the-newest-commit"])
 def test_a_yes_that_cannot_be_carried_out_whole_changes_nothing(repo, capsys, missing):
     if missing == "the-block":
