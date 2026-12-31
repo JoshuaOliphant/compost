@@ -2,6 +2,7 @@
 # ABOUTME: is left out. A dependency's version, or code in a file named like a changelog, is never one.
 from __future__ import annotations
 
+import ast
 import json
 import re
 import subprocess
@@ -18,7 +19,6 @@ OWN_TABLES = (("project",), ("package",), ("tool", "poetry"), ("workspace", "pac
 OWN_SOURCES = {"uv.lock": ({"editable": "."}, {"virtual": "."}), "Cargo.lock": (None,)}
 PLAIN_FILE = "100644"
 VERSION_FILE = re.compile(r"\s*v?\d[\w.+-]*\s*")
-PYTHON_VERSION = re.compile(r"""^__version__\s*=\s*["'][^"']*["']\s*$""", re.MULTILINE)
 
 
 def is_changelog(path: str) -> bool:
@@ -40,15 +40,28 @@ def without_version(path: str, content: str) -> str | None:
             own = OWN_SOURCES.get(name)
             holders = [one for one in data.get("package", []) if one.get("source") in own] if own else tables(data)
         elif name.endswith(".py"):
-            return PYTHON_VERSION.sub("", content)
+            return without_python_version(content)
         else:
             return "" if name == "VERSION" and VERSION_FILE.fullmatch(content) else None
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, SyntaxError):
         return None
     for holder in holders:
         if isinstance(holder, dict) and isinstance(holder.get("version"), str):
             del holder["version"]
     return json.dumps(data, indent=1, default=str)
+
+
+def without_python_version(content: str) -> str:
+    """`content` with what the module sets `__version__` to left out. Read as Python, since a line inside a longer text
+    can look the same."""
+    lines = content.encode().splitlines(keepends=True)
+    for statement in ast.parse(content).body:
+        match statement:
+            case ast.Assign([ast.Name("__version__")], ast.Constant(str(version)) as value):
+                if VERSION_FILE.fullmatch(version) and value.lineno == value.end_lineno:
+                    line = lines[value.lineno - 1]
+                    lines[value.lineno - 1] = line[: value.col_offset] + line[value.end_col_offset :]
+    return b"".join(lines).decode()
 
 
 def within(data: object, table: tuple[str, ...]) -> object:

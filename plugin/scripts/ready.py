@@ -65,13 +65,20 @@ class Branch:
         return [Commit(sha, tuple(parents)) for sha, *parents in map(str.split, lines)]
 
     @cached_property
-    def former_heads(self) -> list[str]:
-        """What the branch pointed at before, newest first, as this clone remembers it, back to work that has landed in
+    def former_commits(self) -> list[str]:
+        """Each commit the branch held before, newest first, as this clone remembers it, back to work that has landed in
         the target: what came before that belongs to a pull request already merged."""
         name = git(self.repo, "symbolic-ref", "--quiet", "HEAD").stdout.strip()
-        before = git(self.repo, "rev-list", "--walk-reflogs", name).stdout.split() if name else []
+        heads, landed = [], []
         of_the_target = set(git_lines(self.repo, "rev-list", "--first-parent", self.target))
-        return list(takewhile(lambda sha: not self.landed(sha), (sha for sha in before if sha not in of_the_target)))
+        for sha in git(self.repo, "rev-list", "--walk-reflogs", name).stdout.split() if name else []:
+            if sha in of_the_target:
+                continue
+            if self.landed(sha):
+                landed = [sha]
+                break
+            heads.append(sha)
+        return git_lines(self.repo, "rev-list", *heads, "--not", self.target, *landed) if heads else []
 
     def landed(self, sha: str) -> bool:
         """Whether the target has this commit, or holds all it changed, as after a squash. A commit the target can't be
@@ -142,9 +149,10 @@ def after(branch: Branch, proof: Proof) -> tuple[After, ...]:
 
 
 def verified(branch: Branch) -> Verify | None:
-    stamp = git_notes.json_object(git_notes.read(branch.repo, VERIFY, branch.head) or "")
+    stamp = git_notes.json_object(git_notes.read(branch.repo, VERIFY, branch.head) or "") or {}
     try:
-        return read_verify({**stamp, "commit": branch.head}) if stamp else None
+        # Only one that names this commit: git can be set to copy notes to a rewritten one.
+        return read_verify(stamp) if stamp.get("commit") == branch.head else None
     except ProofError:
         return None
 
@@ -155,7 +163,7 @@ def prove(branch: Branch, body: str) -> tuple[str, list[str]]:
         before = parse(body) or Proof()
     except ProofError:
         before = Proof()
-    noted = dict.fromkeys([*branch.former_heads, *(commit.sha for commit in branch.commits)])
+    noted = dict.fromkeys([*branch.former_commits, *(commit.sha for commit in branch.commits)])
     held = gathered([*before.rounds, *review_log.rounds(branch.repo, list(noted))])
     rounds = tuple(now for now in (as_it_stands(branch, one) for one in held) if still_counts(branch, now))
     proof = Proof(verified(branch) or before.verify, rounds)
@@ -175,10 +183,10 @@ def still_counts(branch: Branch, one: Round) -> bool:
 
 
 def as_it_stands(branch: Branch, one: Round) -> Round:
-    """`one` with each finding open again whose fixes have all left the branch."""
+    """`one` with each finding open again that lost a commit of its fix, since the rest may not fix it."""
 
     def now(finding: Finding) -> Finding:
-        lost = finding.commits and not any(built_on(branch.repo, sha, branch.head) for sha in finding.commits)
+        lost = not all(built_on(branch.repo, sha, branch.head) for sha in finding.commits)
         return replace(finding, outcome="open") if finding.outcome == "fixed" and lost else finding
 
     return replace(one, findings=tuple(map(now, one.findings)))

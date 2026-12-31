@@ -17,8 +17,8 @@ Fields:
 - `mutants`: killed / run, or `null` when no mutation tool is recorded.
 - `rung`: step 7's rung.
 
-`stamp.py write` stamps HEAD (or `--rev`) as a note under `refs/notes/compost-verify`; `stamp.py show <rev>`
-and `stamp.py log <range>` read stamps.
+`stamp.py write` stamps HEAD (or `--rev`) as a note under `refs/notes/compost-verify`, and adds the commit it is
+for, since git can copy a note to a rewritten commit. `stamp.py show <rev>` and `stamp.py log <range>` read stamps.
 
 ## "Done" with a check that couldn't run
 

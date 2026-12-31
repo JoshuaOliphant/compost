@@ -17,9 +17,16 @@ from git_notes import VERIFY, GitError
 NONE = "none"
 
 
+def read(repo: Path, rev: str) -> str | None:
+    """The stamp on `rev`, or None when it has none or git copied it there from the commit it names."""
+    stamped = git_notes.read(repo, VERIFY, rev)
+    sha = git_notes.commit_of(repo, rev)
+    return stamped if (git_notes.json_object(stamped or "") or {}).get("commit", sha) == sha else None
+
+
 def log(repo: Path, revisions: str) -> list[tuple[str, str | None]]:
     """Every commit `git rev-list <revisions>` names, newest first, with its stamp or None."""
-    return [(sha, git_notes.read(repo, VERIFY, sha)) for sha in git_notes.git_lines(repo, "rev-list", revisions)]
+    return [(sha, read(repo, sha)) for sha in git_notes.git_lines(repo, "rev-list", revisions)]
 
 
 def main(argv: list[str] | None = None, out=sys.stdout) -> int:
@@ -38,9 +45,10 @@ def main(argv: list[str] | None = None, out=sys.stdout) -> int:
             if summary is None:
                 print("stamp.py: --json takes one JSON object", file=sys.stderr)
                 return 2
-            git_notes.write(repo, VERIFY, args.rev, summary)
+            sha = git_notes.commit_of(repo, args.rev)
+            git_notes.write(repo, VERIFY, sha, {**summary, "commit": sha})
         elif args.command == "show":
-            print(git_notes.read(repo, VERIFY, args.rev) or NONE, file=out)
+            print(read(repo, args.rev) or NONE, file=out)
         else:
             for sha, stamped in log(repo, args.revisions):
                 print(f"{sha[:12]} {stamped or NONE}", file=out)

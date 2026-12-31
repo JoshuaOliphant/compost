@@ -14,6 +14,7 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 ### Changed
 
 - `compost:finish` calls a pull request ready only when `ready.py` said so of its latest commit, and otherwise leaves it a draft (OLI-755).
+- Verify's stamp names the commit it is for, so one that git copied to an amended or rebased commit no longer counts there. A stamp from an earlier version names none, and the ready check asks for verify again.
 
 ## [0.93.4] - 2026-12-30
 

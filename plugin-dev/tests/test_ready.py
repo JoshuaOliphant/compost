@@ -7,6 +7,7 @@ import git_notes
 import pytest
 import ready
 import review_record
+import stamp
 from conftest import commit, run_git
 from ready_rule import Facts, Kind, State, judge, parse
 
@@ -26,6 +27,7 @@ CRATE_LOCK = (
     '[[package]]\nname = "app"\nversion = "%s"\n\n'
     '[[package]]\nname = "serde"\nversion = "%s"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n'
 )
+POLICY = 'rule = """\n__version__ = "%s"\n"""\n__version__ = "%s"\n'
 VERSIONED = {
     "app/__init__.py": '"""App."""\n__version__ = "1.0.0"\n',
     "package-lock.json": LOCK % ("1.0.0", "1.0.0", "4.0.0"),
@@ -34,6 +36,9 @@ VERSIONED = {
     "uv.lock": UV_LOCK % ("1.0.0", "2.0"),
     "VERSION": "1.0.0\n",
     "API_LEVEL": "1.0.0\n",
+    "policy.py": POLICY % ("1.0.0", "1.0.0"),
+    "old.py": 'print "old"\n__version__ = "1.0.0"\n',
+    "é.py": 'é = "é"; __version__ = "1.0.0"  # é\n',
     "Cargo.lock": CRATE_LOCK % ("1.0.0", "1.0"),
     "package.json": '{"exports": {"import": "b", "default": "a"}}\n',
 }
@@ -59,7 +64,7 @@ class Pull:
         return commit(self.repo, files, message)
 
     def stamp(self, **changed) -> None:
-        git_notes.write(self.repo, "compost-verify", "HEAD", STAMP | changed)
+        assert stamp.main(["write", "--json", json.dumps(STAMP | changed)]) == 0
 
     def review(self, head: str | None = None, *options: str, **changed) -> None:
         data = {
@@ -206,6 +211,7 @@ def test_ac10_a_later_fix_counts_once_its_round_is_recorded_again(pull):
         pytest.param({"plugin.json": MANIFEST % "1.1.0", "CHANGELOG.md": "# 1.1.0\n\n# 1.0.0\n"}, id="both"),
         pytest.param({"docs/changelog.md": "# 1.1.0\n"}, id="a-new-changelog"),
         pytest.param({"app/__init__.py": '"""App."""\n__version__ = "1.1.0"\n'}, id="a-python-version"),
+        pytest.param({"é.py": 'é = "é"; __version__ = "1.1.0"  # é\n'}, id="a-python-version-beside-other-words"),
         pytest.param({"package-lock.json": LOCK % ("1.1.0", "1.1.0", "4.0.0")}, id="npms-lock"),
         pytest.param({"pyproject.toml": PROJECT % ("1.1.0", "2.0")}, id="a-python-project"),
         pytest.param({"Cargo.toml": CRATE % ("1.1.0", "1.0")}, id="a-crate"),
@@ -245,6 +251,10 @@ def test_ac10_a_version_and_changelog_commit_still_counts(pull, files):
         pytest.param({"plugin.json": "[1]"}, id="a-manifest-that-is-no-object"),
         pytest.param({"VERSION": "ask the release desk\n"}, id="no-version-in-the-version-file"),
         pytest.param({"API_LEVEL": "2.0.0\n"}, id="a-version-in-a-file-of-another-name"),
+        pytest.param({"policy.py": POLICY % ("1.1.0", "1.0.0")}, id="a-line-of-text-that-reads-like-a-version"),
+        pytest.param({"policy.py": POLICY % ("1.0.0", "latest")}, id="no-version-in-a-python-version"),
+        pytest.param({"é.py": 'é = "e"; __version__ = "1.1.0"  # é\n'}, id="a-python-version-and-more"),
+        pytest.param({"old.py": 'print "old"\n__version__ = "1.1.0"\n'}, id="python-that-does-not-parse"),
     ],
 )
 def test_ac10_any_other_commit_needs_a_short_round(pull, capsys, files):
@@ -669,6 +679,37 @@ def test_a_finding_is_open_again_once_its_fix_left_the_branch(pull, capsys):
     assert "Not ready: review has 1 open finding" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("dropped", [False, True], ids=["both-there", "one-dropped"])
+def test_a_finding_two_commits_fixed_is_open_again_once_either_left_the_branch(pull, dropped):
+    reviewed = pull.head
+    halves = [pull.commit({f"half{n}.py": f"print({n})\n"}, f"fix half {n}") for n in (1, 2)]
+    pull.review(reviewed, findings=[FIXED | {"commits": halves}])
+    pull.stamp()
+    assert run(pull) == 0
+    if dropped:
+        run_git(pull.repo, "reset", "-q", "--hard", halves[0])
+        pull.stamp()
+    assert run(pull) == int(dropped)
+
+
+@pytest.mark.parametrize("rewrite", [("commit", "--amend"), ("rebase", "origin/main")], ids=["amend", "rebase"])
+def test_a_stamp_git_copied_to_a_rewritten_commit_verifies_nothing(pull, capsys, rewrite):
+    """git does that by itself where `notes.rewriteRef` is set."""
+    run_git(pull.repo, "config", "notes.rewriteRef", "refs/notes/compost-*")
+    pull.stamp()
+    pull.review()
+    was = pull.head
+    pull.move_main({"unverified.py": "print('unverified')\n"})
+    run_git(pull.repo, "-c", "core.editor=true", *rewrite, *(["-m", "said better"] if "--amend" in rewrite else []))
+    assert pull.head != was
+    assert git_notes.read(pull.repo, "compost-verify", "HEAD")
+    pull.review(round=2)
+    assert run(pull) == 1
+    assert f"No verify stamp on {pull.head[:7]}" in capsys.readouterr().out
+    pull.stamp()
+    assert run(pull) == 0
+
+
 def test_the_answer_is_the_same_from_any_folder_of_the_repo(pull, monkeypatch):
     pull.commit({"docs/a.md": "a\n", "app/__init__.py": '__version__ = "1.0.0"\n'})
     pull.review()
@@ -817,6 +858,22 @@ def test_a_branch_made_again_on_main_keeps_what_was_open(pull, rewrite, moved):
         pull.move_main({"other.py": "print('other')\n"})
     rewrite(pull, "origin/main")
     pull.review(base=run_git(pull.repo, "rev-parse", "origin/main"), round=2)
+    pull.stamp()
+    assert run(pull) == 1
+    assert [one.id for held in pull.proof.rounds for one in held.blocking] == ["B1"]
+
+
+def test_a_finding_inside_a_lane_taken_in_whole_outlives_a_squash(pull):
+    """The branch only ever pointed at the lane's end, and the finding is on a commit before it."""
+    branch = run_git(pull.repo, "branch", "--show-current")
+    run_git(pull.repo, "switch", "-q", "-c", "lane")
+    pull.commit({"found.py": "print('found')\n"})
+    pull.review(findings=[BLOCKER])
+    pull.commit({"next.py": "print('next')\n"})
+    run_git(pull.repo, "switch", "-q", branch)
+    run_git(pull.repo, "merge", "-q", "--ff-only", "lane")
+    squash(pull, "origin/main")
+    pull.review(round=2)
     pull.stamp()
     assert run(pull) == 1
     assert [one.id for held in pull.proof.rounds for one in held.blocking] == ["B1"]
