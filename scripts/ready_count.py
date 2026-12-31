@@ -66,11 +66,13 @@ def ours(pull: dict, repo: str, since: str) -> bool:
 
 def statuses(get: Get, repo: str, commit: str, until: str) -> list[tuple[str, str]]:
     """When the check set each status on `commit` up to `until`, and which, oldest first."""
-    return sorted(
+    # GitHub lists the newest first and stamps whole seconds, so its order is the only one two in a second have.
+    newest_first = pages(get, f"{repo}/commits/{commit}/statuses")
+    return [
         (one["created_at"], one["state"])
-        for one in pages(get, f"{repo}/commits/{commit}/statuses")
+        for one in reversed(newest_first)
         if one["context"] == CONTEXT and one["created_at"] <= until
-    )
+    ]
 
 
 def author(held: dict) -> str:

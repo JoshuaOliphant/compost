@@ -821,6 +821,13 @@ def test_the_commands_verify_review_and_finish_give_turn_an_unproven_branch_into
             ],
         ),
         (
+            "review/SKILL.md",
+            [
+                "When none is open yet, commit, push the branch and open it as a draft now",
+                "With no forge to open one on, give the comment in your reply",
+            ],
+        ),
+        (
             "implement/references/push-checks.md",
             [
                 "with only that one pending or failing, CI is finished",
@@ -836,7 +843,7 @@ def test_the_commands_verify_review_and_finish_give_turn_an_unproven_branch_into
             ],
         ),
     ],
-    ids=["ac12-ac13-finish", "ac13-implement", "ac20-setup"],
+    ids=["ac12-ac13-finish", "ac11-review-before-a-pull-request", "ac13-implement", "ac20-setup"],
 )
 def test_the_skills_keep_the_ready_checks_side_of_a_run(path, phrases):
     text = " ".join((PLUGIN_ROOT / "skills" / path).read_text().split())

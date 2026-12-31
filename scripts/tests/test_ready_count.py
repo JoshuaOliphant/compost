@@ -137,11 +137,13 @@ def test_ac23_what_counts_is_the_status_the_last_commit_had_when_it_merged(githu
     lost = github.merge()
     github.status(lost, "failure", "2027-01-10T09:30:00Z")
     github.status(lost, "success", "2027-01-10T09:45:00Z", context="ci/other")
+    withdrawn = github.merge()
+    github.status(withdrawn, "failure", "2027-01-10T09:00:00Z")
     github.merge(state=None, text=None)
     github.merge(state=None, text="<!-- compost-proof 1 {cut")
-    assert [line.split(": ")[1].split(",")[0] for line in github.count(capsys)[:4]] == [
+    assert [line.split(": ")[1].split(",")[0] for line in github.count(capsys)[:5]] == [
         "not proven"
-    ] * 4
+    ] * 5
 
 
 def test_ac23_forks_bots_unmerged_and_older_pull_requests_are_left_out(github, capsys):
