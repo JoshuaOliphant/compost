@@ -927,6 +927,32 @@ def test_the_answer_recorded_last_holds_whichever_branch_it_was_recorded_on(pull
     assert run(pull) == int(last == "parked")
 
 
+@pytest.mark.parametrize(
+    ("comment", "answer"), [("https://linear.app/x/issue/OLI-2", 0), ("https://linear.app/x/issue/OLI-1", 2)]
+)
+def test_a_record_that_does_not_read_stops_only_the_branch_it_is_about(pull, comment, answer):
+    pull.review()
+    elsewhere = {"rounds": [{"comment": comment, "round": "one"}]}
+    git_notes.write(pull.repo, "compost-review", "origin/main", elsewhere)
+    pull.stamp()
+    assert run(pull) == answer
+
+
+def test_a_note_whose_commit_git_has_cleaned_away_stops_nothing(pull):
+    pull.review()
+    branch = run_git(pull.repo, "branch", "--show-current")
+    run_git(pull.repo, "switch", "-q", "-c", "gone")
+    gone = pull.commit({"gone.py": "print('gone')\n"})
+    pull.review()
+    run_git(pull.repo, "switch", "-q", branch)
+    run_git(pull.repo, "branch", "-q", "-D", "gone")
+    run_git(pull.repo, "reflog", "expire", "--expire=now", "--all")
+    run_git(pull.repo, "gc", "-q", "--prune=now")
+    assert gone in run_git(pull.repo, "notes", "--ref=compost-review", "list")
+    pull.stamp()
+    assert run(pull) == 0
+
+
 def test_a_finding_stays_open_when_another_part_of_the_work_merged_alone(pull):
     pull.commit({"docs.md": "docs\n"})
     squash(pull, "origin/main")

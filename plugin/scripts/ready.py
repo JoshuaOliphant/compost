@@ -160,9 +160,7 @@ def prove(branch: Branch, body: str) -> tuple[str, list[str]]:
     commits = dict.fromkeys([*branch.former_commits, *(commit.sha for commit in branch.commits)])
     held = [*before.rounds, *review_log.rounds(branch.repo, list(commits))]
     # A round's latest answer may be on a commit that has merged since, or on another branch.
-    names = {one.name for one in held}
-    every = review_log.rounds(branch.repo, review_log.noted(branch.repo))
-    held = gathered([*held, *(one for one in every if one.name in names)])
+    held = gathered([*held, *review_log.recorded_again(branch.repo, held)])
     rounds = tuple(now for now in (as_it_stands(branch, one) for one in held) if still_counts(branch, now))
     proof = Proof(verified(branch) or before.verify, rounds)
     proof = replace(proof, after=after(branch, proof) if proof.rounds else ())
