@@ -902,7 +902,7 @@ def test_a_merged_pull_requests_finding_is_settled_when_its_fix_can_be_seen_in_m
     assert not any(one.blocking for one in pull.proof.rounds)
 
 
-def test_a_merged_fix_settles_its_finding_on_a_branch_that_has_not_taken_main_in_yet(pull):
+def test_a_merged_fix_settles_its_finding_once_the_branch_takes_main_in(pull):
     found_on = pull.head
     pull.review(findings=[BLOCKER])
     (pull.repo / "export.py").write_text("print('b')\n")
@@ -913,6 +913,9 @@ def test_a_merged_fix_settles_its_finding_on_a_branch_that_has_not_taken_main_in
     run_git(pull.repo, "reset", "-q", "--hard", pull.base)
     pull.commit({"next.py": "print('next')\n"})
     pull.review()
+    pull.stamp()
+    assert run(pull) == 1
+    merge(pull)
     pull.stamp()
     assert run(pull) == 0
 
@@ -1033,6 +1036,21 @@ def test_a_fix_that_only_undid_the_code_is_lost_with_its_commit(pull):
     run_git(pull.repo, "reset", "-q", "--hard", reviewed)
     pull.stamp()
     assert run(pull) == 1
+
+
+def test_a_fix_that_undid_part_of_a_commit_is_not_in_main_because_the_rest_is(pull):
+    base = pull.base
+    reviewed = pull.commit({"notes.txt": "notes\n"})
+    run_git(pull.repo, "rm", "-q", "export.py")
+    fixed = pull.commit({}, "fix B1")
+    pull.review(reviewed, findings=[FIXED | {"commits": [fixed]}])
+    pull.move_main({"notes.txt": "notes\n"})
+    run_git(pull.repo, "reset", "-q", "--hard", "origin/main")
+    run_git(pull.repo, "cherry-pick", f"{base}..{reviewed}~1")
+    pull.review(base=run_git(pull.repo, "rev-parse", "origin/main"), round=2)
+    pull.stamp()
+    assert run(pull) == 1
+    assert [one.id for held in pull.proof.rounds for one in held.blocking] == ["B1"]
 
 
 def test_a_refuted_finding_needs_no_commit(pull):

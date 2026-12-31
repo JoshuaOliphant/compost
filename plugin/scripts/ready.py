@@ -83,10 +83,15 @@ class Branch:
         since = ("--literal-pathspecs", "rev-list", "--first-parent", f"{base}..{self.target}", "--", *paths)
         return any(self.held_by(sha, commit) for commit in git_lines(self.repo, *since)) if paths else False
 
-    def held_by(self, sha: str, commit: str) -> bool:
+    def held_by(self, sha: str, commit: str, *since: str) -> bool:
         """Whether `commit` holds all that `sha` changed, since merging it in would change nothing."""
-        merged = git(self.repo, "merge-tree", "--write-tree", commit, sha).stdout.strip()
+        merged = git(self.repo, "merge-tree", "--write-tree", *since, commit, sha).stdout.strip()
         return merged == git(self.repo, "rev-parse", f"{commit}^{{tree}}").stdout.strip()
+
+    def has_fix(self, sha: str) -> bool:
+        """Whether the branch has this commit, or holds what it changed by itself, as after a squash of it. What came
+        before it is left out, since a squash may have taken that and not the fix."""
+        return built_on(self.repo, sha, self.head) or self.held_by(sha, self.head, f"--merge-base={sha}^")
 
     def has(self, one: Round) -> bool:
         return built_on(self.repo, one.base, self.head) and built_on(self.repo, one.head, self.head)
@@ -181,17 +186,10 @@ def still_counts(branch: Branch, one: Round) -> bool:
 
 
 def as_it_stands(branch: Branch, one: Round) -> Round:
-    """`one` with each finding open again that lost a commit of its fix, since the rest may not fix it. While the branch
-    has the code, a lost commit counts only when what it changed is back, as with a merge of the target. Once the code
-    is gone too, the commit has to have landed."""
-
-    def kept(sha: str) -> bool:
-        if built_on(branch.repo, sha, branch.head):
-            return True
-        return branch.held_by(sha, branch.head) if branch.has(one) else branch.landed(sha)
+    """`one` with each finding open again when a commit of its fix isn't here, since the rest may not fix it."""
 
     def now(finding: Finding) -> Finding:
-        lost = finding.outcome == "fixed" and not all(map(kept, finding.commits))
+        lost = finding.outcome == "fixed" and not all(map(branch.has_fix, finding.commits))
         return replace(finding, outcome="open") if lost else finding
 
     return replace(one, findings=tuple(map(now, one.findings)))
