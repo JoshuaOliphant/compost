@@ -17,7 +17,7 @@ JSON_MANIFESTS = ("package.json", "package-lock.json", "plugin.json", "manifest.
 TOML_MANIFESTS = ("pyproject.toml", "Cargo.toml", "uv.lock", "Cargo.lock")
 OWN_TABLES = (("project",), ("package",), ("tool", "poetry"), ("workspace", "package"))
 OWN_SOURCES = {"uv.lock": ({"editable": "."}, {"virtual": "."}), "Cargo.lock": (None,)}
-PLAIN_FILE = "100644"
+PLAIN_FILE, PROGRAM = "100644", "100755"
 VERSION_FILE = re.compile(r"\s*v?\d[\w.+-]*\s*")
 
 
@@ -46,9 +46,11 @@ def without_version(path: str, content: str) -> str | None:
     except (ValueError, AttributeError, SyntaxError):
         return None
     for holder in holders:
-        if isinstance(holder, dict) and isinstance(holder.get("version"), str):
+        version = holder.get("version") if isinstance(holder, dict) else None
+        if isinstance(version, str) and VERSION_FILE.fullmatch(version):
             del holder["version"]
-    return json.dumps(data, indent=1, default=str)
+    # A date in TOML, marked with a character no file can hold, so that it never equals a string that reads like it.
+    return json.dumps(data, indent=1, default="\udcff{}".format)
 
 
 def without_python_version(content: str) -> str:
@@ -79,6 +81,11 @@ def mode(repo: Path, rev: str, path: str) -> str:
     return git(repo, "ls-tree", "--full-tree", rev, "--", path).stdout.partition(" ")[0]
 
 
+def same_kind_of_file(repo: Path, revs: tuple[str, ...], path: str) -> bool:
+    """Whether `path` is the same kind of file in each of `revs`, and never a link, which holds the name of another."""
+    return {mode(repo, rev, path) for rev in revs} in ({PLAIN_FILE}, {PROGRAM})
+
+
 def git_bytes(repo: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     """Bytes, since a change of line endings or in a file that isn't UTF-8 is a change too."""
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True)
@@ -97,7 +104,7 @@ def only_version(repo: Path, old: str, new: str, path: str) -> bool:
     if is_changelog(path):
         return mode(repo, new, path) == PLAIN_FILE
     before, after = held(repo, old, path), held(repo, new, path)
-    return after is not None and before == after and mode(repo, old, path) == mode(repo, new, path)
+    return after is not None and before == after and same_kind_of_file(repo, (old, new), path)
 
 
 def settles_only_version(repo: Path, base: str, ours: str, theirs: str, merged: str, path: str) -> bool:
@@ -106,7 +113,7 @@ def settles_only_version(repo: Path, base: str, ours: str, theirs: str, merged: 
     if is_changelog(path):
         return mode(repo, merged, path) == PLAIN_FILE
     sides = [held(repo, rev, path) for rev in revs]
-    if None in sides or len({mode(repo, rev, path) for rev in revs}) > 1:
+    if None in sides or not same_kind_of_file(repo, revs, path):
         return False
     with tempfile.TemporaryDirectory() as folder:
         files = [Path(folder) / str(at) for at in range(3)]

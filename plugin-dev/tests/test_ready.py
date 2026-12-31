@@ -28,6 +28,7 @@ CRATE_LOCK = (
     '[[package]]\nname = "serde"\nversion = "%s"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n'
 )
 POLICY = 'rule = """\n__version__ = "%s"\n"""\n__version__ = "%s"\n'
+DATED = '[project]\nname = "app"\nversion = "%s"\n\n[tool.app]\ncutoff = %s\n'
 VERSIONED = {
     "app/__init__.py": '"""App."""\n__version__ = "1.0.0"\n',
     "package-lock.json": LOCK % ("1.0.0", "1.0.0", "4.0.0"),
@@ -37,6 +38,7 @@ VERSIONED = {
     "VERSION": "1.0.0\n",
     "API_LEVEL": "1.0.0\n",
     "policy.py": POLICY % ("1.0.0", "1.0.0"),
+    "tool/pyproject.toml": DATED % ("1.0.0", "2027-01-01"),
     "old.py": 'print "old"\n__version__ = "1.0.0"\n',
     "é.py": 'é = "é"; __version__ = "1.0.0"  # é\n',
     "Cargo.lock": CRATE_LOCK % ("1.0.0", "1.0"),
@@ -212,6 +214,7 @@ def test_ac10_a_later_fix_counts_once_its_round_is_recorded_again(pull):
         pytest.param({"docs/changelog.md": "# 1.1.0\n"}, id="a-new-changelog"),
         pytest.param({"app/__init__.py": '"""App."""\n__version__ = "1.1.0"\n'}, id="a-python-version"),
         pytest.param({"é.py": 'é = "é"; __version__ = "1.1.0"  # é\n'}, id="a-python-version-beside-other-words"),
+        pytest.param({"tool/pyproject.toml": DATED % ("1.1.0", "2027-01-01")}, id="a-version-in-a-file-with-a-date"),
         pytest.param({"package-lock.json": LOCK % ("1.1.0", "1.1.0", "4.0.0")}, id="npms-lock"),
         pytest.param({"pyproject.toml": PROJECT % ("1.1.0", "2.0")}, id="a-python-project"),
         pytest.param({"Cargo.toml": CRATE % ("1.1.0", "1.0")}, id="a-crate"),
@@ -253,6 +256,8 @@ def test_ac10_a_version_and_changelog_commit_still_counts(pull, files):
         pytest.param({"API_LEVEL": "2.0.0\n"}, id="a-version-in-a-file-of-another-name"),
         pytest.param({"policy.py": POLICY % ("1.1.0", "1.0.0")}, id="a-line-of-text-that-reads-like-a-version"),
         pytest.param({"policy.py": POLICY % ("1.0.0", "latest")}, id="no-version-in-a-python-version"),
+        pytest.param({"pyproject.toml": PROJECT % ("latest", "2.0")}, id="no-version-in-a-projects-version"),
+        pytest.param({"tool/pyproject.toml": DATED % ("1.1.0", '"2027-01-01"')}, id="a-date-made-text"),
         pytest.param({"é.py": 'é = "e"; __version__ = "1.1.0"  # é\n'}, id="a-python-version-and-more"),
         pytest.param({"old.py": 'print "old"\n__version__ = "1.1.0"\n'}, id="python-that-does-not-parse"),
     ],
@@ -420,6 +425,39 @@ def test_ac10_a_merge_that_makes_a_version_file_a_program_needs_a_short_round(pu
     pull.move_main({path: "# 1.2.0\n" if path == "CHANGELOG.md" else MANIFEST % "1.2.0"})
     merge(pull, {path: "# 1.3.0\n" if path == "CHANGELOG.md" else MANIFEST % "1.3.0"})
     (pull.repo / path).chmod(0o755)
+    run_git(pull.repo, "commit", "-q", "-a", "--amend", "--no-edit")
+    pull.stamp()
+    assert run(pull) == 1
+    assert pull.later == []
+
+
+def point(pull: Pull, version: str) -> None:
+    (pull.repo / "VERSION").unlink(missing_ok=True)
+    (pull.repo / "VERSION").symlink_to(version)
+    pull.commit({}, f"point at {version}")
+
+
+def test_a_version_file_that_points_at_another_file_is_never_only_a_version(pull):
+    pull.commit({f"{n}.0": f"rules {n}\n" for n in (1, 2, 3)}, "rules")
+    point(pull, "1.0")
+    pull.review()
+    point(pull, "2.0")
+    pull.stamp()
+    assert run(pull) == 1
+    assert pull.later == []
+
+
+def test_a_merge_that_points_a_version_file_elsewhere_needs_a_short_round(pull):
+    pull.commit({f"{n}.0": f"rules {n}\n" for n in (1, 2)}, "rules")
+    point(pull, "1.0")
+    run_git(pull.repo, "push", "-q", "origin", "HEAD:main")
+    base = pull.head
+    pull.commit({"work.py": "print('work')\n"})
+    pull.review(base=base)
+    pull.move_main({"other.py": "print('other')\n"})
+    merge(pull)
+    (pull.repo / "VERSION").unlink()
+    (pull.repo / "VERSION").symlink_to("2.0")
     run_git(pull.repo, "commit", "-q", "-a", "--amend", "--no-edit")
     pull.stamp()
     assert run(pull) == 1
