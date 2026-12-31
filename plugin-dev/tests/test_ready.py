@@ -215,6 +215,7 @@ def test_ac10_a_later_fix_counts_once_its_round_is_recorded_again(pull):
         pytest.param({"app/__init__.py": '"""App."""\n__version__ = "1.1.0"\n'}, id="a-python-version"),
         pytest.param({"é.py": 'é = "é"; __version__ = "1.1.0"  # é\n'}, id="a-python-version-beside-other-words"),
         pytest.param({"tool/pyproject.toml": DATED % ("1.1.0", "2027-01-01")}, id="a-version-in-a-file-with-a-date"),
+        pytest.param({"pyproject.toml": PROJECT % ("1!1.0", "2.0")}, id="a-python-projects-version-with-an-epoch"),
         pytest.param({"package-lock.json": LOCK % ("1.1.0", "1.1.0", "4.0.0")}, id="npms-lock"),
         pytest.param({"pyproject.toml": PROJECT % ("1.1.0", "2.0")}, id="a-python-project"),
         pytest.param({"Cargo.toml": CRATE % ("1.1.0", "1.0")}, id="a-crate"),
@@ -260,6 +261,8 @@ def test_ac10_a_version_and_changelog_commit_still_counts(pull, files):
         pytest.param({"tool/pyproject.toml": DATED % ("1.1.0", '"2027-01-01"')}, id="a-date-made-text"),
         pytest.param({"é.py": 'é = "e"; __version__ = "1.1.0"  # é\n'}, id="a-python-version-and-more"),
         pytest.param({"old.py": 'print "old"\n__version__ = "1.1.0"\n'}, id="python-that-does-not-parse"),
+        pytest.param({"export.py": f"a = {'1+' * 20_000}1\n"}, id="python-too-deep-to-parse"),
+        pytest.param({"export.py": "if a:\n pass\n" + "elif a:\n pass\n" * 20_000}, id="python-too-long-to-parse"),
     ],
 )
 def test_ac10_any_other_commit_needs_a_short_round(pull, capsys, files):
@@ -839,6 +842,80 @@ def test_a_branch_started_again_after_its_merge_forgets_the_first_pull_request(p
     pull.stamp()
     assert run(pull) == 0
     assert [one.head for one in pull.proof.rounds] == [pull.head]
+
+
+def squash_merge(pull: Pull, work: str) -> None:
+    """Lands `work` on origin's main as one commit, as GitHub's squash does."""
+    branch = run_git(pull.repo, "branch", "--show-current")
+    run_git(pull.repo, "switch", "-q", "--detach", "origin/main")
+    run_git(pull.repo, "merge", "-q", "--squash", work)
+    run_git(pull.repo, "commit", "-qm", "squashed (#1)")
+    run_git(pull.repo, "push", "-q", "origin", "HEAD:main")
+    run_git(pull.repo, "switch", "-q", branch)
+
+
+def start_again(pull: Pull) -> None:
+    branch = run_git(pull.repo, "branch", "--show-current")
+    run_git(pull.repo, "switch", "-q", "-C", branch, "origin/main")
+    pull.commit({"next.py": "print('next')\n"})
+    pull.review(base=run_git(pull.repo, "rev-parse", "origin/main"))
+    pull.stamp()
+
+
+def test_a_merged_pull_request_is_forgotten_though_main_has_changed_the_same_lines_since(pull):
+    found_on = pull.commit({"plugin.json": MANIFEST % "1.1.0"}, "bump")
+    pull.review(findings=[BLOCKER])
+    fixed = pull.commit({"export.py": "print('b')\n"}, "fix B1")
+    pull.review(found_on, findings=[FIXED | {"commits": [fixed]}])
+    squash_merge(pull, pull.head)
+    pull.move_main({"plugin.json": MANIFEST % "1.2.0"})
+    start_again(pull)
+    assert run(pull) == 0
+    assert [one.head for one in pull.proof.rounds] == [pull.head]
+
+
+def test_a_finding_fixed_by_an_amend_that_merged_is_not_open_on_the_next_pull_request(pull):
+    found_on = pull.head
+    pull.review(findings=[BLOCKER])
+    (pull.repo / "export.py").write_text("print('b')\n")
+    run_git(pull.repo, "add", ".")
+    fixed = amended(pull)
+    pull.review(found_on, "--rewritten", findings=[FIXED | {"commits": [fixed]}])
+    pull.commit({"export.py": "print('c')\n"}, "more")
+    squash_merge(pull, pull.head)
+    start_again(pull)
+    assert run(pull) == 0
+    assert [one.head for one in pull.proof.rounds] == [pull.head]
+
+
+def test_a_finding_stays_open_when_another_part_of_the_work_merged_alone(pull):
+    pull.commit({"docs.md": "docs\n"})
+    squash(pull, "origin/main")
+    pull.review(findings=[BLOCKER])
+    run_git(pull.repo, "reset", "-q", "origin/main")
+    run_git(pull.repo, "add", "docs.md")
+    run_git(pull.repo, "commit", "-qm", "docs")
+    docs = pull.head
+    run_git(pull.repo, "add", ".")
+    run_git(pull.repo, "commit", "-qm", "export")
+    squash_merge(pull, docs)
+    run_git(pull.repo, "rebase", "-q", "origin/main")
+    pull.review(base=run_git(pull.repo, "rev-parse", "origin/main"), round=2)
+    pull.stamp()
+    assert run(pull) == 1
+    assert [one.id for held in pull.proof.rounds for one in held.blocking] == ["B1"]
+
+
+def test_a_commit_beside_what_a_round_read_is_no_fix_of_what_it_found(pull):
+    branch, reviewed = run_git(pull.repo, "branch", "--show-current"), pull.head
+    run_git(pull.repo, "switch", "-q", "-c", "beside", "origin/main")
+    beside = pull.commit({"beside.py": "print('beside')\n"})
+    run_git(pull.repo, "switch", "-q", branch)
+    run_git(pull.repo, "merge", "-q", "--no-edit", "beside")
+    pull.review(reviewed, "--rewritten", findings=[FIXED | {"commits": [beside]}])
+    pull.stamp()
+    assert run(pull) == 1
+    assert pull.later == []
 
 
 def test_work_undone_again_has_not_landed(pull):

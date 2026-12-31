@@ -8,6 +8,7 @@ import re
 import subprocess
 import tempfile
 import tomllib
+import warnings
 from pathlib import Path, PurePosixPath
 
 from git_notes import git
@@ -18,7 +19,7 @@ TOML_MANIFESTS = ("pyproject.toml", "Cargo.toml", "uv.lock", "Cargo.lock")
 OWN_TABLES = (("project",), ("package",), ("tool", "poetry"), ("workspace", "package"))
 OWN_SOURCES = {"uv.lock": ({"editable": "."}, {"virtual": "."}), "Cargo.lock": (None,)}
 PLAIN_FILE, PROGRAM = "100644", "100755"
-VERSION_FILE = re.compile(r"\s*v?\d[\w.+-]*\s*")
+VERSION_FILE = re.compile(r"\s*v?\d[\w.+!-]*\s*")
 
 
 def is_changelog(path: str) -> bool:
@@ -43,7 +44,7 @@ def without_version(path: str, content: str) -> str | None:
             return without_python_version(content)
         else:
             return "" if name == "VERSION" and VERSION_FILE.fullmatch(content) else None
-    except (ValueError, AttributeError, SyntaxError):
+    except (ValueError, AttributeError, SyntaxError, RecursionError, MemoryError):
         return None
     for holder in holders:
         if not isinstance(holder, dict):
@@ -59,7 +60,9 @@ def without_python_version(content: str) -> str:
     """`content` with what the module sets `__version__` to left out. Read as Python, since a line inside a longer text
     can look the same."""
     lines = content.encode().splitlines(keepends=True)
-    for statement in ast.parse(content).body:
+    with warnings.catch_warnings(action="ignore"):
+        module = ast.parse(content)
+    for statement in module.body:
         match statement:
             case ast.Assign([ast.Name("__version__")], ast.Constant(str(version)) as value):
                 if VERSION_FILE.fullmatch(version) and value.lineno == value.end_lineno:

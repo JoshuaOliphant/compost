@@ -65,36 +65,40 @@ class Branch:
         return [Commit(sha, tuple(parents)) for sha, *parents in map(str.split, lines)]
 
     @cached_property
-    def former_commits(self) -> list[str]:
-        """Each commit the branch held before, newest first, as this clone remembers it, back to work that has landed in
-        the target: what came before that belongs to a pull request already merged."""
+    def former_heads(self) -> dict[str, bool]:
+        """What the branch pointed at before, newest first, as this clone remembers it, and whether that has landed."""
         name = git(self.repo, "symbolic-ref", "--quiet", "HEAD").stdout.strip()
-        heads, landed = [], []
-        of_the_target = set(git_lines(self.repo, "rev-list", "--first-parent", self.target))
-        for sha in git(self.repo, "rev-list", "--walk-reflogs", name).stdout.split() if name else []:
-            if sha in of_the_target:
-                continue
-            if self.landed(sha):
-                landed = [sha]
-                break
-            heads.append(sha)
-        return git_lines(self.repo, "rev-list", *heads, "--not", self.target, *landed) if heads else []
+        heads = git(self.repo, "rev-list", "--walk-reflogs", name).stdout.split() if name else []
+        return {sha: self.landed(sha) for sha in dict.fromkeys(heads)}
+
+    @cached_property
+    def former_commits(self) -> list[str]:
+        """Each commit the branch held before, newest first."""
+        heads = [*self.former_heads]
+        return git_lines(self.repo, "rev-list", *heads, "--not", self.target) if heads else []
+
+    def merged(self, sha: str) -> bool:
+        """Whether the target got this commit with work of the branch's that landed."""
+        landed = (head for head, has_landed in self.former_heads.items() if has_landed)
+        return any(built_on(self.repo, sha, place) for place in (self.target, *landed))
 
     def landed(self, sha: str) -> bool:
-        """Whether the target has this commit, or holds all it changed, as after a squash. A commit the target can't be
-        shown to hold hasn't landed, so what was found on it still counts."""
+        """Whether the target has this commit, or once held all it changed, as after a squash. A commit that can't be
+        shown to have landed hasn't, so what was found on it still counts."""
         if built_on(self.repo, sha, self.target):
             return True
         base = git(self.repo, "merge-base", self.target, sha).stdout.strip()
-        merged = git(self.repo, "merge-tree", "--write-tree", self.target, sha).stdout.strip()
-        return merged == tree_of(self.repo, self.target) and bool(changed(self.repo, base, sha))
+        paths = changed(self.repo, base, sha)
+        # Only a commit that touched the same files can have brought the work in.
+        since = ("--literal-pathspecs", "rev-list", "--first-parent", f"{base}..{self.target}", "--", *paths)
+        return any(self.held_by(sha, commit) for commit in git_lines(self.repo, *since)) if paths else False
+
+    def held_by(self, sha: str, commit: str) -> bool:
+        merged = git(self.repo, "merge-tree", "--write-tree", commit, sha).stdout.strip()
+        return merged == git(self.repo, "rev-parse", f"{commit}^{{tree}}").stdout.strip()
 
     def has(self, one: Round) -> bool:
         return built_on(self.repo, one.base, self.head) and built_on(self.repo, one.head, self.head)
-
-
-def tree_of(repo: Path, rev: str) -> str:
-    return git(repo, "rev-parse", f"{rev}^{{tree}}").stdout.strip()
 
 
 def changed(repo: Path, old: str, new: str) -> list[str]:
@@ -126,7 +130,6 @@ def fixes_made(branch: Branch, proof: Proof) -> dict[str, str]:
     return {
         sha: finding.id
         for one in proof.rounds
-        if branch.has(one)
         for finding in one.findings
         if finding.outcome == "fixed"
         for sha in finding.commits
@@ -173,9 +176,11 @@ def prove(branch: Branch, body: str) -> tuple[str, list[str]]:
 
 def still_counts(branch: Branch, one: Round) -> bool:
     """A round whose commits an amend or a rebase took off the branch read nothing that is here now. It counts for what
-    it left open, and for a fix that is here."""
-    if branch.has(one) or one.blocking:
+    it left open, unless that was merged, and for a fix that is here."""
+    if branch.has(one):
         return True
+    if one.blocking:
+        return not branch.merged(one.head)
     fixes = [sha for finding in one.findings for sha in finding.commits]
     return not built_on(branch.repo, one.head, branch.head) and any(
         built_on(branch.repo, sha, branch.head) for sha in fixes
@@ -183,10 +188,10 @@ def still_counts(branch: Branch, one: Round) -> bool:
 
 
 def as_it_stands(branch: Branch, one: Round) -> Round:
-    """`one` with each finding open again that lost a commit of its fix, since the rest may not fix it."""
+    """`one` with each finding open again that lost a commit of its fix, since the rest may not fix it. One that merged isn't lost."""
 
     def now(finding: Finding) -> Finding:
-        lost = not all(built_on(branch.repo, sha, branch.head) for sha in finding.commits)
+        lost = not all(built_on(branch.repo, sha, branch.head) or branch.merged(sha) for sha in finding.commits)
         return replace(finding, outcome="open") if finding.outcome == "fixed" and lost else finding
 
     return replace(one, findings=tuple(map(now, one.findings)))
