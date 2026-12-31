@@ -29,10 +29,19 @@ def test_a_written_stamp_shows_on_its_commit_and_no_other(commits):
     code, shown = run("show", first)
     assert code == 0
     stamped = json.loads(shown)
-    assert stamped | {"time": None} == SUMMARY | {"time": None}
+    assert stamped | {"time": None} == SUMMARY | {"time": None, "commit": first}
     assert stamped["time"].endswith("+00:00")
     assert shown.count("\n") == 1
     assert run("show", second) == (0, "none\n")
+
+
+def test_a_stamp_copied_from_another_commit_is_none(commits):
+    first, second, third = commits
+    run("write", "--rev", first, "--json", json.dumps(SUMMARY | {"commit": second}))
+    run_git(stamp.Path.cwd(), "notes", "--ref=compost-verify", "copy", first, second)
+    assert json.loads(run("show", first)[1])["commit"] == first
+    assert run("show", second) == (0, "none\n")
+    assert run("log", f"{first}..HEAD") == (0, f"{third[:12]} none\n{second[:12]} none\n")
 
 
 def test_writing_again_replaces_the_stamp_and_write_defaults_to_head(commits):

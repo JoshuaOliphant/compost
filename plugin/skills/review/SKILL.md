@@ -50,6 +50,17 @@ Run this after `compost:verify` passes on every issue. Nobody needs to ask.
 
 6. **Record the outcome on the issue.** Post one comment, headed `Review round <n>` (one more than the issue's earlier review comments; `compost:implement` counts these for its three-round cap). The next round reads back two parts, so keep their shape: a `Head: <sha>` line, the head the last workflow run of this round reviewed (its result's `head`), and a `Findings and rulings` list, one line per finding: severity (with `reviewerSeverity`, `unsure` or `movedFrom` when set), file:line, claim, and the ruling (fixed in <commit>, pushed back: <reason>, or pre-existing). Around them, write what each axis and the built-in review found, with what each axis checked (for a clean Spec axis, each AC-N and its verdict), the evidence behind each pushback, whether the Spec axis and the built-in review ran, each elsewhere criterion with the repo whose review covers it, the `guide` used and how many minors its cap cut, each triggered check's answer, and whether the review ran by hand and why. That comment is the ruling log `compost:finish` summarises into the PR.
 
+   Then record the round for the pull request's proof block, on the commit it ended on, fixes included:
+
+   ```bash
+   uv run ${CLAUDE_PLUGIN_ROOT}/scripts/review_record.py write --json '{"base": "<sha>", "head": "<sha>",
+     "round": 1, "path": "workflow", "axes": {"Standards": "completed", "Spec": "completed"}, "built_in": "ran",
+     "findings": [{"id": "1-S1", "severity": "major", "outcome": "fixed", "commits": ["<sha>"]}],
+     "comment": "<link to the comment>"}'
+   ```
+
+   The round read what `head` has and `base` lacks. `head` is the comment's `Head:` line. `base` is the merge-base for a whole branch, the issue's own base for one issue (`<merge>^1` when a merge landed it), or a later round's `since`. Rounds add up, so a pull request is reviewed once they have read all of it between them. An axis is `completed` or `failed: <why>`; only Spec may be skipped, as `skipped: no spec found`. List every finding of this round. To change an outcome later, a fix made after this step included, record that round again: the same base, head, round and comment, with only that finding. When an amend or a rebase took that round's commits off the branch, add `--rewritten`. That settles the finding, not the review: the rewritten commits still need a round, and so does a fix made on top of them. The outcome is `fixed` with its commits, `refuted` (pushed back with evidence), `parked` (real, and a ruling leaves it) or `open`. Leave pre-existing findings out. A blocker or major that is parked or open keeps the pull request from being ready. Work with no issue gets the comment and this record too, the comment on its pull request. When none is open yet, don't open one for it: give the comment in your reply and record `"comment": "in session"`. `compost:finish` posts it on the pull request it opens.
+
    When the guide was the defaults and no earlier review comment on this issue has a `REVIEW.md offered` line, offer once to write one from [the starter](../setup/references/review-md.md), seeded as it says, and add that line. Unattended, put the proposed text under that line instead of writing the file.
 
 ## When the branch is structurally risky

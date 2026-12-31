@@ -57,6 +57,9 @@ seeing. Pick the smallest view that makes the key point clear.>
 Closes #<parent>, closes #<sub-issue>, closes #<sub-issue>
 ```
 
+`compost:finish` adds the proof block under the `Closes` line with `ready.py write`. It says which commits
+verify and review covered, for the reader and for the ready check. Nobody writes or edits it by hand.
+
 The `Closes` line names the parent issue and every sub-issue, so the merge closes all of them;
 work with no parent closes its one issue.
 Keep it when editing a body `compost:implement` already wrote.

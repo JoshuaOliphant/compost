@@ -303,9 +303,17 @@ def _pages(text: str) -> list[dict]:
     return items
 
 
-def _repo_of(url: str) -> str | None:
+def repo_of(url: str) -> str | None:
     found = _REPO_PATH.search(url.strip())
     return f"{found.group(1)}/{found.group(2)}" if found else None
+
+
+def remotes_of(run: Run) -> dict[str, str]:
+    """Each remote's fetch address, by its name."""
+    remotes: dict[str, str] = {}
+    for name, url, *_ in (line.split() for line in run(["git", "remote", "-v"]).splitlines() if line.strip()):
+        remotes.setdefault(name, url)
+    return remotes
 
 
 def _github_repo(run: Run) -> tuple[str, str | None]:
@@ -317,14 +325,12 @@ def _github_repo(run: Run) -> tuple[str, str | None]:
     """
     if os.environ.get("GH_REPO"):
         return _PLACEHOLDER, None
-    remotes: dict[str, str] = {}
-    for name, url, *_ in (line.split() for line in run(["git", "remote", "-v"]).splitlines() if line.strip()):
-        remotes.setdefault(name, url)
-    origin = _repo_of(remotes.get("origin", ""))
+    remotes = remotes_of(run)
+    origin = repo_of(remotes.get("origin", ""))
     if origin is None:
         return _PLACEHOLDER, None
     name = next((name for name in ("upstream", "github") if name in remotes), None)
-    other = _repo_of(remotes.get(name, "")) if name else None
+    other = repo_of(remotes.get(name, "")) if name else None
     if other and other.lower() != origin.lower():
         return origin, (
             f"gh's {_PLACEHOLDER} reads the `{name}` remote ({other}) here, not origin ({origin}): "

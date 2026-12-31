@@ -9,7 +9,10 @@ before the next lane starts, so a red pipeline never sits unseen until `compost:
    reference for its forge (GitHub or GitLab, whichever `git remote -v` points at); add them to
    the doc on the feature branch. `Checks: none` (a repo with no forge CI) skips this reading.
 2. **Let running checks finish.** A check that is queued or in progress is not green. Read again
-   until every check on the pushed head has a conclusion; start no lane on a pending head. A
+   until every check on the pushed head has a conclusion; start no lane on a pending head. The
+   `compost/ready` status is no such check: it waits for verify and review of the whole branch, so
+   with only that one pending or failing, CI is finished. Never wait for it, rerun it or diagnose it;
+   `compost:finish` step 1 settles it at the end. A
    check that never finishes is an infrastructure failure (below).
 3. **Classify a red check** by `compost:finish` step 5's **CI** bullet, mapped onto a run:
    - **Flake or infrastructure** (a timeout, a lost runner, a failed download): one fresh run of

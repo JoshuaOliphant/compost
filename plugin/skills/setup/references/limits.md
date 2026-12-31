@@ -3,7 +3,8 @@
 What holds an unattended run to the user's rules without stopping to ask: the red stop, three locks, and
 allow rules narrow enough for auto mode to see the commands that matter. All of it is opt-in, per repo.
 Every change goes through `${CLAUDE_PLUGIN_ROOT}/scripts/limits.py`, which edits the one entry and leaves
-the rest of the file alone. Never edit a settings file by hand here.
+the rest of the file alone; the ready check's go through `ready_setup.py` beside it. Never edit a settings
+file by hand here.
 
 ## Procedure
 
@@ -11,7 +12,7 @@ the rest of the file alone. Never edit a settings file by hand here.
    settled answer or what it would write, files on this machine that look like secrets, allow rules that
    are too broad, and the session's permission mode.
 2. **Nobody there to answer:** stop here. Turn nothing on, write no rule, remove none. Put the report's
-   lines in your own report as what setup would have proposed.
+   lines, and `ready_setup.py report`'s, in your own report as what setup would have proposed.
 3. **Offer what is unsettled, one question at a time,** in the report's order. A settled limit is not
    offered again unless the user asks for it. Apply each answer before asking the next; a `no` to a lock
    that is written takes its rules out again:
@@ -36,7 +37,13 @@ the rest of the file alone. Never edit a settings file by hand here.
      for each yes. A yes covers the file it was given for: the user's own settings reach every repo, so
      ask for that one by itself. Write no allow rule in its place.
 
-   The last two are asked again on a rerun while they still apply: nothing about this machine or the
+   - **The ready check:** run `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/ready_setup.py report` and give its line
+     as it stands: what it adds, what a pull request then shows, and the Actions minutes a private repo would
+     spend on it. `ready_setup.py answer yes|no`. It is off until a yes. On a rerun where it is on and the line
+     names a newer compost, run `ready_setup.py answer yes` without asking: the yes stands, and that moves the
+     job to the newer commit.
+
+   Secrets on this machine and broad rules are asked again on a rerun while they still apply: nothing about this machine or the
    user's own settings goes into the repo to remember them by.
 4. **Prove the locks** when you wrote any: `limits.py prove`. It starts one short headless session on the
    user's login with a small model, in a mode that would allow the edits, and has it try each lock: an
@@ -64,7 +71,7 @@ A run that needs a locked file changed leaves it as it is, posts a ruling naming
 
 ## The Limits section
 
-`limits.py answer` keeps it in `docs/agents/testing.md`. A limit with no line is undecided.
+`limits.py answer` and `ready_setup.py answer` keep it in `docs/agents/testing.md`. A limit with no line is undecided.
 
 ```markdown
 ## Limits
@@ -73,4 +80,5 @@ Red stop: <on | off>
 Secrets lock: <written | declined>
 CI lock: <written | declined>
 Held-back tests lock: <written (<folder>) | declined>
+Ready check: <on | declined>
 ```

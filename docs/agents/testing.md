@@ -93,3 +93,7 @@ get only `compost:build`'s walk by hand.
 
 Tuning constants are sorted one at a time, not excluded as a
 pattern; where a limit has an edge that breaks behavior (0, negative), test the edge.
+
+## Limits
+
+Ready check: on

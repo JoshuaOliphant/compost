@@ -87,3 +87,7 @@ before changing a hook, a script that reaches the network, or what an unattended
 
 Code is the source of truth; docs hold only what it can't say, in the core docs. Put a new fact in
 a name, type, test, or comment before a core doc, and never in a new file. See `docs/agents/docs.md`.
+
+### Ready check
+
+A pull request is ready only when its `compost/ready` status passes, and `compost:finish` gets it there. A session without compost leaves the pull request a draft and says what is missing: verify, review, or both.
