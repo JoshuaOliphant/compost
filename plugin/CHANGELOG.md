@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.94.1] - 2026-12-31
+
+### Fixed
+
+- `ready_setup.py answer yes` names all three files it changed, `docs/agents/testing.md` included, and `answer no` takes the ready workflow and its instructions line out whenever they are there (OLI-770). A yes committed without `testing.md` left the check on with no record, and a no then left the job behind.
+
 ## [0.94.0] - 2026-12-31
 
 ### Added

@@ -99,8 +99,8 @@ def test_ac20_and_ac14_a_yes_adds_the_pinned_job_one_entry_and_the_answer(repo, 
     before = repo.files()
     assert repo.cli("answer", "yes") == 0
     assert (
-        "running compost at aaaaaaa. Commit .github/workflows/compost-ready.yml and AGENTS.md."
-        in capsys.readouterr().out
+        "running compost at aaaaaaa. Commit .github/workflows/compost-ready.yml, AGENTS.md and "
+        "docs/agents/testing.md." in capsys.readouterr().out
     )
     after = repo.files()
     job = yaml.safe_load(after.pop(".github/workflows/compost-ready.yml"))["jobs"]["ready"]
@@ -178,6 +178,22 @@ def test_a_no_after_a_yes_takes_the_job_and_the_entry_out_again(repo):
     repo.cli("answer", "yes")
     repo.cli("answer", "no")
     assert repo.files() == before | {gate_record.TESTING_DOC: f"{TESTING}\n## Limits\n\nReady check: declined\n"}
+
+
+def test_oli770_ac2_a_no_takes_the_job_and_the_entry_out_when_testing_md_never_said_on(repo):
+    before = repo.files()
+    repo.cli("answer", "yes")
+    (repo.path / gate_record.TESTING_DOC).write_text(TESTING)
+    assert repo.cli("answer", "no") == 0
+    assert repo.files() == before | {gate_record.TESTING_DOC: f"{TESTING}\n## Limits\n\nReady check: declined\n"}
+
+
+def test_oli770_a_no_leaves_a_workflow_of_that_name_that_compost_did_not_write(repo):
+    hand_written = "name: mine\non: push\n"
+    (repo.path / ready_setup.WORKFLOW).parent.mkdir(parents=True)
+    (repo.path / ready_setup.WORKFLOW).write_text(hand_written)
+    assert repo.cli("answer", "no") == 0
+    assert repo.text(str(ready_setup.WORKFLOW)) == hand_written
 
 
 @pytest.mark.parametrize("missing", ["the-block", "the-newest-commit"])
