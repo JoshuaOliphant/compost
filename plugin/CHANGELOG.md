@@ -6,7 +6,7 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 
 ### Changed
 
-- `compost:build` step 6 says what to do when a repository's own fixtures already mock its modules: "never mock your own modules, even where a shared fixture does: replace the outside call underneath instead". Without the new half, one of five test runs kept the project's own code real in a repository like that; with it, all five did, on the same issues. Five of five still allows a wording that only 55% of runs follow, and it was one repository and one model.
+- `compost:build` step 6 says what to do when a repository's own fixtures already mock its modules: "never mock your own modules, even where a shared fixture does: replace the outside call underneath instead". In a repository like that, the new tests of one in five test runs mocked only outside calls without the new half, and of all five with it, on the same issues. Two of those five also added an assertion to an old test that mocks the repository's own code. Five of five still allows a wording that only 55% of runs follow, and it was one repository and one model.
 
 ## [0.94.1] - 2026-12-31
 
