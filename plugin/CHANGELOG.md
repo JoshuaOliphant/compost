@@ -2,6 +2,12 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.94.2] - 2027-01-01
+
+### Changed
+
+- `compost:build` step 6 says what to do when a repository's own fixtures already mock its modules: "never mock your own modules, even where a shared fixture does: replace the outside call underneath instead". Without the new half, one of five test runs kept the project's own code real in a repository like that; with it, all five did, on the same issues. Five of five still allows a wording that only 55% of runs follow, and it was one repository and one model.
+
 ## [0.94.1] - 2026-12-31
 
 ### Fixed

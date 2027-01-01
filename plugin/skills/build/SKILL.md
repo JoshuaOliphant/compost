@@ -93,7 +93,8 @@ right reason.
 
 6. **Mock only at system boundaries, through injection.** Mock what is across the network or not
    deterministic (another service, time, randomness), passed in as a parameter or fixture. Run
-   databases and the filesystem for real or with a local stand-in, and never mock your own modules
+   databases and the filesystem for real or with a local stand-in, and never mock your own modules,
+   even where a shared fixture does: replace the outside call underneath instead
    ([dependency categories](../deepen/references/dependency-categories.md)). A fake takes its whole
    shape and what it returns, raises, or writes from an independent source (a recorded response, the
    dependency's docs or types, a contract test), never from what the code under test expects: a mock
