@@ -17,7 +17,7 @@ SIFT = "compost:sift"
 # A line of `frontier.py issues`, which prints one for each sub-issue of the issue it is given.
 SUB_ISSUE = re.compile(r"^#\d+ (?:done|blocked|taken|ready-for-human|frontier)(?: \[[^]\n]*\])?: ", re.MULTILINE)
 # A task finishing in the background, which a session on the SDK can report with nothing that says who sent it.
-NOTICE = re.compile(r"\s*<task-notification[\s>]")
+NOTICE = re.compile(r"<task-notification(?:\s[^>]*)?>.*?</task-notification>", re.DOTALL)
 # The lines implement's short path prints when the user is there to answer, and when they leave
 # (references/short-path.md). The first opens a message; the second counts wherever a line starts with it.
 ATTENDED = "Attended short path:"
@@ -184,7 +184,7 @@ def present(entry: dict) -> bool:
 def sent_by_another(entry: dict) -> bool:
     """Whether a prompt came from a script or another program, and not from the user or from Claude Code itself."""
     text = "".join(prompt(entry))
-    if NOTICE.match(text) and not INJECTED.sub("", text).strip():
+    if text.strip() and not NOTICE.sub("", text).strip():
         return False
     return not present(entry) and (typed(entry) or headless(entry))
 

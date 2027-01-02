@@ -270,7 +270,8 @@ def shipped(root: Path, skill: str) -> Path | None:
     pages = sorted(root.rglob("SKILL.md"))
     found = [page for page in pages if page.parent.name == name]
     found += [page for page in pages if own_name(page) == name]
-    found += filter(None, [command_page(root, skill)])
+    command = [page for page in [command_page(root, skill)] if page]
+    found = command + found if ":" in skill else found + command
     return next(iter(found + [page for page in pages if page.parent == root]), None)
 
 
@@ -292,9 +293,13 @@ def command_page(root: Path, command: str) -> Path | None:
     skills = {page.parent for page in root.rglob("SKILL.md")} - {root}
     for page in sorted(root.rglob(wanted[-1])):
         inside = page.relative_to(root).parts
-        if inside[-len(wanted) :] != wanted or inside[0] == "agents" or skills & set(page.parents):
+        if inside[-len(wanted) :] != wanted:
             continue
-        if "commands" in inside or places & {page, *page.parents} or frontmatter(page.read_text(errors="replace")):
+        if places & {page, *page.parents}:
+            return page
+        if inside[0] == "agents" or skills & set(page.parents):
+            continue
+        if "commands" in inside or frontmatter(page.read_text(errors="replace")):
             return page
     return None
 

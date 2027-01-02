@@ -321,6 +321,7 @@ def test_unreadable_settings_are_reported(claude_home):
         ("./extras/ship.md", "extras/ship.md"),
         (["./other/", "./extras/ship.md"], "extras/ship.md"),
         (["./extras"], "extras/ship.md"),
+        (["./skills/go/cmds"], "skills/go/cmds/ship.md"),
         ("./other", None),
         ([{"source": "./extras/ship.md"}], None),
         ({"ship": {"source": "./extras/ship.md"}}, "extras/ship.md"),
@@ -332,6 +333,7 @@ def test_unreadable_settings_are_reported(claude_home):
         "the manifest names its file",
         "the manifest lists its file",
         "the manifest lists its folder",
+        "the manifest lists a folder inside a skill",
         "the manifest names another folder",
         "the manifest lists something else",
         "the manifest maps it to its file",
@@ -343,9 +345,19 @@ def test_unreadable_settings_are_reported(claude_home):
 def test_a_command_with_no_frontmatter_has_the_page_its_manifest_gives_it(tmp_path, commands, page):
     (tmp_path / claude_config.MANIFEST).parent.mkdir()
     (tmp_path / claude_config.MANIFEST).write_text(json.dumps({"commands": commands}))
-    (tmp_path / "extras").mkdir()
-    (tmp_path / "extras" / "ship.md").write_text("Ship it.\n")
+    for folder in ("extras", "skills/go/cmds"):
+        (tmp_path / folder).mkdir(parents=True)
+        (tmp_path / folder / "ship.md").write_text("Ship it.\n")
+    (tmp_path / "skills/go/SKILL.md").write_text("")
     assert claude_config.shipped(tmp_path, "ship") == (page and tmp_path / page)
+
+
+def test_a_command_in_a_folder_is_not_the_skill_that_shares_its_last_name(tmp_path):
+    for page in ("skills/ship/SKILL.md", "commands/front/ship.md"):
+        (tmp_path / page).parent.mkdir(parents=True)
+        (tmp_path / page).write_text("")
+    assert claude_config.shipped(tmp_path, "front:ship") == tmp_path / "commands/front/ship.md"
+    assert claude_config.shipped(tmp_path, "ship") == tmp_path / "skills/ship/SKILL.md"
 
 
 def test_a_command_beside_a_skill_at_the_plugins_root_has_its_own_page(tmp_path):

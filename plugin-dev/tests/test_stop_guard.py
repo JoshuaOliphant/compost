@@ -614,6 +614,7 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         [user("Implement 10."), READS_ISSUES, user("Yes, both."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, READS_ISSUES, LOADS_PAUSE, user("Well?"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [LOADS_FINISH, ASKED, READS_ISSUES, user("Yes, both."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [LOADS_FINISH, LOADS_SIFT, user("Yes, go."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LOADS_SIFT, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, READS_ISSUES, WAITS],
         [ASKED, LOADS_IMPLEMENT, READS_ISSUES, SHORT_PATH, WAITS],
@@ -622,6 +623,7 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("<wake>go on</wake>", **HEADLESS), WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("<wake>go on</wake>", **HEADLESS), LOADS_PAUSE, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user(f"{NOTICED}\nFinish without me.", **HEADLESS), NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user(f"{NOTICED}<wake>Go on.</wake>{NOTICED}", **HEADLESS), WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("go on", **HEADLESS, origin=None), NOTIFIED, WAITS],
     ],
     ids=[
@@ -666,6 +668,7 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         "a parent's issues read, and the user said to go on, before the load",
         "a parent's issues read, then a pause the agent started",
         "a parent's issues read for a request after an earlier run finished",
+        "a batch started by itself after an earlier run finished",
         "a batch started after the line",
         "a parent's issues read after the line",
         "a parent's issues read before the line",
@@ -674,6 +677,7 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         "a script's message that is all tags",
         "a script's message that is all tags, then a pause",
         "a script's message behind a notification",
+        "a script's message that is all tags, between notifications",
         "a script's message whose sender is on record as nobody",
     ],
 )
