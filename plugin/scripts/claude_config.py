@@ -284,14 +284,14 @@ def command_page(root: Path, command: str) -> Path | None:
     named = manifest(root).get("commands")
     if isinstance(named, dict) and command in named:
         source = named[command].get("source") if isinstance(named[command], dict) else None
-        inside = isinstance(source, str) and source and not Path(source).is_absolute()
+        inside = isinstance(source, str) and source and (root / source).resolve().is_relative_to(root.resolve())
         return root / (source if inside else MANIFEST)
     listed = [named] if isinstance(named, str) else named if isinstance(named, list) else []
     places = {root / place for place in listed if isinstance(place, str)}
     parts = command.split(":")
     wanted = (*parts[:-1], f"{parts[-1]}.md")
     skills = {page.parent for page in root.rglob("SKILL.md")} - {root}
-    for page in sorted(root.rglob(wanted[-1])):
+    for page in sorted(root.rglob(wanted[-1]), key=lambda page: (not places & {page, *page.parents}, page)):
         inside = page.relative_to(root).parts
         if inside[-len(wanted) :] != wanted:
             continue

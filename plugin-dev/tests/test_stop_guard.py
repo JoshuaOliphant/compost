@@ -474,6 +474,7 @@ def runs(command: str) -> dict:
 
 
 READS_ISSUES = result(LISTED)
+BUILT = "#12 done: ticked on the parent\n#13 ready-for-human: needs a person\n#15 taken [oli-15-wave]: s-other is live"
 ASKED = user("build issue 12")
 # What Claude Code 2.1.358 records for the prompt of a `claude -p` run: no `origin`, and these two.
 HEADLESS = {"promptSource": "sdk", "entrypoint": "sdk-cli"}
@@ -511,7 +512,7 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, user("Pause here."), LOADS_PAUSE, NOTIFIED, WAITS],
         [user("sift"), LOADS_SIFT, LOADS_FINISH, user("Now 13."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, READS_ISSUES, LOADS_FINISH, user("Now 13."), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
-        [ASKED, LOADS_IMPLEMENT, LOADS_FINISH, READS_ISSUES, user("Now 13."), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, LOADS_FINISH, result(BUILT), user("Now 14."), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, {**READS_ISSUES, "isSidechain": True}, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, runs("git commit -m 'Explain frontier.py issues'"), NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, result(f"notes.md:3:{LISTED.splitlines()[0]}"), NOTIFIED, WAITS],
@@ -614,6 +615,7 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         [user("Implement 10."), READS_ISSUES, user("Yes, both."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, READS_ISSUES, LOADS_PAUSE, user("Well?"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [LOADS_FINISH, ASKED, READS_ISSUES, user("Yes, both."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, LOADS_FINISH, READS_ISSUES, user("Yes, both."), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [LOADS_FINISH, LOADS_SIFT, user("Yes, go."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LOADS_SIFT, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, READS_ISSUES, WAITS],
@@ -668,6 +670,7 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         "a parent's issues read, and the user said to go on, before the load",
         "a parent's issues read, then a pause the agent started",
         "a parent's issues read for a request after an earlier run finished",
+        "a parent's open issues read after an early finish",
         "a batch started by itself after an earlier run finished",
         "a batch started after the line",
         "a parent's issues read after the line",

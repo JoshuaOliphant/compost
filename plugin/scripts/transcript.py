@@ -16,6 +16,8 @@ FINISH = "compost:finish"
 SIFT = "compost:sift"
 # A line of `frontier.py issues`, which prints one for each sub-issue of the issue it is given.
 SUB_ISSUE = re.compile(r"^#\d+ (?:done|blocked|taken|ready-for-human|frontier)(?: \[[^]\n]*\])?: ", re.MULTILINE)
+# One that a run still has to build: finish lists the others too, to say what it leaves open.
+TO_BUILD = re.compile(r"^#\d+ (?:blocked|frontier)(?: \[[^]\n]*\])?: ", re.MULTILINE)
 # A task finishing in the background, which a session on the SDK can report with nothing that says who sent it.
 NOTICE = re.compile(r"<task-notification(?:\s[^>]*)?>.*?</task-notification>", re.DOTALL)
 # The lines implement's short path prints when the user is there to answer, and when they leave
@@ -147,8 +149,8 @@ def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
             finished = finished and not wrote
             may_say = wrote and not batch
             here = here and not sent_by_another(entry)
-        finished = (finished or loads(entry, FINISH)) and not loads(entry, SIFT)
-        if takes_many(entry):
+        finished = (finished or loads(entry, FINISH)) and not (loads(entry, SIFT) or prints(entry, TO_BUILD))
+        if loads(entry, SIFT) or prints(entry, SUB_ISSUE):
             batch, may_say, here = True, False, False
         if loads(entry, IMPLEMENT):
             may_say = not batch and (wrote or here or may_say)
@@ -166,10 +168,10 @@ def says_they_left(entry: dict) -> bool:
     return bool(UNATTENDED.search("\n".join(said(entry))))
 
 
-def takes_many(entry: dict) -> bool:
-    """Whether this entry shows that the run is on several issues: sift loads, or `frontier.py issues` lists some."""
-    return loads(entry, SIFT) or any(
-        SUB_ISSUE.search(block.get("text", ""))
+def prints(entry: dict, line: re.Pattern) -> bool:
+    """Whether this entry holds the result of a main-thread tool call with such a line."""
+    return any(
+        line.search(block.get("text", ""))
         for result in ([] if entry.get("isSidechain") else blocks(entry))
         if result.get("type") == "tool_result"
         for block in blocks({"message": result})

@@ -327,6 +327,7 @@ def test_unreadable_settings_are_reported(claude_home):
         ({"ship": {"source": "./extras/ship.md"}}, "extras/ship.md"),
         ({"ship": {"source": ["./extras/ship.md"]}}, claude_config.MANIFEST),
         ({"ship": {"source": "/etc/hosts"}}, claude_config.MANIFEST),
+        ({"ship": {"source": "../other/ship.md"}}, claude_config.MANIFEST),
         ({"ship": {"source": ""}}, claude_config.MANIFEST),
     ],
     ids=[
@@ -339,6 +340,7 @@ def test_unreadable_settings_are_reported(claude_home):
         "the manifest maps it to its file",
         "the manifest maps it to a list",
         "the manifest maps it outside the plugin",
+        "the manifest maps it above the plugin",
         "the manifest maps it to an empty path",
     ],
 )
@@ -350,6 +352,18 @@ def test_a_command_with_no_frontmatter_has_the_page_its_manifest_gives_it(tmp_pa
         (tmp_path / folder / "ship.md").write_text("Ship it.\n")
     (tmp_path / "skills/go/SKILL.md").write_text("")
     assert claude_config.shipped(tmp_path, "ship") == (page and tmp_path / page)
+
+
+def test_a_command_the_manifest_lists_comes_before_a_page_that_only_looks_like_one(tmp_path):
+    for page, text in (
+        (claude_config.MANIFEST, '{"commands": "./extras"}'),
+        ("docs/ship.md", "---\ntitle: Ship\n---\n"),
+    ):
+        (tmp_path / page).parent.mkdir()
+        (tmp_path / page).write_text(text)
+    (tmp_path / "extras").mkdir()
+    (tmp_path / "extras/ship.md").write_text("Ship it.\n")
+    assert claude_config.shipped(tmp_path, "ship") == tmp_path / "extras/ship.md"
 
 
 def test_a_command_in_a_folder_is_not_the_skill_that_shares_its_last_name(tmp_path):

@@ -35,7 +35,7 @@ yours to do without asking.
    ```bash
    worktree_path=$(git rev-parse --show-toplevel)
    branch=$(git branch --show-current)          # empty on a detached HEAD
-   head=<an open PR's head branch, else $branch, else <issue>-<slug>>  # on the remote
+   head="<open PR's head branch, else ${branch:-<issue>-<slug>}>"  # on the remote
    main_root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')  # the main checkout
    ```
 

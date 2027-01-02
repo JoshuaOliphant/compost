@@ -342,7 +342,7 @@ def test_the_block_says_the_same_in_words():
 
 def test_a_round_recorded_before_its_comment_had_a_place_says_there_is_no_link():
     said = put("", review(comment="in session"))
-    assert "Findings: none. Its comment has no link.\n" in said
+    assert "Findings: none. No link to its comment was recorded.\n" in said
 
 
 def test_a_round_that_found_nothing_says_so():
