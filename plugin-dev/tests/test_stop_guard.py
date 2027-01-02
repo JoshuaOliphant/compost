@@ -461,6 +461,7 @@ ASKED = user("build issue 12")
 # What Claude Code 2.1.358 records for the prompt of a `claude -p` run: no `origin`, and these two.
 HEADLESS = {"promptSource": "sdk", "entrypoint": "sdk-cli"}
 LEFT = said("m3", "Unattended short path: the user asked me to go on without them.")
+READS = {"type": "assistant", "message": {"id": "m0", "content": [{"type": "tool_use", "name": "Read", "input": {}}]}}
 SHORT_PATH = said("m1", "Attended short path: the user asked for this and can answer.\n\nReading the issue.")
 
 
@@ -477,6 +478,9 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LEFT, user("I'm back."), SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, said("m2", "Attended short path: yes."), NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Use httpx."), NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, READS, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, LOADS_FINISH, user("Now issue 13."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, user("I'm back."), WAITS],
     ],
     ids=[
         "asked in words",
@@ -489,6 +493,9 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         "left and came back",
         "said twice",
         "wrote again and the agent didn't repeat it",
+        "a tool call before the line",
+        "a second request in the session",
+        "came back, with no new line",
     ],
 )
 def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entries):
@@ -517,6 +524,8 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         [ASKED, LOADS_IMPLEMENT, user("finish it", **HEADLESS), WAITS],
         [ASKED, LOADS_IMPLEMENT, said("m0", "Which library?"), SHORT_PATH, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LEFT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Finish it without me."), LEFT, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m0", "Which library?"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [ASKED, LOADS_IMPLEMENT, LEFT, said("m3", "Attended short path: no."), WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Finish it without me."), LEFT, NOTIFIED, WAITS],
     ],
@@ -538,6 +547,8 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         "a script's message and no line",
         "the line in a later message",
         "the line again after the user left",
+        "the user left and nothing came in since",
+        "the line after loading implement again",
         "both lines in one message",
         "the user left",
     ],
@@ -548,8 +559,12 @@ def test_ac26_without_the_line_or_a_request_the_user_typed_the_run_is_unattended
 
 
 def test_ac26_the_line_the_short_path_tells_the_agent_to_print_is_the_one_the_hook_reads(transcript):
-    page = (Path(stop_hook.__file__).parents[1] / "skills/implement/references/short-path.md").read_text()
+    skill = Path(stop_hook.__file__).parents[1] / "skills/implement"
+    page = (skill / "references/short-path.md").read_text()
     line = page.split("```text\n", 1)[1].split("```", 1)[0].strip()
+    assert f"`{line}`" in (skill / "SKILL.md").read_text().split("## Steps", 1)[0], (
+        "the line to print first is the skill's"
+    )
     path = transcript(ASKED, LOADS_IMPLEMENT, said("m1", line), WAITS)
     assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1)) is None
     taken_back = said("m2", re.search(r"print `([^`]+)`", page).group(1))

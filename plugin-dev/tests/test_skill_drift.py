@@ -208,6 +208,17 @@ def test_a_skill_the_checkout_has_and_the_install_does_not_yet_is_the_repos_to_f
     assert (pattern["owner"], pattern["file"]) == ("repo", f"plugins/compost/skills/{folder}/SKILL.md")
 
 
+@pytest.mark.parametrize(
+    ("page", "expected"),
+    [("skills/review/SKILL.md", ("repo", "plugin/skills/review/SKILL.md")), ("docs/review.md", ("third-party", None))],
+    ids=["its skill", "another page of that name"],
+)
+def test_a_repo_with_no_plugin_manifest_owns_only_a_skills_own_page(tmp_path, page, expected):
+    (tmp_path / "plugin" / page).parent.mkdir(parents=True)
+    (tmp_path / "plugin" / page).write_text("")
+    assert skill_drift.owner("compost:review", tmp_path / ".claude", tmp_path) == expected
+
+
 def test_only_the_latest_skill_version_counts_and_earlier_hits_are_reported(machine):
     machine[2](
         hit(session="s1", skill_hash="v1", at=1),

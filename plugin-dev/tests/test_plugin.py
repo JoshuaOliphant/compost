@@ -1545,7 +1545,7 @@ def test_ac26_ac27_the_short_path_goes_to_the_end_and_asks_for_nothing_the_issue
     skill = page_text("implement/SKILL.md").split("## The short path", 1)[1].split("## Steps", 1)[0]
     assert "One issue with its own criteria and no sub-issues, or a small change nobody filed" in skill
     assert "needs no frontier, claims, lanes, workers or parent checklist, and no issue filed just to have one" in skill
-    assert "(references/short-path.md) now and follow it" in skill
+    assert "before any other words" in skill and "(references/short-path.md) and follow it" in skill
     path = page_text("implement/references/short-path.md")
     order = ["(build-steps.md)", "load `compost:verify`", "**Review** by step 6", "load `compost:finish`"]
     assert [path.index(part) for part in order] == sorted(path.index(part) for part in order)
@@ -1555,7 +1555,7 @@ def test_ac26_ac27_the_short_path_goes_to_the_end_and_asks_for_nothing_the_issue
         "With no issue, pass the user's request, word for word, as the spec.",
         "With no issue, the AC table, the rulings, a red stop record and the review's comment go on the pull request it opens.",
         "leave the issue open and its parent's checklist alone",
-        "never take one that may hold a secret",
+        "Never take a file that may hold a secret",
         "the base is that pull request's head before you began, and the request is the spec",
     ):
         assert phrase in path, f"the short path lacks {phrase!r}"

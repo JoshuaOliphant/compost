@@ -95,7 +95,8 @@ def typed(entry: dict) -> bool:
 
 
 def unattended(since: list[dict], ended_by: str | None = None) -> bool:
-    """Whether a run whose load came just before `since` is still on, with the latest prompt not from the user.
+    """Whether a run whose load came just before `since` is still on, with the latest prompt not from the user, or from
+    a user the agent has since said left (an `Unattended short path:` line).
 
     Loading `ended_by` always ends it. Pause ends it only once the user has sent a message in it: a pause the agent
     starts on its own is how an unattended run would slip out of the Stop hook, which is the case the hook exists for.
@@ -105,8 +106,10 @@ def unattended(since: list[dict], ended_by: str | None = None) -> bool:
         attended = attended or present(entry)
         if (ended_by and loads(entry, ended_by)) or (attended and loads(entry, PAUSE)):
             return False
-    prompts = [entry for entry in since if prompt(entry)]
-    return not (prompts and present(prompts[-1]))
+    latest = max((index for index, entry in enumerate(since) if prompt(entry)), default=None)
+    if latest is None or not present(since[latest]):
+        return True
+    return any("Unattended" in SHORT_PATH.findall(text) for entry in since[latest:] for text in said(entry))
 
 
 def implement_loads(transcript: list[dict]) -> list[int]:
@@ -117,14 +120,16 @@ def implement_loads(transcript: list[dict]) -> list[int]:
 def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
     """Whether the latest implement load, at or after entry `since`, started a short path whose user is there.
 
-    The agent says so in its first message after the load, when the user's own message led to the load, or in its first
-    message after a later one of the user's. Anywhere else the line counts for nothing, so a run can't talk its way
-    past a hook that held it. A message sent through `claude -p`, which has nobody to be there, takes the line back."""
+    The agent says so in its first words after the load, when the user's own message led to the load, or in its first
+    words after a later message of the user's. Anywhere else the line counts for nothing, so a run can't talk its way
+    past a hook that held it, and loading implement again on the same message doesn't give it a second try. A message
+    sent through `claude -p`, which has nobody to be there, takes the line back."""
     starts = implement_loads(transcript)
     if not starts or starts[-1] < since:
         return False
-    asked = next((entry for entry in reversed(transcript[: starts[-1] + 1]) if prompt(entry)), None)
-    here, may_say = False, asked is not None and present(asked)
+    asked = max((index for index, entry in enumerate(transcript[: starts[-1] + 1]) if prompt(entry)), default=None)
+    reloaded = asked is not None and any(asked <= start for start in starts[:-1])
+    here, may_say = False, asked is not None and present(transcript[asked]) and not reloaded
     speaking: list[str | None] = []
     for entry in transcript[starts[-1] + 1 :]:
         if typed(entry):

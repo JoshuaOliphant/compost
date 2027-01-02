@@ -106,7 +106,8 @@ def owner(skill: str, claude_dir: Path, repo: Path) -> tuple[str, str | None]:
     plugin, name = skill.split(":", 1)
     for root in (repo / "plugins" / plugin, repo / "plugin"):  # a marketplace repo, or a one-plugin repo
         if root.is_dir() and plugin_name(root) in (plugin, None):
-            if page := claude_config.shipped(root, name):
+            page = claude_config.shipped(root, name)
+            if page and (plugin_name(root) or page.name == "SKILL.md"):
                 return "repo", str(page.relative_to(repo))
             if plugin_name(root):
                 return "gone", None

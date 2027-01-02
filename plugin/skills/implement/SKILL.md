@@ -10,24 +10,23 @@ Every change, whatever its size, is built by the [build steps](references/build-
 through `compost:verify`, `compost:review` and `compost:finish`. Nobody leads you: you decide what a
 reasonable colleague would decide, writing each ruling down on the issue instead of stopping to ask.
 
-Issues under a parent are a task graph, not a to-do list. At any moment some of them are unblocked;
-that set is the frontier, and the steps keep it moving until every issue is built, verified, and
-reviewed on one feature branch.
+Issues under a parent are a task graph, not a to-do list. The unblocked ones are
+the frontier, and the steps keep it moving until every issue is built, verified, and reviewed on one
+feature branch.
 
-Keep the orchestration light: ceremony around a plain agent (ledgers, status files, pilot runs,
-verifier agents) costs more than it buys. The tracker and git are the only
-records. Order the work so each step can be checked before the next builds on it
+Keep the orchestration light: ledgers, status files, pilot runs and verifier agents cost more than they
+buy. The tracker and git are the only records. Order the work so each step can be checked before the next builds on it
 ([sequence verifiable units](../../canon/sequence-verifiable-units.md)).
 
-compost's folder is `${CLAUDE_PLUGIN_ROOT}`. Pages under `references/` leave that name unfilled: use
-this path.
+compost's folder is `${CLAUDE_PLUGIN_ROOT}`. Pages under `references/` leave that unfilled.
 
 ## The short path
 
 One issue with its own criteria and no sub-issues, or a small change nobody filed ("fix this and add
 tests"), needs no frontier, claims, lanes, workers or parent checklist, and no issue filed just to have
-one. Read [the short path](references/short-path.md) now and follow it: it says which steps below still
-hold, and the line to print first when the user is there.
+one. When the user typed the request and didn't say to work without them, start your first message, before
+any other words, with the line `Attended short path: the user asked for this and can answer.` Then read
+[the short path](references/short-path.md) and follow it.
 
 ## Steps
 
