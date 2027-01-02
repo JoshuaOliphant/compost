@@ -181,7 +181,7 @@ def without_build(machine, claude_home, tmp_path):
 def test_ac29_a_hit_on_a_skill_its_plugin_dropped_is_listed_as_gone(without_build, tmp_path):
     claude_dir, _, log = without_build
     log(hit(**GONE, session="s1"), hit(**GONE, session="s2"), hit(session="s1"), hit(session="s2"))
-    elsewhere = tmp_path / "elsewhere"
+    elsewhere = tmp_path / "elsewhere"  # no checkout of the plugin here, so only the install can tell
     assert [(p["skill"], p["owner"], p["file"]) for p in skill_drift.patterns(claude_dir, elsewhere)["patterns"]] == [
         ("compost:build", "gone", None),
         ("compost:implement", "third-party", None),
@@ -196,6 +196,15 @@ def test_ac29_a_skill_the_plugins_own_checkout_dropped_is_gone_before_the_instal
     machine[2](hit(**GONE, session="s1"), hit(**GONE, session="s2"))
     (pattern,) = found(machine)["patterns"]
     assert (pattern["skill"], pattern["owner"], pattern["file"]) == ("compost:build", "gone", None)
+
+
+def test_a_skill_the_checkout_has_and_the_install_does_not_yet_is_the_repos_to_fix(without_build):
+    _, repo, log = without_build
+    (repo / "plugins" / "compost" / "skills" / "new").mkdir()
+    (repo / "plugins" / "compost" / "skills" / "new" / "SKILL.md").write_text("---\nname: new\n---\n")
+    log(hit(skill="compost:new", session="s1"), hit(skill="compost:new", session="s2"))
+    (pattern,) = found(without_build)["patterns"]
+    assert (pattern["owner"], pattern["file"]) == ("repo", "plugins/compost/skills/new/SKILL.md")
 
 
 def test_only_the_latest_skill_version_counts_and_earlier_hits_are_reported(machine):

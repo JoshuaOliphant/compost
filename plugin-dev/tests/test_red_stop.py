@@ -267,8 +267,13 @@ def test_what_arrives_while_it_works_and_nobody_typed_is_no_message(start, entry
 
 @pytest.mark.parametrize(
     "entries",
-    [[ASKED, LOADED_NOW, DONE], [NOTIFIED, LOADED_NOW, SHORT_PATH, DONE]],
-    ids=["no line", "nobody typed the request"],
+    [
+        [ASKED, LOADED_NOW, DONE],
+        [NOTIFIED, LOADED_NOW, SHORT_PATH, DONE],
+        [ASKED, LOADED_NOW, SHORT_PATH, LOADS_IMPLEMENT, DONE],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Now sift the backlog."), LOADS_SIFT, DONE],
+    ],
+    ids=["no line", "nobody typed the request", "implement loaded again since the line", "a sift run after it"],
 )
 def test_ac26_a_short_path_with_nobody_there_is_held_like_any_run(start, entries):
     run = start()

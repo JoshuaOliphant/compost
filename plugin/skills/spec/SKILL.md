@@ -7,7 +7,7 @@ license: MIT
 # Spec
 
 A spec turns what someone asked for into what "done" means, before any code exists; slice,
-build and verify all argue from its acceptance criteria. A decision it leaves open gets made in
+implement and verify all argue from its acceptance criteria. A decision it leaves open gets made in
 the code, by accident. So the job is to find every open
 decision, get it settled, and write the result down in behavior terms that won't go stale.
 

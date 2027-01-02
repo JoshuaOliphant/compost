@@ -9,12 +9,13 @@ All notable changes to the compost plugin. Format follows [Keep a Changelog](htt
 ### Added
 
 - `compost:implement` has a short path for one issue, or a small change with no issue. It builds, verifies, reviews and finishes in the same session, starts no worker, and asks for no parent issue, checklist or run contract the issue doesn't have. With no issue, the review compares the change with your request word for word, and its outcome goes on the pull request.
-- When you typed the request and are there to answer, the short path prints a line that the Stop hook reads, so neither the stop guard nor the red stop sends that session back. Without the line, or when nobody typed the request, the run counts as unattended, as before. A run the red stop already sent back can't print its way out.
+- When you typed the request and are there to answer, the short path prints a line that the Stop hook reads, so neither the stop guard nor the red stop sends that session back. Tell it to go on without you and a second line takes that back. Without the line, after implement loads again, in a `claude -p` run, or when nobody typed the request, the run counts as unattended, as before. A run the red stop already sent back can't print its way out.
 - `compost:skill-drift` and `/drift` still list a hit on a skill its plugin no longer ships, marked as gone.
 
 ### Changed
 
 - Build's eleven steps are now `references/build-steps.md` in `compost:implement`, with its three pages beside them. A parallel lane's worker reads them from the full path in its brief, and doesn't load implement.
+- Where verify and diagnose post a ruling in place of a question during an implement run, they ask you instead on a short path you are there for.
 - The skill-drift mod judges only skills that were loaded, so it no longer judges the build steps one by one.
 
 ### Removed

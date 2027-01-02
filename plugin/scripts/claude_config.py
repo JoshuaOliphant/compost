@@ -3,6 +3,7 @@
 # ABOUTME: Owns the policy for whether a plugin or skill is active here, shared by skill_drift and `pile.py replaced`.
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -237,8 +238,20 @@ class Config:
 
 
 def ships(root: Path, skill: str) -> bool:
-    """A plugin's skill is a folder with a SKILL.md, or a command file, wherever its manifest puts them."""
-    return any(path.parent.name == skill for path in root.rglob("SKILL.md")) or any(root.rglob(f"{skill}.md"))
+    """Whether the plugin in `root` has `skill`, wherever its manifest puts skills and commands. A skill goes by its
+    folder's name or its own; a command in a folder by `folder:name`. A plugin that is one skill at its root has
+    whatever it is asked about, since nothing there gives the skill's name for sure."""
+    name = skill.split(":")[-1]
+    pages = list(root.rglob("SKILL.md"))
+    folders = {page.parent for page in pages}
+    if root in folders or name in {folder.name for folder in folders}:
+        return True
+    if any(
+        re.search(rf"""^name:\s*["']?{re.escape(name)}["']?\s*$""", page.read_text(errors="replace"), re.MULTILINE)
+        for page in pages
+    ):
+        return True
+    return any(not folders & set(path.parents) for path in root.rglob(f"{name}.md"))
 
 
 def read(claude_dir: Path) -> Config:

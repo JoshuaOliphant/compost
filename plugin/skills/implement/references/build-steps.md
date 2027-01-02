@@ -7,8 +7,8 @@ from test-driven development is one property: no test counts until you have seen
 right reason.
 
 `${CLAUDE_PLUGIN_ROOT}`, here and in the pages beside this one, is compost's own folder. Claude Code
-fills it in only inside a skill's own text, so put the full path in its place: implement's SKILL.md
-and a worker's brief both give it.
+fills it in only inside a skill's own text, so put the full path in its place: the folder three levels
+above the one this page is in.
 
 ## Steps
 
@@ -16,7 +16,7 @@ and a worker's brief both give it.
    run `compost:setup` now, then continue; a GitHub one without the fork check takes it from
    [setup's GitHub reference](../../setup/references/issue-tracker-github.md). Read the acceptance
    criteria (AC-N), the Files and Interfaces blocks, and the "Blocked by" links. A blocker is done
-   when it is closed or ticked on the parent's checklist (as `compost:implement` step 2 defines it),
+   when it is closed or ticked on the parent's checklist ([frontier states](frontier.md)),
    or reviewed and landed on the feature branch you start from; if one is not, pick another issue
    or report the block. With no issue, the request is the spec: give each behavior it asks for an
    AC-N of your own, and what the steps below post on the issue waits for the pull request. Read
@@ -26,8 +26,8 @@ and a worker's brief both give it.
    ([read the docs](../../../canon/read-the-docs.md)). If `docs/agents/observability.md` is missing,
    run `compost:setup`'s observability step now.
 
-2. **Isolate the work.** If you are already in a linked worktree (not the main checkout or a
-   submodule), work there. Otherwise create one without asking, branched from the current HEAD:
+2. **Isolate the work.** If implement already put you on the branch for this work, or you are already in
+   a linked worktree (not the main checkout or a submodule), work there. Otherwise create one without asking, branched from the current HEAD:
    `git worktree add .worktrees/<issue>-<slug> -b <issue>-<slug> HEAD`, once
    `git check-ignore -q .worktrees/` confirms the directory is ignored. When HEAD is the default
    branch, run `git fetch origin` first. If it has commits origin lacks
@@ -143,7 +143,7 @@ and a worker's brief both give it.
     (exit 3, a test missing from its `tests`, a language it doesn't read), compare that test against
     its neighbours yourself and say so in your report. When `docs/agents/testing.md` records
     mutation testing for Python, also collect per-test coverage as `compost:thin` does and run
-    `thin.py matrix --tests <new node ids>`, then `thin.py verdict`. Take each test the verdict
+    `${CLAUDE_PLUGIN_ROOT}/scripts/thin.py matrix --tests <new node ids>`, then its `verdict`. Take each test the verdict
     flags through step 5 of that skill, a break by hand of the behavior only it seems to pin, and
     fold it when that confirms another test catches the break.
 

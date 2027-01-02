@@ -30,7 +30,8 @@ branch with no change from its base, and a tree that hasn't changed since its la
 
 ## The red stop record
 
-One comment on the issue you are working, for the whole run. Post it at the first send-back and edit
+One comment on the issue you are working, for the whole run. With no issue, it goes under Risk in the
+pull request's body instead. Post it at the first send-back and edit
 that same comment at each later one and at a give-up, never adding a second. `compost:finish` reads it,
 on any machine.
 

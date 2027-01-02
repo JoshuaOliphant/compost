@@ -10,9 +10,11 @@ INJECTED = re.compile(r"<([a-z][a-z-]*)(?:\s[^>]*)?>.*?</\1>", re.DOTALL)
 COMMAND = re.compile(r"<command-name>/[^<]+</command-name>")
 # Main-thread entries Claude Code writes as user entries that no one typed: skill bodies, compaction summaries.
 UNTYPED = ("isSidechain", "isMeta", "isCompactSummary", "isVisibleInTranscriptOnly")
+IMPLEMENT = "compost:implement"
 PAUSE = "compost:pause"
-# The line implement's short path prints when the user is there to answer (references/short-path.md).
-ATTENDED_SHORT_PATH = re.compile(r"^Attended short path:", re.MULTILINE)
+# The lines implement's short path prints when the user is there to answer, and when they leave
+# (references/short-path.md). The latest one holds.
+SHORT_PATH = re.compile(r"^(Attended|Unattended) short path:", re.MULTILINE)
 
 
 def read(path: str | None) -> str | None:
@@ -107,13 +109,33 @@ def unattended(since: list[dict], ended_by: str | None = None) -> bool:
     return not (prompts and typed(prompts[-1]))
 
 
-def attended_short_path(transcript: list[dict], load: int) -> bool:
-    """Whether the run loaded at entry `load` said the user is there for it, which counts only when the last message
-    before the load, or the load itself, was one the user typed: a scheduled run has nobody to be there."""
-    asked = next((entry for entry in reversed(transcript[: load + 1]) if prompt(entry)), None)
-    if asked is None or not typed(asked):
+def implement_loads(transcript: list[dict]) -> list[int]:
+    """The indexes of the entries that load implement, in order."""
+    return [index for index, entry in enumerate(transcript) if loads(entry, IMPLEMENT)]
+
+
+def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
+    """Whether the latest implement load, at or after entry `since`, started a short path that said the user is there.
+
+    It counts only when the last message before the load, or the load itself, came from the user: a `claude -p` run has
+    nobody to be there."""
+    starts = implement_loads(transcript)
+    if not starts or starts[-1] < since:
         return False
-    return any(ATTENDED_SHORT_PATH.search(text) for entry in transcript[load + 1 :] for text in said(entry))
+    asked = next((entry for entry in reversed(transcript[: starts[-1] + 1]) if prompt(entry)), None)
+    if asked is None or not typed(asked) or headless(asked):
+        return False
+    lines = [
+        line for entry in transcript[starts[-1] + 1 :] for text in said(entry) for line in SHORT_PATH.findall(text)
+    ]
+    return lines[-1:] == ["Attended"]
+
+
+def headless(entry: dict) -> bool:
+    """Whether a prompt came in through `claude -p` or the Agent SDK with no record that a person sent it."""
+    if "origin" in (queued_message(entry) or entry):
+        return False
+    return entry.get("promptSource") == "sdk" or str(entry.get("entrypoint")).startswith("sdk-")
 
 
 def said(entry: dict) -> list[str]:

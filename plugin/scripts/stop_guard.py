@@ -3,9 +3,8 @@
 # ABOUTME: Jev's stop-guard tool judges the final message. stop_hook.py asks it, and allows the stop on any error.
 import re
 
-from transcript import attended_short_path, final_message, loads, said, unattended
+from transcript import attended_short_path, final_message, implement_loads, said, unattended
 
-IMPLEMENT = "compost:implement"
 FINISH = "compost:finish"
 # The block implement prints from the parent's Run contract: this line, one "- <stop>" line per stop, a blank line.
 CONTRACT_STOPS = re.compile(r"^Run contract stops:[ \t]*\n((?:- .*(?:\n|$))*)", re.MULTILINE)
@@ -21,15 +20,10 @@ def reason(contract_stops: list[str] | None = None) -> str:
     )
 
 
-def implement_loads(transcript: list[dict]) -> list[int]:
-    """The indexes of the entries that load implement, in order."""
-    return [index for index, entry in enumerate(transcript) if loads(entry, IMPLEMENT)]
-
-
 def unattended_run(transcript: list[dict]) -> bool:
     """An implement run is on, and no one is attending it. Loading finish always ends it."""
     starts = implement_loads(transcript)
-    if not starts or attended_short_path(transcript, starts[-1]):
+    if not starts or attended_short_path(transcript):
         return False
     return unattended(transcript[starts[-1] + 1 :], ended_by=FINISH)
 

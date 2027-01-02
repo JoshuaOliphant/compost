@@ -40,7 +40,7 @@ the compost rule it would enforce that a skill now only states. Each item gets o
 - **adapt**: the idea is good, the form conflicts with compost's rulings (a new approval gate,
   a TDD ritual, beads, a size rule); take the idea, not the text
 - **add**: compost has no counterpart, and it serves a step in compost's workflow (spec, slice,
-  build, verify, review, finish, pause, diagnose). Name the compost step it serves and what it
+  implement, verify, review, finish, pause, diagnose). Name the compost step it serves and what it
   makes cheaper or harder to skip. If no step fits, the ruling is ignore: it belongs in a
   standalone plugin, not in compost.
 - **ignore**: churn, tooling specific to the source, or already covered

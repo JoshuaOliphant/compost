@@ -6,7 +6,7 @@ while it fits each criterion's test into the suite.
 
 Write feature files only when the project wants them: `docs/agents/testing.md` names a BDD runner,
 or one is already a dependency (pytest-bdd in `pyproject.toml`, `@cucumber/cucumber`, godog,
-cucumber-ruby). Otherwise the markdown criteria are the spec and build names tests after AC-N.
+cucumber-ruby). Otherwise the markdown criteria are the spec, and implement names tests after AC-N.
 
 ## Mapping
 

@@ -175,7 +175,9 @@ def patterns(claude_dir: Path, repo: Path, min_sessions: int = MIN_SESSIONS) -> 
     log, groups, retired = open_groups(claude_dir, min_sessions)
     found = []
     for group in groups:
-        who, file = ("gone", None) if group.gone else owner(group.skill, claude_dir, repo)
+        who, file = owner(group.skill, claude_dir, repo)
+        if group.gone and who == "third-party":
+            who = "gone"
         found.append(
             Pattern(
                 skill=group.skill,

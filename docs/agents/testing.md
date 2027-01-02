@@ -64,7 +64,8 @@ in its docstring and `scripts/smoke --help`.
 Threshold: 100% line coverage, enforced by `fail_under = 100` in `plugin-dev/pyproject.toml`. The repo-level scripts
 are not gated; new Python there still aims for 100%. It is a gate, not a target to pad: when reaching it would take
 tests that prove nothing, bring the uncovered lines to the user with a proposed exclusion or a
-lower threshold. When running unattended, under `compost:implement`, or as a worker, post the
+lower threshold. When running unattended (under `compost:implement` unless its short path says the user is there, or as a
+worker), post the
 proposal as a ruling comment on the issue, list it in the PR's Risk section, and continue; the
 user decides at `compost:finish`.
 

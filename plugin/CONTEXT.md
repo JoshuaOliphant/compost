@@ -135,6 +135,13 @@ differently from implement's default (Departures). Written by `compost:spec`. In
 in `jevtools.meta`.
 _Avoid_: run plan, run config.
 
+**Short path**: how `compost:implement` takes one issue with no sub-issues, or a small change with no issue:
+built, verified, reviewed and finished in one session, with no frontier, lanes or parent checklist. It is
+*attended* when the user typed the request, is there to answer, and the run said so in a line the Stop hook
+reads; then neither the stop guard nor the red stop sends it back. In code: `attended_short_path` in
+`transcript.py`.
+_Avoid_: quick mode, light path (that one is review's).
+
 **Red stop**: what sends an unattended `compost:implement` or `compost:sift` run back when it tries to
 stop with a fast gate failing. On only where the gate record at the run's base says so. It sits beside
 the stop guard behind one Stop hook: the stop guard judges what the last message waits on, the red stop

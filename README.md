@@ -23,7 +23,7 @@ you:  let users upload a photo with a caption
    layer, with its own ACs, files, interfaces, and the issues it blocks.
 3. **implement** takes it from there. For each unblocked issue, in parallel where they don't
    touch, it runs:
-   - **build** in a worktree, extending the existing test an AC belongs in before adding a new one;
+   - its build steps in a worktree, extending the existing test an AC belongs in before adding a new one;
    - **verify**, which runs your gates, maps every AC to a test, climbs a proof ladder up to a
      real run of the change, and stamps the commit it says is done;
    - **review**, where subagents that never saw the build read the diff on two axes (Standards:

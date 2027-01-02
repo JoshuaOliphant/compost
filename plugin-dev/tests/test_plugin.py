@@ -471,7 +471,7 @@ def test_spec_and_verify_link_the_early_critique_and_the_outcomes_of_a_check_tha
     assert "rework ladder" in ask and "(references/early-critique.md)" in ask
     mapping = step_text("verify", "Map every acceptance criterion to a passing test.")
     assert "`unreachable` or `could_not_boot`" in mapping and "(references/proof-ladder.md)" in mapping
-    assert "never sent to build" in mapping and "a skip written into the test stays unmet" in mapping
+    assert "never sent back to the build steps" in mapping and "a skip written into the test stays unmet" in mapping
     report = step_text("verify", "Report the evidence.")
     assert "`unreachable` or `could_not_boot`" in report and "(references/stamp.md)" in report
     next_moves = " ".join((PLUGIN_ROOT / "skills" / "verify" / "SKILL.md").read_text().split()).split("## Next moves")[
@@ -1553,13 +1553,35 @@ def test_ac26_ac27_the_short_path_goes_to_the_end_and_asks_for_nothing_the_issue
         "When the user typed the request and didn't say to work without them",
         "A missing contract, parent or checklist is no gap: write none and ask for none.",
         "With no issue, pass the user's request, word for word, as the spec.",
-        "With no issue, the AC table, the rulings and the review's comment go on the pull request it opens.",
+        "With no issue, the AC table, the rulings, a red stop record and the review's comment go on the pull request it opens.",
+        "leave the issue open, since the pull request closes it when it merges",
+        "For a change to an open pull request the base is that pull request's head before you began.",
     ):
         assert phrase in path, f"the short path lacks {phrase!r}"
     assert "With no issue, pass the user's request word for word as `spec`." in step_text(
         "review", "Run the review workflow."
     )
+    assert "If implement already put you on the branch for this work" in step_text(BUILD_STEPS, "Isolate the work.")
     assert "On the short path there is no such gap" in page_text("implement/references/run-contract.md")
+
+
+UNATTENDED = "under `compost:implement` unless its short path says the user is there"
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "skills/verify/SKILL.md",
+        "skills/verify/references/frontend.md",
+        "skills/diagnose/SKILL.md",
+        "skills/setup/references/testing.md",
+        "../docs/agents/testing.md",
+    ],
+)
+def test_ac26_a_page_that_rules_instead_of_asking_leaves_out_a_short_path_whose_user_is_there(page):
+    text = " ".join((PLUGIN_ROOT / page).read_text().split())
+    assert UNATTENDED in text
+    assert not re.search(r"(?i)unattended,? \(?(under )?`?(compost:)?implement`?,", text)
 
 
 def test_ac28_a_worker_gets_the_build_steps_and_the_scripts_by_full_path_and_not_the_orchestrator():
@@ -1568,13 +1590,21 @@ def test_ac28_a_worker_gets_the_build_steps_and_the_scripts_by_full_path_and_not
     page = re.search(r"Read <compost's folder>/(\S+) before you write any code", how).group(1)
     assert PLUGIN_ROOT / page == PLUGIN_ROOT / "skills" / BUILD_STEPS and (PLUGIN_ROOT / page).is_file()
     assert "says ${CLAUDE_PLUGIN_ROOT}, put <compost's folder>" in how and "Don't load compost:implement" in how
+    steps = page_text(BUILD_STEPS)
+    assert "the folder three levels above the one this page is in" in steps
+    assert (PLUGIN_ROOT / "skills" / BUILD_STEPS).parents[3] == PLUGIN_ROOT
+    for script in re.findall(r"`([^`]*\b\w+\.py\b[^`]*)`", steps):
+        assert "${CLAUDE_PLUGIN_ROOT}/scripts/" in script, f"the build steps run {script!r} with no path"
     assert "is the full path that implement's SKILL.md gives; write it out in every brief" in brief
     assert "compost's folder is `${CLAUDE_PLUGIN_ROOT}`." in page_text("implement/SKILL.md")
 
 
 def test_ac29_nothing_outside_the_changelog_points_to_the_build_skill():
     root = PLUGIN_ROOT.parent
-    gone = re.compile(r"compost:build\b|skills/build\b|\.\./build/|\bbuild skill\b|`build`", re.IGNORECASE)
+    gone = re.compile(
+        r"compost:build\b|skills/build\b|\.\./build/|\bbuild skill\b|`build`|- \*\*build\*\*|slice, build\b|\bbuild, verify\b",
+        re.IGNORECASE,
+    )
     # Besides this file, only the test of a skill-drift hit from before it went has to name it.
     kept = {"plugin-dev/tests/test_skill_drift.py", "plugin-dev/tests/test_plugin.py", "plugin/CHANGELOG.md"}
     found = []

@@ -20,10 +20,10 @@ from casetools.backfill import default_ref
 from claude_config import config_dir, session_transcript
 from gate_record import Result
 from tracker import known_session
-from transcript import attended_short_path, loads, typed, unattended
+from transcript import IMPLEMENT, attended_short_path, loads, typed, unattended
 
 STATES = Path.home() / ".cache" / "compost" / "red-stop"
-RUNS = ("compost:implement", "compost:sift")
+RUNS = (IMPLEMENT, "compost:sift")
 SEND_BACKS = 3
 # The background tasks that are workers of a run. A shell or a monitor is not one: a dev server left running would
 # otherwise keep the red stop from ever checking.
@@ -224,7 +224,7 @@ def check(hook: dict, entries: list[dict], state: State) -> Verdict | None:
         return None
     # Once the run was sent back the line comes too late: a run can't print its way out of a red gate.
     sent_back = state.run == start and state.sent_back
-    if attended_short_path(entries, start) and not sent_back:
+    if attended_short_path(entries, since=start) and not sent_back:
         return None
     place = None
     try:

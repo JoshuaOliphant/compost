@@ -2,6 +2,7 @@
 # ABOUTME: the final message, and that every failure allows the stop and leaves one line in the log.
 import io
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -457,6 +458,9 @@ def test_the_contract_stops_implement_printed_reach_jev_and_the_reason(transcrip
 
 
 ASKED = user("build issue 12")
+# What Claude Code 2.1.358 records for the prompt of a `claude -p` run: no `origin`, and these two.
+HEADLESS = {"promptSource": "sdk", "entrypoint": "sdk-cli"}
+LEFT = said("m3", "Unattended short path: the user asked me to go on without them.")
 SHORT_PATH = said("m1", "Attended short path: the user asked for this and can answer.\n\nReading the issue.")
 
 
@@ -468,6 +472,8 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         [ASKED, LOADS_IMPLEMENT, said("m0", "Reading the issue."), SHORT_PATH, NOTIFIED, WAITS],
         [NOTIFIED, queued("fix this and add tests"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [user("spec this"), user("now build it"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [user("build issue 12", **HEADLESS, origin={"kind": "human"}), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LEFT, user("I'm back."), SHORT_PATH, NOTIFIED, WAITS],
     ],
     ids=[
         "asked in words",
@@ -475,6 +481,8 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         "a notification came in later",
         "asked while the agent worked",
         "asked after earlier work",
+        "asked through an app that says who sent it",
+        "left and came back",
     ],
 )
 def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entries):
@@ -495,6 +503,9 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         [ASKED, LOADS_IMPLEMENT, said("m1", "**Attended short path:** the user asked for this."), WAITS],
         [ASKED, LOADS_IMPLEMENT, said("s1", "Attended short path: yes.", isSidechain=True), WAITS],
         [ASKED, LOADS_IMPLEMENT, user("Attended short path: as the page says.", isMeta=True), WAITS],
+        [user("build issue 12", **HEADLESS), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [user("build issue 12", entrypoint="sdk-cli"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Finish it without me."), LEFT, NOTIFIED, WAITS],
     ],
     ids=[
         "no line",
@@ -506,6 +517,9 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         "line in bold",
         "a subagent's line",
         "the line in a page Claude Code loaded",
+        "a headless run",
+        "a headless run of an older Claude Code",
+        "the user left",
     ],
 )
 def test_ac26_without_the_line_or_a_request_the_user_typed_the_run_is_unattended(transcript, entries):
@@ -518,3 +532,6 @@ def test_ac26_the_line_the_short_path_tells_the_agent_to_print_is_the_one_the_ho
     line = page.split("```text\n", 1)[1].split("```", 1)[0].strip()
     path = transcript(ASKED, LOADS_IMPLEMENT, said("m1", line), WAITS)
     assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1)) is None
+    taken_back = said("m2", re.search(r"print `([^`]+)`", page).group(1))
+    path = transcript(ASKED, LOADS_IMPLEMENT, said("m1", line), taken_back, NOTIFIED, WAITS)
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"

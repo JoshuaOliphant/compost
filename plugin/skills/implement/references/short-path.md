@@ -13,7 +13,8 @@ blocked. Everything happens in this session. Step numbers are implement's own.
 
    The Stop hook reads it, and then you may ask them a question ([the stop guard](stop-guard.md)). Leave
    it out of a scheduled or headless run, and when the ask was to finish while they're away: there you
-   decide, post the ruling, and stop only for step 9's list.
+   decide, post the ruling, and stop only for step 9's list. When they later say to go on without them,
+   print `Unattended short path:` the same way, which takes the first line back.
 2. **Orient** by step 1, for what this issue has. Print the Stops block when it has a Run contract. A
    missing contract, parent or checklist is no gap: write none and ask for none. An architectural issue
    still needs its approval.
@@ -22,11 +23,13 @@ blocked. Everything happens in this session. Step numbers are implement's own.
    a new worktree wouldn't have it.
 4. **Build** by the [build steps](build-steps.md), then load `compost:verify`.
 5. **Review** by step 6, once, over the whole branch, with the merge-base with the default branch as
-   its base. It stands in for step 10's review too. With no issue, pass the user's request, word for
+   its base. For a change to an open pull request the base is that pull request's head before you began. It
+   stands in for step 10's review too. With no issue, pass the user's request, word for
    word, as the spec.
 6. **Finish.** Commit the version bump step 5 describes when the repo wants one, before verify runs for
-   the last time. Record progress by step 7: tick a parent's checklist only when the issue has one. Then
-   push and load `compost:finish`. With no issue, the AC table, the rulings and the review's comment go
-   on the pull request it opens.
+   the last time. Record progress by step 7: tick a parent's checklist only when the issue has one, and
+   leave the issue open, since the pull request closes it when it merges. Then push and load
+   `compost:finish`. With no issue, the AC table, the rulings, a red stop record and the review's comment
+   go on the pull request it opens.
 
 Steps 8 and 9 hold all the way. Work that turns out to hold more than one issue goes to `compost:slice`.

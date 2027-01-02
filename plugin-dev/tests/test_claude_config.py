@@ -95,6 +95,10 @@ def test_skill_active_reads_plugin_skills_and_personal_skills(name, active):
         (["with-implement"], "compost:ship", True),
         (["with-implement", "with-ship"], "compost:ship", False),
         (["with-command"], "compost:ship", False),
+        (["with-nested-command"], "compost:front:ship", False),
+        (["with-other-name"], "compost:ship", False),
+        (["one-skill-plugin"], "compost:compost", False),
+        (["with-page"], "compost:ship", True),
         (["never-there"], "compost:ship", False),
         (["with-implement", None], "compost:ship", False),
         (["with-implement"], "other:ship", False),
@@ -105,6 +109,10 @@ def test_skill_active_reads_plugin_skills_and_personal_skills(name, active):
         "the install ships other skills",
         "one of two installs ships it",
         "the install ships it as a command",
+        "the install ships it as a command in a folder",
+        "its folder has another name",
+        "the plugin is one skill at its root",
+        "only a page of another skill has its name",
         "an install that isn't on this disk says nothing",
         "one of two installs names no folder",
         "a plugin that isn't installed",
@@ -112,13 +120,18 @@ def test_skill_active_reads_plugin_skills_and_personal_skills(name, active):
     ],
 )
 def test_a_plugin_skill_is_gone_when_every_install_was_read_and_none_ships_it(tmp_path, installs, name, gone):
-    for path in (
-        "with-ship/skills/ship/SKILL.md",
-        "with-implement/skills/implement/SKILL.md",
-        "with-command/commands/ship.md",
-    ):
-        (tmp_path / path).parent.mkdir(parents=True)
-        (tmp_path / path).write_text("")
+    for path, text in {
+        "with-ship/skills/ship/SKILL.md": "",
+        "with-implement/skills/implement/SKILL.md": "---\nname: implement\n---\n",
+        "with-command/commands/ship.md": "",
+        "with-nested-command/commands/front/ship.md": "",
+        "with-other-name/skills/ship-it/SKILL.md": '---\nname: "ship"\n---\n',
+        "one-skill-plugin/SKILL.md": "",
+        "with-page/skills/setup/SKILL.md": "",
+        "with-page/skills/setup/references/ship.md": "",
+    }.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text)
     listing = [
         {"id": f"compost@m{n}", "enabled": True, **({"installPath": str(tmp_path / install)} if install else {})}
         for n, install in enumerate(installs)

@@ -42,7 +42,7 @@ the fact the change is safe because of.
 
    It lists each gate change as JSON (exit 1 when any): a changed gate file, an added weakener,
    a test file left with fewer assertions, a removed test, or a changed permission rule or hook. Rule on each: why the check changed and why that is sound. Unattended
-   (implement, a worker), post them as one ruling comment and continue; `compost:finish` lists
+   (under `compost:implement` unless its short path says the user is there, or as a worker), post them as one ruling comment and continue; `compost:finish` lists
    them under Risk.
 
 2. **Run the verify command, and any gate it leaves out, fresh.** Run them in this worktree now. After a gate change, run the base's gates on this tree too;
@@ -66,7 +66,7 @@ the fact the change is safe because of.
      framework, a `__main__` guard): stop and bring the user the file and line numbers, with a
      proposed exclusion in the stack's own form ([coverage by stack](references/coverage.md)) or a
      lower threshold. Do not pad the suite to reach the number. Unattended
-     (under `compost:implement`, or as a worker), post the proposal as a ruling comment
+     (under `compost:implement` unless its short path says the user is there, or as a worker), post the proposal as a ruling comment
      on the issue, list it in the PR's Risk section, and continue; the user decides at
      `compost:finish`.
 
@@ -84,10 +84,10 @@ the fact the change is safe because of.
 5. **Map every acceptance criterion to a passing test.** Build a table from this run's results:
    AC-N, the test's node id, and pass or fail. Find the tests in the AC table
    the build posted on the issue (AC-N to node id); it is the only one, so edit it, never
-   post a second. A criterion with no test is unmet, with no judgment call. So is one
+   post a second. With no issue, keep the table for the pull request. A criterion with no test is unmet, with no judgment call. So is one
    whose test was skipped, deselected, or marked xfail in this run, because a test that did not
    run proves nothing; one that can't run is `unreachable` or `could_not_boot`
-   ([proof ladder](references/proof-ladder.md)), never sent to build; a skip written into the test stays unmet. A passing test can still miss its criterion, so read each test's assertions against its
+   ([proof ladder](references/proof-ladder.md)), never sent back to the build steps; a skip written into the test stays unmet. A passing test can still miss its criterion, so read each test's assertions against its
    Then, in the Given and When the criterion names (only the mapped case of a parametrized test).
    One whose test never checks the Then, checks another outcome, or sets up another situation is
    unmet. Under a parent with a Frontend section, or for an undeclared frontend change (step

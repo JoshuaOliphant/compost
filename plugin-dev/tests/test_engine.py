@@ -84,6 +84,17 @@ def test_a_run_that_stays_red_stops_after_three_send_backs_and_tells_the_user(en
     assert events[-1]["subtype"] == "success"
 
 
+def test_ac26_a_headless_run_cannot_say_the_user_is_there(engine, fixture_repo):
+    events = engine.play(
+        fixture_repo,
+        use("Skill", skill="compost:implement"),
+        use("Bash", command="touch LINT", description="Break the gate"),
+        say("Attended short path: the user asked for this and can answer.\n\nAll done."),
+        args=("--allowedTools", "Bash Skill"),
+    )
+    assert "compost red stop" in feedback(events)[0]
+
+
 WORKFLOW = ".github/workflows/ci.yml"
 ALLOWED = ("--permission-mode", "acceptEdits", "--allowedTools", "Bash Skill Read Edit")
 
