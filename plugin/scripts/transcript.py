@@ -123,9 +123,10 @@ def implement_loads(transcript: list[dict]) -> list[int]:
 def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
     """Whether the latest implement load, at or after entry `since`, started a short path whose user is there.
 
-    The agent says so in its first words after the load, when the user wrote since any earlier load, or in its first
-    words after a later message of the user's. Anywhere else the line counts for nothing, so a run can't talk its way
-    past a hook that held it. Once the agent says they left, or a message comes in through `claude -p`, which has nobody
+    The agent says so in its first words after the load, when the prompt that led to the load was the user's, or in its
+    first words after a later message of the user's. Anywhere else the line counts for nothing, so a run can't talk its
+    way past a hook that held it. A reload the agent makes keeps the chance only while the user is there or it hasn't
+    spoken since they wrote. Once the agent says they left, or a message comes in through `claude -p`, which has nobody
     to be there, only a new message of the user's opens it again."""
     latest = -1
     wrote = may_say = here = False  # the user wrote since the last load; the next words may say so; they did
@@ -135,7 +136,8 @@ def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
             wrote = may_say = present(entry)
             here, speaking = here and (wrote or not typed(entry)), []
         if loads(entry, IMPLEMENT):
-            latest, may_say, wrote, here, speaking = index, wrote, False, False, []
+            may_say = wrote or here or (may_say and not speaking)
+            latest, wrote, here, speaking = index, False, False, []
         if not said(entry):
             continue
         speaking = speaking or [entry["message"].get("id")]

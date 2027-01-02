@@ -481,6 +481,8 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Use httpx."), NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, READS, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, LOADS_FINISH, user("Now issue 13."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, LOADS_IMPLEMENT, said("m2", "Attended short path: yes."), WAITS],
+        [SLASH_IMPLEMENT, LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, user("I'm back."), WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, user("Pause here."), LOADS_PAUSE, NOTIFIED, WAITS],
     ],
@@ -497,6 +499,8 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         "wrote again and the agent didn't repeat it",
         "a tool call before the line",
         "a second request in the session",
+        "said again after the agent loaded implement again",
+        "typed as a command, then loaded as a skill too",
         "came back, with no new line",
         "came back and asked for a pause",
     ],
@@ -588,9 +592,7 @@ def test_ac26_the_line_the_short_path_tells_the_agent_to_print_is_the_one_the_ho
     skill = Path(stop_hook.__file__).parents[1] / "skills/implement"
     page = (skill / "references/short-path.md").read_text()
     line = page.split("```text\n", 1)[1].split("```", 1)[0].strip()
-    assert f"`{line}`" in (skill / "SKILL.md").read_text().split("## Steps", 1)[0], (
-        "the line to print first is the skill's"
-    )
+    assert line in (skill / "SKILL.md").read_text().split("## Steps", 1)[0].splitlines()
     path = transcript(ASKED, LOADS_IMPLEMENT, said("m1", line), WAITS)
     assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1)) is None
     taken_back = said("m2", re.search(r"print `([^`]+)`", page).group(1))

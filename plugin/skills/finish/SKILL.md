@@ -35,6 +35,7 @@ yours to do without asking.
    ```bash
    worktree_path=$(git rev-parse --show-toplevel)
    branch=$(git branch --show-current)          # empty on a detached HEAD
+   head=$branch  # its name on the remote: the open PR's head branch, when this work updates one
    main_root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')  # the main checkout
    ```
 
@@ -72,7 +73,7 @@ yours to do without asking.
    worktree; then take the merge-into-the-branch path above.
 
 5. **Open or update the pull request.** Push the branch, then its verify stamps:
-   `git push origin "$branch"`, then `git push origin refs/notes/compost-verify`. Git never
+   `git push origin "HEAD:refs/heads/$head"`, then `git push origin refs/notes/compost-verify`. Git never
    fetches notes, so a stamp pushed from another clone rejects the notes push. Then merge the
    remote's notes into yours and push again:
 
@@ -195,10 +196,9 @@ yours to do without asking.
    finish the rest, and end the report with the list and the question.
    With nothing listed, use the harness's exit tool (such as `ExitWorktree` with remove) if it
    created the worktree; otherwise `cd "$main_root"` and `git worktree remove "$worktree_path"`.
-   When `worktree_path` is `main_root` there is no worktree to remove: `git switch <target>` there instead.
    A refusal means the same files: ask, never `--force`.
    Then delete the branch with `git branch -D "$branch"` (the ancestry check already proved it
-   merged, which `-d` can't see when the local target is stale) and delete the remote branch (`git push origin --delete "$branch"`).
+   merged, which `-d` can't see when the local target is stale) and delete the remote branch (`git push origin --delete "$head"`).
 
 8. **Discard only on request, and only after the user types "discard".** When the user asks to
    throw the work away, show what will be lost: the branch, the commits
@@ -206,7 +206,7 @@ yours to do without asking.
    (step 7's list), and any open PR; `discard` typed after that list covers those files. Ask them to type
    `discard`. A paraphrase such as "yeah, get rid of it" is not the confirmation. Once the word
    arrives, close the PR (the tracker doc's **Close without merging**), remove the worktree as in step 7, delete the branch with
-   `git branch -D "$branch"`, and delete the remote branch (`git push origin --delete "$branch"`).
+   `git branch -D "$branch"`, and delete the remote branch (`git push origin --delete "$head"`).
 
 9. **Capture what was learned.** If the work turned up a gotcha, a non-obvious root cause, or a
    verdict reached from measurement, and the compound-knowledge plugin is installed, use

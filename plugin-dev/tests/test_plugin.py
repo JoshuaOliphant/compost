@@ -1545,7 +1545,7 @@ def test_ac26_ac27_the_short_path_goes_to_the_end_and_asks_for_nothing_the_issue
     skill = page_text("implement/SKILL.md").split("## The short path", 1)[1].split("## Steps", 1)[0]
     assert "One issue with its own criteria and no sub-issues, or a small change nobody filed" in skill
     assert "needs no frontier, claims, lanes, workers or parent checklist, and no issue filed just to have one" in skill
-    assert "before any other words" in skill and "(references/short-path.md) and follow it" in skill
+    assert "read it before you write a word" in skill and "(references/short-path.md) and follow it" in skill
     path = page_text("implement/references/short-path.md")
     order = ["(build-steps.md)", "load `compost:verify`", "**Review** by step 6", "load `compost:finish`"]
     assert [path.index(part) for part in order] == sorted(path.index(part) for part in order)
@@ -1566,6 +1566,7 @@ def test_ac26_ac27_the_short_path_goes_to_the_end_and_asks_for_nothing_the_issue
     close = step_text("finish", "Open or update the pull request.")
     assert "a `Closes` line for the one issue built, whatever its parent (none when there is no issue)" in close
     assert "with no issue take the record this run kept" in close
+    assert 'git push origin "HEAD:refs/heads/$head"' in close, "a change to an open pull request goes to its branch"
     assert (
         "Tick the issue in its parent's checklist once it has merged, unless a `compost:implement` run on the whole parent"
         in step_text("finish", "Capture what was learned.")

@@ -24,8 +24,12 @@ compost's folder is `${CLAUDE_PLUGIN_ROOT}`. Pages under `references/` leave tha
 
 One issue with its own criteria and no sub-issues, or a small change nobody filed ("fix this and add
 tests"), needs no frontier, claims, lanes, workers or parent checklist, and no issue filed just to have
-one. When the user typed the request and didn't say to work without them, start your first message, before
-any other words, with the line `Attended short path: the user asked for this and can answer.` Then read
+one. When the user typed the request and didn't say to work without them, your first words are this line, as
+plain text with no backticks or bold:
+
+Attended short path: the user asked for this and can answer.
+
+If only the issue tells you which path it takes, read it before you write a word. Then read
 [the short path](references/short-path.md) and follow it.
 
 ## Steps
@@ -87,11 +91,9 @@ any other words, with the line `Attended short path: the user asked for this and
 
 4. **Work the frontier.**
    - **One issue, or one lane, outside a lane-routing run:** do it yourself in this session, by the
-     [build steps](references/build-steps.md), then load `compost:verify`; a subagent would only add a
-     handoff.
+     [build steps](references/build-steps.md), then load `compost:verify`.
    - **Several independent issues or lanes:** a lane earns a subagent when its work outweighs the
-     handoff: a brief, a worktree, a merge, and a report to read. Lanes that are each a short edit
-     (a doc fix, a config value) don't; work them yourself, in order. Spawn the rest in parallel, one subagent per lane in one message, each
+     handoff: a brief, a worktree, a merge, and a report to read. Lanes that are each a short edit don't; work them yourself, in order. Spawn the rest in parallel, one subagent per lane in one message, each
      with `isolation: "worktree"` and in the background, without asking. A worker
      works its lane's issues in order. In a
      lane-routing run every lane spawns, whatever its size. With agent teams enabled
@@ -120,7 +122,7 @@ any other words, with the line `Attended short path: the user asked for this and
    the committed AC-table cache if the verify command keeps one. Merge its branch into the feature
    branch with `--no-ff`, then run the suite on the feature branch. A red suite after a merge goes to `compost:diagnose`. When the repo's instructions want a
    version bump or changelog entry for a changed package, commit it right after the first landing, before the first
-   push, so the PR's checks are green from its first run, and again after any later landing that
+   push, and again after any later landing that
    first changes another package; lanes leave versions alone. Push the branch after every landing.
    After the first, when step 3 calls for a PR, open a draft PR whose body closes the parent and
    every sub-issue ("Closes #12, closes #13"), leaving out `ready-for-human` sub-issues and any

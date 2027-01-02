@@ -14,24 +14,26 @@ blocked. Everything happens in this session. Step numbers are implement's own.
    The Stop hook reads it, and then you may ask them a question ([the stop guard](stop-guard.md)). In a
    later message it counts for nothing, until they write again. Leave it out of a scheduled or headless
    run, and when the ask was to finish while they're away: there you decide, post the ruling, and stop
-   only for step 9's list. When they later say to go on without them, print `Unattended short path:` the
-   same way, which takes the first line back.
+   only for step 9's list. When they later say to go on without them, or the issue turns out to have
+   sub-issues, print `Unattended short path:` the same way, which takes the first line back.
 2. **Orient** by step 1, for what this issue has. Print the Stops block when it or its parent has a Run
    contract. A missing contract, parent or checklist is no gap: write none and ask for none. An
    architectural issue still needs its approval. Tag each comment you post as step 2 says.
 3. **Branch** by step 3, always in a worktree of your own, and leave the user's checkout as it is: their
    other edits would be tested along with yours, and their other commits would be pushed. Name the branch
    for the issue or the change, and start it from `origin/<default>`. A change to an open pull request
-   starts from `origin/<its branch>`, and each push goes to `HEAD:<its branch>`.
+   starts from `origin/<its branch>`, and each push goes to `HEAD:<its branch>`. Record
+   `--base origin/<default>` either way, since your own pushes move the other.
    - **The work sits uncommitted in their checkout:** read `git status --porcelain -uall` there and pick
      the files that are part of it. From your worktree run
      `git --literal-pathspecs -C <their checkout> diff --binary HEAD -- <files> | git apply --3way`, with
      each name quoted, and copy the new files over. Check that `git status --porcelain -uall` lists those
      files and no others, and commit, since the build steps undo code to see a test fail.
    - **The work needs commits of theirs that your start lacks** (`git log --oneline <start>..HEAD` in
-     their checkout): start from a branch of origin's that has them (`git branch -r --contains HEAD`).
-     When none does, never publish them on a ruling. Ask; with nobody there, their OK is a missing
-     prerequisite, which is on step 9's list.
+     their checkout): start from the last commit it needs, not from a branch that has later ones too; a
+     change to an open pull request keeps its start and cherry-picks them. First fetch, and check that
+     origin has each (`git branch -r --contains <commit>`). One it hasn't is never published on a ruling.
+     Ask; with nobody there, their OK is a missing prerequisite, which is on step 9's list.
 
    Never take a file that may hold a secret. Name in your reply the files and commits you left out.
 4. **Build** by the [build steps](build-steps.md). Commit the version bump step 5 describes when the repo
