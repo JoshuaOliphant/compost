@@ -288,6 +288,24 @@ def test_a_run_already_sent_back_cannot_print_its_way_out(start):
     assert run.stop(ASKED, LOADED_NOW, DONE, SHORT_PATH, DONE, continuing=True)["decision"] == "block"
 
 
+def test_ac26_a_send_back_holds_only_the_run_it_was_for(start):
+    run = start()
+    run.write("LINT")
+    assert run.stop(ASKED, LOADED_NOW, DONE)["decision"] == "block"
+    assert (
+        run.stop(ASKED, LOADED_NOW, DONE, user("Now build issue 13."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, DONE)
+        is None
+    )
+
+
+def test_ac26_a_run_that_was_never_sent_back_may_still_turn_attended(start):
+    run = start()
+    run.write("fine")
+    assert run.stop(ASKED, LOADED_NOW, DONE) is None
+    run.write("LINT")
+    assert run.stop(ASKED, LOADED_NOW, DONE, user("I'm back."), SHORT_PATH, NOTIFIED, DONE) is None
+
+
 def test_a_dev_server_left_in_the_background_is_not_a_worker(start):
     run = start()
     run.write("LINT")
