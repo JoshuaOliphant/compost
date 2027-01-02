@@ -1,6 +1,7 @@
 # ABOUTME: Tests the compost:implement Stop hook: when it acts (an implement run, not already continuing), how it finds
 # ABOUTME: the final message, and that every failure allows the stop and leaves one line in the log.
 import io
+import itertools
 import json
 import re
 import subprocess
@@ -566,6 +567,21 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
 def test_ac26_without_the_line_or_a_request_the_user_typed_the_run_is_unattended(transcript, entries):
     path = transcript(*entries)
     assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
+
+
+def test_ac26_once_the_user_left_no_order_of_events_lets_the_run_go_before_they_write_again():
+    events = {
+        "implement": LOADS_IMPLEMENT,
+        "pause": LOADS_PAUSE,
+        "attended": said("a", "Attended short path: yes."),
+        "question": said("q", "Which library?"),
+        "notification": NOTIFIED,
+        "script": user("go on", **HEADLESS),
+    }
+    for left in (LEFT, events["script"]):
+        for names in itertools.product(events, repeat=4):
+            entries = [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), left, *(events[name] for name in names)]
+            assert stop_guard.unattended_run(entries), f"let go after {names}"
 
 
 def test_ac26_the_line_the_short_path_tells_the_agent_to_print_is_the_one_the_hook_reads(transcript):
