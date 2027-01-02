@@ -134,23 +134,25 @@ def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
     run can't talk its way past a hook that held it, and quoting the line says nothing. A reload the agent makes keeps
     the chance only while the user is there or it hasn't spoken since they wrote. Once the agent says they left, or a
     message comes in through `claude -p`, which has nobody to be there, only a new message of the user's opens it again.
-    A run on several issues has no short path, so there the line never counts: not until finish or pause has loaded
-    and the user has written again."""
+    A run on several issues has no short path, so there the line never counts: not until finish has loaded and the user
+    has written again. The user writing is not enough, since "go on with both" reads the same as a new request here,
+    and a run held by mistake costs one nudge, where one let go by mistake has no hook left."""
     latest = -1
     wrote = may_say = here = False  # the user wrote since the last load; the next words may say so; they did
-    batch = running = False
+    batch = finished = False  # the run is on several issues; finish loaded and the user hasn't written since
     for index, entry in enumerate(transcript):
         if prompt(entry):
             wrote = present(entry)
-            batch = batch and not (wrote and not running)
+            batch = batch and not (wrote and finished)
+            finished = finished and not wrote
             may_say = wrote and not batch
             here = here and not sent_by_another(entry)
-        running = (running or loads(entry, SIFT)) and not (loads(entry, FINISH) or loads(entry, PAUSE))
+        finished = (finished or loads(entry, FINISH)) and not loads(entry, SIFT)
         if takes_many(entry):
             batch, may_say, here = True, False, False
         if loads(entry, IMPLEMENT):
             may_say = not batch and (wrote or here or may_say)
-            latest, running, wrote, here = index, True, False, False
+            latest, finished, wrote, here = index, False, False, False
         if words := "\n".join(said(entry)).strip():
             if says_they_left(entry):
                 wrote = here = False
@@ -181,15 +183,17 @@ def present(entry: dict) -> bool:
 
 def sent_by_another(entry: dict) -> bool:
     """Whether a prompt came from a script or another program, and not from the user or from Claude Code itself."""
-    if NOTICE.match("".join(prompt(entry))):
+    text = "".join(prompt(entry))
+    if NOTICE.match(text) and not INJECTED.sub("", text).strip():
         return False
     return not present(entry) and (typed(entry) or headless(entry))
 
 
 def headless(entry: dict) -> bool:
-    """Whether a prompt came in through `claude -p` or the Agent SDK with no record that a person sent it.
-    The entrypoint decides when there is one, since an app a person types in can be built on the SDK."""
-    if "origin" in (queued_message(entry) or entry):
+    """Whether a prompt came in through `claude -p` or the Agent SDK with no record of who sent it.
+    The entrypoint decides when there is one, since an app a person types in can be built on the SDK. A sender on record
+    who isn't the user, such as a subagent reporting back, doesn't mean that the user left."""
+    if (queued_message(entry) or entry).get("origin"):
         return False
     return str(entry.get("entrypoint") or entry.get("promptSource")).startswith("sdk")
 

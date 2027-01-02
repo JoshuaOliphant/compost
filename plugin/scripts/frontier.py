@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 from tracker import (
     TRACKERS,
@@ -32,12 +33,14 @@ STARTED = re.compile(r"^Started\s+`?([^`\s]+)`?", re.MULTILINE)
 RESUMES = re.compile(r"^Resumes:\s*`?([^`\s]+)`?", re.MULTILINE)
 CLAIMED = re.compile(r"^Claimed(?: by|:)\s+`?([^`\s]+)`?(?:\s+(\S+))?", re.MULTILINE)
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+# The Stop hook knows a run on several issues by these in what `issues` prints (transcript.py's SUB_ISSUE).
+State = Literal["done", "blocked", "taken", "ready-for-human", "frontier"]
 
 
 @dataclass
 class Row:
     number: int
-    state: str
+    state: State
     why: str
     branch: str | None = None
 

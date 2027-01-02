@@ -5,6 +5,7 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from typing import get_args
 
 import frontier
 import pytest
@@ -520,7 +521,7 @@ def test_a_version_line_above_the_session_tag_leaves_its_reading_unchanged(trail
     assert [c.session for c in tracker._local_comments(tail)] == ["s-1a2b", "s-1a2b"]
 
 
-@pytest.mark.parametrize("state", ["done", "blocked", "taken", "ready-for-human", "frontier"])
+@pytest.mark.parametrize("state", get_args(frontier.State))
 @pytest.mark.parametrize("branch", [None, "josh/oli-12-wave"], ids=["no branch", "a branch"])
 def test_the_stop_hook_knows_every_line_of_issues_for_a_sub_issue(monkeypatch, capsys, state, branch):
     row = frontier.Row(12, state, "why", branch)

@@ -275,14 +275,18 @@ def shipped(root: Path, skill: str) -> Path | None:
 
 
 def command_page(root: Path, command: str) -> Path | None:
-    """The page of `command` in the plugin at `root`. A manifest can spell commands out by name. Otherwise
+    """The page of `command` in the plugin at `root`. A manifest can spell commands out by name, or list the files and
+    folders they are in, where every page is a command. Otherwise
     `folder:name` is a `name.md` in `folder`, and a bare `name` may be in any folder. The manifest and the marketplace's
     entry can both put commands anywhere, so outside `commands` a page counts when it has frontmatter, as a command
     does and a page of docs does not. Calling a command gone that isn't loses its hits, so a doubt counts as shipped."""
     named = manifest(root).get("commands")
     if isinstance(named, dict) and command in named:
         source = named[command].get("source") if isinstance(named[command], dict) else None
-        return root / (source if isinstance(source, str) and not Path(source).is_absolute() else MANIFEST)
+        inside = isinstance(source, str) and source and not Path(source).is_absolute()
+        return root / (source if inside else MANIFEST)
+    listed = [named] if isinstance(named, str) else named if isinstance(named, list) else []
+    places = {root / place for place in listed if isinstance(place, str)}
     parts = command.split(":")
     wanted = (*parts[:-1], f"{parts[-1]}.md")
     skills = {page.parent for page in root.rglob("SKILL.md")} - {root}
@@ -290,7 +294,7 @@ def command_page(root: Path, command: str) -> Path | None:
         inside = page.relative_to(root).parts
         if inside[-len(wanted) :] != wanted or inside[0] == "agents" or skills & set(page.parents):
             continue
-        if "commands" in inside or frontmatter(page.read_text(errors="replace")):
+        if "commands" in inside or places & {page, *page.parents} or frontmatter(page.read_text(errors="replace")):
             return page
     return None
 
