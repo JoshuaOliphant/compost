@@ -198,14 +198,18 @@ def test_ac29_a_skill_the_plugins_own_checkout_dropped_is_gone_before_the_instal
     assert (pattern["skill"], pattern["owner"], pattern["file"]) == ("compost:build", "gone", None)
 
 
-@pytest.mark.parametrize("folder", ["new", "brand-new"], ids=["its own folder", "a folder of another name"])
-def test_a_skill_the_checkout_has_and_the_install_does_not_yet_is_the_repos_to_fix(without_build, folder):
+@pytest.mark.parametrize(
+    "page",
+    ["skills/new/SKILL.md", "skills/brand-new/SKILL.md", "commands/new.md"],
+    ids=["its own folder", "a folder of another name", "a command"],
+)
+def test_a_skill_the_checkout_has_and_the_install_does_not_yet_is_the_repos_to_fix(without_build, page):
     _, repo, log = without_build
-    (repo / "plugins" / "compost" / "skills" / folder).mkdir()
-    (repo / "plugins" / "compost" / "skills" / folder / "SKILL.md").write_text("---\nname: new\n---\n")
+    (repo / "plugins" / "compost" / page).parent.mkdir(parents=True, exist_ok=True)
+    (repo / "plugins" / "compost" / page).write_text("---\nname: new\n---\n")
     log(hit(skill="compost:new", session="s1"), hit(skill="compost:new", session="s2"))
     (pattern,) = found(without_build)["patterns"]
-    assert (pattern["owner"], pattern["file"]) == ("repo", f"plugins/compost/skills/{folder}/SKILL.md")
+    assert (pattern["owner"], pattern["file"]) == ("repo", f"plugins/compost/{page}")
 
 
 @pytest.mark.parametrize(

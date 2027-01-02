@@ -104,6 +104,7 @@ def test_skill_active_reads_plugin_skills_and_personal_skills(name, active):
         (["never-there"], "compost:ship", False),
         (["with-implement", None], "compost:ship", False),
         (["with-implement"], "other:ship", False),
+        (["with-implement"], "another:ship", False),
         (["with-implement"], "ship", False),
     ],
     ids=[
@@ -120,6 +121,7 @@ def test_skill_active_reads_plugin_skills_and_personal_skills(name, active):
         "an install that isn't on this disk says nothing",
         "one of two installs names no folder",
         "a plugin that isn't installed",
+        "a plugin that isn't installed, whose name sorts first",
         "a personal skill",
     ],
 )

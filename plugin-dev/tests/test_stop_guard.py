@@ -462,6 +462,8 @@ ASKED = user("build issue 12")
 # What Claude Code 2.1.358 records for the prompt of a `claude -p` run: no `origin`, and these two.
 HEADLESS = {"promptSource": "sdk", "entrypoint": "sdk-cli"}
 LEFT = said("m3", "Unattended short path: the user asked me to go on without them.")
+# A message sent while a turn ran keeps its sender on the attachment, not on the entry.
+FROM_AN_APP = queued("build issue 12", origin={"kind": "human"}) | {"entrypoint": "sdk-ts"}
 READS = {"type": "assistant", "message": {"id": "m0", "content": [{"type": "tool_use", "name": "Read", "input": {}}]}}
 SHORT_PATH = said("m1", "Attended short path: the user asked for this and can answer.\n\nReading the issue.")
 
@@ -483,6 +485,9 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         [ASKED, LOADS_IMPLEMENT, LOADS_FINISH, user("Now issue 13."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, LOADS_IMPLEMENT, said("m2", "Attended short path: yes."), WAITS],
         [SLASH_IMPLEMENT, LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, said("m0", "I'll use implement for this."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m0", ""), SHORT_PATH, NOTIFIED, WAITS],
+        [FROM_AN_APP, LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, user("I'm back."), WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, user("Pause here."), LOADS_PAUSE, NOTIFIED, WAITS],
     ],
@@ -501,6 +506,9 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         "a second request in the session",
         "said again after the agent loaded implement again",
         "typed as a command, then loaded as a skill too",
+        "words before the load",
+        "an empty message before the line",
+        "sent mid-turn through an app that says who sent it",
         "came back, with no new line",
         "came back and asked for a pause",
     ],
@@ -530,6 +538,7 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         [ASKED, LOADS_IMPLEMENT, user("finish it", **HEADLESS), SHORT_PATH, WAITS],
         [ASKED, LOADS_IMPLEMENT, user("finish it", **HEADLESS), WAITS],
         [ASKED, LOADS_IMPLEMENT, said("m0", "Which library?"), SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m9", "Which library?"), SHORT_PATH, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LEFT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Finish it without me."), LEFT, WAITS],
         [ASKED, LOADS_IMPLEMENT, said("m0", "Which library?"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
@@ -557,6 +566,7 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         "a script's message led to the line",
         "a script's message and no line",
         "the line in a later message",
+        "the line in a later message whose id sorts first",
         "the line again after the user left",
         "the user left and nothing came in since",
         "the line after loading implement again",
