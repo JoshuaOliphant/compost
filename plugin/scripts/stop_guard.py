@@ -16,7 +16,8 @@ def reason(contract_stops: list[str] | None = None) -> str:
     return (
         "compost stop-guard: this implement run is unattended, and your last message waits on the user for something "
         f"outside the allowed stops ({'; '.join(meta.allowed_stops(contract_stops or []))}). Decide it yourself, post "
-        "a ruling as an issue comment (what, why, cost if wrong), and continue."
+        "a ruling as an issue comment (what, why, cost if wrong), or with no issue keep it for the pull request, and "
+        "continue."
     )
 
 

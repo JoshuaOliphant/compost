@@ -469,12 +469,14 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
     [
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [SLASH_IMPLEMENT, SHORT_PATH, WAITS],
-        [ASKED, LOADS_IMPLEMENT, said("m0", "Reading the issue."), SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m1", "Reading the issue."), SHORT_PATH, NOTIFIED, WAITS],
         [NOTIFIED, queued("fix this and add tests"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [user("spec this"), user("now build it"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [user("build issue 12", **HEADLESS, origin={"kind": "human"}), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [user("build issue 12", promptSource="sdk", entrypoint="claude-vscode"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LEFT, user("I'm back."), SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, said("m2", "Attended short path: yes."), NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Use httpx."), NOTIFIED, WAITS],
     ],
     ids=[
         "asked in words",
@@ -485,6 +487,8 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         "asked through an app that says who sent it",
         "asked in an app built on the SDK",
         "left and came back",
+        "said twice",
+        "wrote again and the agent didn't repeat it",
     ],
 )
 def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entries):
@@ -509,6 +513,11 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         [user("build issue 12", entrypoint="sdk-cli"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [user("build issue 12", promptSource="sdk"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("finish it", **HEADLESS), NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, user("finish it", **HEADLESS), SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, user("finish it", **HEADLESS), WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m0", "Which library?"), SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LEFT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, LEFT, said("m3", "Attended short path: no."), WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Finish it without me."), LEFT, NOTIFIED, WAITS],
     ],
     ids=[
@@ -525,6 +534,11 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         "a headless run of an older Claude Code",
         "a headless run with no entrypoint on record",
         "a script went on with the session",
+        "a script's message led to the line",
+        "a script's message and no line",
+        "the line in a later message",
+        "the line again after the user left",
+        "both lines in one message",
         "the user left",
     ],
 )

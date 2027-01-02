@@ -9,7 +9,7 @@ continue. The run ends when `compost:finish` loads, or `compost:pause` once the 
 message during the run; a pause you start on your own leaves the guard on, so stop only for the
 list (resuming loads implement again, which starts a new run). A turn answering a message the
 user typed may wait on them. So may a [short path](short-path.md) whose user is there: a
-line of your own that starts `Attended short path:`, printed since implement last loaded, turns the guard
+line of your own that starts `Attended short path:`, in your first message since implement last loaded or since the user last wrote, turns the guard
 and the red stop off for that run, until a line that starts `Unattended short path:` turns them back on.
 Once the red stop has sent the run back, the line no longer turns the red stop off. It counts only when the message that led to the load was the user's; a `claude -p` prompt is not,
 and one that comes later takes the line back. The hook

@@ -1555,7 +1555,7 @@ def test_ac26_ac27_the_short_path_goes_to_the_end_and_asks_for_nothing_the_issue
         "With no issue, pass the user's request, word for word, as the spec.",
         "With no issue, the AC table, the rulings, a red stop record and the review's comment go on the pull request it opens.",
         "leave the issue open and its parent's checklist alone",
-        "Leave out every file that isn't part of the work, and anything that may hold a secret",
+        "never take one that may hold a secret",
         "the base is that pull request's head before you began, and the request is the spec",
     ):
         assert phrase in path, f"the short path lacks {phrase!r}"

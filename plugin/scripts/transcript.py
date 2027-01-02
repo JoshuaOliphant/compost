@@ -102,11 +102,11 @@ def unattended(since: list[dict], ended_by: str | None = None) -> bool:
     """
     attended = False
     for entry in since:
-        attended = attended or typed(entry)
+        attended = attended or present(entry)
         if (ended_by and loads(entry, ended_by)) or (attended and loads(entry, PAUSE)):
             return False
     prompts = [entry for entry in since if prompt(entry)]
-    return not (prompts and typed(prompts[-1]))
+    return not (prompts and present(prompts[-1]))
 
 
 def implement_loads(transcript: list[dict]) -> list[int]:
@@ -115,22 +115,34 @@ def implement_loads(transcript: list[dict]) -> list[int]:
 
 
 def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
-    """Whether the latest implement load, at or after entry `since`, started a short path that said the user is there.
+    """Whether the latest implement load, at or after entry `since`, started a short path whose user is there.
 
-    It counts only when the last message before the load, or the load itself, came from the user, and the user's latest
-    message didn't come through `claude -p`, which has nobody to be there."""
+    The agent says so in its first message after the load, when the user's own message led to the load, or in its first
+    message after a later one of the user's. Anywhere else the line counts for nothing, so a run can't talk its way
+    past a hook that held it. A message sent through `claude -p`, which has nobody to be there, takes the line back."""
     starts = implement_loads(transcript)
     if not starts or starts[-1] < since:
         return False
     asked = next((entry for entry in reversed(transcript[: starts[-1] + 1]) if prompt(entry)), None)
-    if asked is None or not typed(asked):
-        return False
-    if headless([asked, *(entry for entry in transcript[starts[-1] + 1 :] if typed(entry))][-1]):
-        return False
-    lines = [
-        line for entry in transcript[starts[-1] + 1 :] for text in said(entry) for line in SHORT_PATH.findall(text)
-    ]
-    return lines[-1:] == ["Attended"]
+    here, may_say = False, asked is not None and present(asked)
+    speaking: list[str | None] = []
+    for entry in transcript[starts[-1] + 1 :]:
+        if typed(entry):
+            may_say, speaking = present(entry), []
+            here = here and may_say
+        if not (spoken := said(entry)):
+            continue
+        speaking = speaking or [entry["message"].get("id")]
+        may_say = may_say and speaking == [entry["message"].get("id")]
+        for line in SHORT_PATH.findall("\n".join(spoken)):
+            here = line == "Attended" and (here or may_say)
+            may_say = may_say and here
+    return here
+
+
+def present(entry: dict) -> bool:
+    """Whether a person sent this entry, and so can be there to answer."""
+    return typed(entry) and not headless(entry)
 
 
 def headless(entry: dict) -> bool:
