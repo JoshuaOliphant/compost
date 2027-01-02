@@ -479,7 +479,7 @@ ASKED = user("build issue 12")
 # What Claude Code 2.1.358 records for the prompt of a `claude -p` run: no `origin`, and these two.
 HEADLESS = {"promptSource": "sdk", "entrypoint": "sdk-cli"}
 NOTICED = "<task-notification>Lane 1 finished.</task-notification>"
-NOTIFIED_ON_SDK = user(NOTICED, **HEADLESS)
+NOTIFIED_ON_SDK = user(f"{NOTICED}\n{NOTICED}\n", **HEADLESS)
 LEFT = said("m3", "Unattended short path: the user asked me to go on without them.")
 # A message sent while a turn ran keeps its sender on the attachment, not on the entry. Put together from the shapes
 # above, not from a recording: no transcript at hand shows an app's message sent this way.
@@ -616,6 +616,7 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         [ASKED, LOADS_IMPLEMENT, READS_ISSUES, LOADS_PAUSE, user("Well?"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [LOADS_FINISH, ASKED, READS_ISSUES, user("Yes, both."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, LOADS_FINISH, READS_ISSUES, user("Yes, both."), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [LOADS_SIFT, LOADS_FINISH, NOTIFIED, LOADS_IMPLEMENT, user("Well?"), SHORT_PATH, NOTIFIED, WAITS],
         [LOADS_FINISH, LOADS_SIFT, user("Yes, go."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LOADS_SIFT, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, READS_ISSUES, WAITS],
@@ -671,6 +672,7 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         "a parent's issues read, then a pause the agent started",
         "a parent's issues read for a request after an earlier run finished",
         "a parent's open issues read after an early finish",
+        "a batch that went on by itself after an early finish",
         "a batch started by itself after an earlier run finished",
         "a batch started after the line",
         "a parent's issues read after the line",

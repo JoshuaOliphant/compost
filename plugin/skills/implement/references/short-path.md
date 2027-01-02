@@ -27,6 +27,7 @@ blocked. Everything happens in this session. Step numbers are implement's own.
    parent names, else the default branch. A change to an open pull request
    starts from `origin/<its branch>`, and each push goes to `HEAD:<its branch>`; the target is then the
    branch it merges into. Record `--base origin/<target>` either way, since your own pushes move the other.
+   A repo with no remote has no `origin/<target>`: use `<target>` itself, and push nothing.
    - **The work sits uncommitted in their checkout:** read `git status --porcelain -uall` there and pick
      the files that are part of it. From your worktree run
      `git --literal-pathspecs -C <their checkout> diff --binary HEAD -- <files> | git apply --3way`, with

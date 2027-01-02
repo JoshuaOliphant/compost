@@ -203,6 +203,8 @@ def test_ac29_a_hit_on_a_skill_its_plugin_dropped_is_listed_as_gone(without_buil
         (None, ["0.10.0"], "third-party"),
         ("0.11.0", ["0.10.0", "3f2a9c1d0b7e"], "third-party"),
         ("0.11.0", ["0.12.0 unread"], "third-party"),
+        ("0.11.0", ["0.12.0 nowhere"], "third-party"),
+        ("0.10.0", ["0.10"], "third-party"),
     ],
     ids=[
         "the checkout is older",
@@ -213,6 +215,8 @@ def test_ac29_a_hit_on_a_skill_its_plugin_dropped_is_listed_as_gone(without_buil
         "the checkout has no version",
         "one of two installs goes by a commit",
         "a newer install that can't be read",
+        "a newer install with no path on record",
+        "the same version, installed from a shorter one",
     ],
 )
 def test_ac29_a_skill_the_install_ships_is_gone_only_when_the_checkout_is_newer(
@@ -227,7 +231,7 @@ def test_ac29_a_skill_the_install_ships_is_gone_only_when_the_checkout_is_newer(
             {
                 "id": f"compost@m{n}",
                 "enabled": True,
-                "installPath": str(tmp_path / "missing" if "unread" in version else plugin),
+                "installPath": {"unread": str(tmp_path / "missing"), "nowhere": ""}.get(version[7:], str(plugin)),
                 "version": version.split()[0],
             }
             for n, version in enumerate(installs)

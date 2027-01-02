@@ -141,12 +141,11 @@ def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
     and a run held by mistake costs one nudge, where one let go by mistake has no hook left."""
     latest = -1
     wrote = may_say = here = False  # the user wrote since the last load; the next words may say so; they did
-    batch = finished = False  # the run is on several issues; finish loaded and the user hasn't written since
+    batch = finished = False  # the run is on several issues; finish loaded, and nothing is left to build
     for index, entry in enumerate(transcript):
         if prompt(entry):
             wrote = present(entry)
             batch = batch and not (wrote and finished)
-            finished = finished and not wrote
             may_say = wrote and not batch
             here = here and not sent_by_another(entry)
         finished = (finished or loads(entry, FINISH)) and not (loads(entry, SIFT) or prints(entry, TO_BUILD))
@@ -185,10 +184,7 @@ def present(entry: dict) -> bool:
 
 def sent_by_another(entry: dict) -> bool:
     """Whether a prompt came from a script or another program, and not from the user or from Claude Code itself."""
-    text = "".join(prompt(entry))
-    if text.strip() and not NOTICE.sub("", text).strip():
-        return False
-    return not present(entry) and (typed(entry) or headless(entry))
+    return headless(entry) and bool(NOTICE.sub("", "".join(prompt(entry))).strip())
 
 
 def headless(entry: dict) -> bool:
