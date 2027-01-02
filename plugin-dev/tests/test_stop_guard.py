@@ -178,7 +178,7 @@ LOADS_SIFT = {
     "message": {"id": "s0", "content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "compost:sift"}}]},
 }
 # What `frontier.py issues` prints for a parent with two sub-issues, as Claude Code records a command's result.
-LISTED = "compost run of 2 sub-issues\n#12 frontier: nothing blocks it\n#13 blocked: by #12"
+LISTED = "#12 frontier: nothing blocks it\n#13 blocked: by #12"
 NOTIFIED = {
     "type": "user",
     "message": {"content": "<task-notification>\n<status>completed</status>\n</task-notification>"},
@@ -510,9 +510,12 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, user("Pause here."), LOADS_PAUSE, NOTIFIED, WAITS],
         [user("sift"), LOADS_SIFT, LOADS_FINISH, user("Now 13."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, READS_ISSUES, LOADS_FINISH, user("Now 13."), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, LOADS_FINISH, READS_ISSUES, user("Now 13."), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, READS_ISSUES, LOADS_PAUSE, user("Now 13."), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [user("What's left on 10?"), READS_ISSUES, user("Build 13."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, {**READS_ISSUES, "isSidechain": True}, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, runs("git commit -m 'Explain frontier.py issues'"), NOTIFIED, WAITS],
-        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, result(f"notes.md:3:{LISTED}"), NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, result(f"notes.md:3:{LISTED.splitlines()[0]}"), NOTIFIED, WAITS],
         [user("go on"), LOADS_PAUSE, runs("frontier.py issues 12"), result(""), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [ASKED, LOADS_IMPLEMENT, said("m1", "\n\nAttended short path: yes."), NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, said("m0", "\n"), SHORT_PATH, NOTIFIED, WAITS],
@@ -540,6 +543,9 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         "came back and asked for a pause",
         "one issue asked for after a batch finished",
         "one issue asked for after a parent's issues finished",
+        "one issue asked for after finish read a parent's issues",
+        "one issue asked for after a parent's issues were paused",
+        "one issue asked for after a question about a parent",
         "a subagent read a parent's issues",
         "a commit that names the command",
         "a search that finds the line in a file",
@@ -604,6 +610,8 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
             WAITS,
         ],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, result([{"type": "text", "text": LISTED}]), WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, result("#13 taken [josh/oli-13-wave]: s-other is live\r\n"), WAITS],
+        [user("go on with 10"), LOADS_PAUSE, READS_ISSUES, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LOADS_SIFT, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, READS_ISSUES, WAITS],
         [ASKED, LOADS_IMPLEMENT, READS_ISSUES, SHORT_PATH, WAITS],
@@ -649,6 +657,8 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         "a parent's issues read, and the user wrote before implement loaded again",
         "a parent's issues read, and the run went on after an early finish",
         "a parent's issues read, in a result of several parts",
+        "one line of a parent's issues, picked out of the rest",
+        "a parent's issues read on the way to the load",
         "a batch started after the line",
         "a parent's issues read after the line",
         "a parent's issues read before the line",
@@ -682,7 +692,6 @@ def test_ac26_once_the_user_left_no_order_of_events_lets_the_run_go_before_they_
 def test_ac26_no_order_of_events_lets_a_batch_go_before_it_finished_and_the_user_wrote():
     events = {
         "implement": LOADS_IMPLEMENT,
-        "pause": LOADS_PAUSE,
         "attended": said("a", "Attended short path: yes."),
         "question": said("q", "Which library?"),
         "notification": NOTIFIED,

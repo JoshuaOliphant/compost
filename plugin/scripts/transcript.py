@@ -14,8 +14,8 @@ IMPLEMENT = "compost:implement"
 PAUSE = "compost:pause"
 FINISH = "compost:finish"
 SIFT = "compost:sift"
-# The line `frontier.py issues` prints first when the issue it was given has sub-issues.
-SUB_ISSUES = re.compile(r"^compost run of \d+ sub-issues?$", re.MULTILINE)
+# A line of `frontier.py issues`, which prints one for each sub-issue of the issue it is given.
+SUB_ISSUE = re.compile(r"^#\d+ (?:done|blocked|taken|ready-for-human|frontier)(?: \[[^]\n]*\])?: ", re.MULTILINE)
 # A task finishing in the background, which a session on the SDK can report with nothing that says who sent it.
 NOTICE = re.compile(r"\s*<task-notification[\s>]")
 # The lines implement's short path prints when the user is there to answer, and when they leave
@@ -134,23 +134,23 @@ def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
     run can't talk its way past a hook that held it, and quoting the line says nothing. A reload the agent makes keeps
     the chance only while the user is there or it hasn't spoken since they wrote. Once the agent says they left, or a
     message comes in through `claude -p`, which has nobody to be there, only a new message of the user's opens it again.
-    A run on several issues has no short path, so there the line never counts: not until `compost:finish` has ended
-    that run and the user has written again."""
+    A run on several issues has no short path, so there the line never counts: not until finish or pause has loaded
+    and the user has written again."""
     latest = -1
     wrote = may_say = here = False  # the user wrote since the last load; the next words may say so; they did
-    batch = finished = False
+    batch = running = False
     for index, entry in enumerate(transcript):
         if prompt(entry):
             wrote = present(entry)
-            batch = batch and not (wrote and finished)
+            batch = batch and not (wrote and not running)
             may_say = wrote and not batch
             here = here and not sent_by_another(entry)
-        finished = finished or loads(entry, FINISH)
+        running = (running or loads(entry, SIFT)) and not (loads(entry, FINISH) or loads(entry, PAUSE))
         if takes_many(entry):
-            batch, finished, may_say, here = True, False, False, False
+            batch, may_say, here = True, False, False
         if loads(entry, IMPLEMENT):
             may_say = not batch and (wrote or here or may_say)
-            latest, finished, wrote, here = index, False, False, False
+            latest, running, wrote, here = index, True, False, False
         if words := "\n".join(said(entry)).strip():
             if says_they_left(entry):
                 wrote = here = False
@@ -167,7 +167,7 @@ def says_they_left(entry: dict) -> bool:
 def takes_many(entry: dict) -> bool:
     """Whether this entry shows that the run is on several issues: sift loads, or `frontier.py issues` lists some."""
     return loads(entry, SIFT) or any(
-        SUB_ISSUES.search(block.get("text", ""))
+        SUB_ISSUE.search(block.get("text", ""))
         for result in ([] if entry.get("isSidechain") else blocks(entry))
         if result.get("type") == "tool_result"
         for block in blocks({"message": result})

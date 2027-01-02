@@ -339,8 +339,8 @@ def round_words(one: Round) -> str:
     counts = [(outcome, sum(finding.outcome == outcome for finding in one.findings)) for outcome in OUTCOMES]
     found = ", ".join(f"{count} {outcome}" for outcome, count in counts if count) or "none"
     axes = "".join(f" {axis} {one.axes[axis]}." for axis in AXES if one.axes[axis] != COMPLETED)
-    # A round recorded before the pull request was open: compost:finish posts its comment there.
-    where = "Its comment is on this pull request" if one.comment == "in session" else f"[Its comment]({one.comment})"
+    # A round recorded before there was a place for its comment: compost:finish posts it with this block.
+    where = "Its comment has no link" if one.comment == "in session" else f"[Its comment]({one.comment})"
     read = f"{REVIEWED}{one.round} ({one.path}) read up to {one.head[:7]}"
     return f"{read}. Findings: {found}.{axes} {where}."
 

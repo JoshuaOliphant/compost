@@ -113,6 +113,8 @@ def test_skill_active_reads_plugin_skills_and_personal_skills(name, active):
         (["with-bad-manifest"], "compost:old", True),
         (["with-odd-manifest"], "compost:ship", False),
         (["with-odd-manifest"], "compost:old", True),
+        (["with-odd-manifest"], "compost:listed", False),
+        (["with-odd-manifest"], "compost:away", False),
         (["with-bom"], "compost:ship", False),
         (["never-there"], "compost:ship", False),
         (["with-implement", None], "compost:ship", False),
@@ -143,6 +145,8 @@ def test_skill_active_reads_plugin_skills_and_personal_skills(name, active):
         "no command beside a manifest that can't be read",
         "a command the manifest maps to nothing",
         "no command in a manifest that maps one to nothing",
+        "a command the manifest maps to a list",
+        "a command the manifest maps outside the plugin",
         "its page starts with a byte order mark",
         "an install that isn't on this disk says nothing",
         "one of two installs names no folder",
@@ -169,7 +173,9 @@ def test_a_plugin_skill_is_gone_when_every_install_was_read_and_none_ships_it(tm
         "with-own-pages/extras/front/ship.md": "---\ndescription: Ships it.\n---\nShip it.\n",
         "with-bad-manifest/.claude-plugin/plugin.json": "{bad",
         "with-bad-manifest/commands/ship.md": "",
-        "with-odd-manifest/.claude-plugin/plugin.json": '{"commands": {"ship": null}}',
+        "with-odd-manifest/.claude-plugin/plugin.json": json.dumps(
+            {"commands": {"ship": None, "listed": {"source": ["a"]}, "away": {"source": "/etc/hosts"}}}
+        ),
         "with-odd-manifest/skills/setup/SKILL.md": "",
         "with-spelled-out/.claude-plugin/plugin.json": json.dumps(
             {"commands": {"ship": {"source": "./extras/go.md"}, "about": {"content": "What this does."}}}
@@ -313,3 +319,10 @@ def test_unreadable_settings_are_reported(claude_home):
     (claude_home.dir / "settings.json").write_text("{not json")
     with pytest.raises(claude_config.ClaudeConfigError, match="settings.json is not valid JSON"):
         claude_config.read(claude_home.dir)
+
+
+def test_a_command_beside_a_skill_at_the_plugins_root_has_its_own_page(tmp_path):
+    (tmp_path / "commands").mkdir()
+    (tmp_path / "SKILL.md").write_text("")
+    (tmp_path / "commands" / "ship.md").write_text("")
+    assert claude_config.shipped(tmp_path, "ship") == tmp_path / "commands" / "ship.md"

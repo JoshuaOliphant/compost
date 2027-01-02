@@ -11,6 +11,7 @@ import os
 import sys
 import tempfile
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import cast
@@ -100,10 +101,12 @@ def mark(claude_dir: Path, ids: list[str]) -> int:
     return len(done)
 
 
-def owner(skill: str, claude_dir: Path, repo: Path, installed: tuple[int, ...] | None = None) -> tuple[str, str | None]:
+def owner(
+    skill: str, claude_dir: Path, repo: Path, installed: Sequence[tuple[int, ...]] = ()
+) -> tuple[str, str | None]:
     """Who fixes the skill and the file to fix; `gone` when `repo` holds its plugin and the plugin has no such skill.
-    `installed` is the version of an install that still ships it: unless the checkout is newer than that, it may be
-    the one that is behind."""
+    `installed` is the version of each install that may still ship it: unless the checkout is newer than all of them,
+    it may be the one that is behind."""
     if ":" not in skill:
         return "personal", str((claude_dir / "skills" / skill / "SKILL.md").resolve())
     plugin, name = skill.split(":", 1)
@@ -113,7 +116,7 @@ def owner(skill: str, claude_dir: Path, repo: Path, installed: tuple[int, ...] |
             if page and (plugin_name(root) or page.name == "SKILL.md"):
                 return "repo", str(page.relative_to(repo))
             if plugin_name(root):
-                newer = installed is None or () < installed < release(manifest(root).get("version"))
+                newer = all(() < version < release(manifest(root).get("version")) for version in installed)
                 return ("gone" if newer else "third-party"), None
     return "third-party", None
 
@@ -134,7 +137,7 @@ class Group:
     hits: list[Hit]
     earlier_versions: int
     gone: bool = False
-    installed: tuple[int, ...] | None = None  # the version of the install that ships the skill
+    installed: Sequence[tuple[int, ...]] = ()  # the version of each install that may still ship the skill
 
 
 def group_hits(hits: list[Hit], active: set[str], done: set[str], min_sessions: int) -> tuple[list[Group], dict]:
@@ -173,7 +176,7 @@ def open_groups(claude_dir: Path, min_sessions: int) -> tuple[Log, list[Group], 
     groups, retired = group_hits(log.hits, active, reviewed(claude_dir), min_sessions)
     for group in groups:
         group.gone = config.skill_gone(group.skill)
-        group.installed = config.shipping_version(group.skill)
+        group.installed = config.shipping_versions(group.skill)
     return log, groups, retired
 
 

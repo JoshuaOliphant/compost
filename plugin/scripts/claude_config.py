@@ -233,20 +233,16 @@ class Config:
         read = all(root.is_absolute() and root.is_dir() for root in roots)
         return bool(roots) and read and not any(shipped(root, skill) for root in roots)
 
-    def shipping_version(self, name: str) -> tuple[int, ...] | None:
-        """The newest version among the enabled installs that ship `plugin:skill`, () when theirs has no order, or
-        None when none is known to ship it."""
+    def shipping_versions(self, name: str) -> list[tuple[int, ...]]:
+        """The version of each enabled install that ships `plugin:skill`, or that can't be read to tell."""
         if ":" not in name:
-            return None
+            return []
         plugin, skill = name.split(":", 1)
-        return max(
-            (
-                release(version)
-                for root, version in self._installs(plugin)
-                if root.is_absolute() and shipped(root, skill)
-            ),
-            default=None,
-        )
+        return [
+            release(version)
+            for root, version in self._installs(plugin)
+            if not (root.is_absolute() and root.is_dir()) or shipped(root, skill)
+        ]
 
     def _installs(self, plugin: str) -> list[tuple[Path, str]]:
         """The folder and version of each enabled install of `plugin`."""
@@ -286,10 +282,10 @@ def command_page(root: Path, command: str) -> Path | None:
     named = manifest(root).get("commands")
     if isinstance(named, dict) and command in named:
         source = named[command].get("source") if isinstance(named[command], dict) else None
-        return root / (source or MANIFEST)
+        return root / (source if isinstance(source, str) and not Path(source).is_absolute() else MANIFEST)
     parts = command.split(":")
     wanted = (*parts[:-1], f"{parts[-1]}.md")
-    skills = {page.parent for page in root.rglob("SKILL.md")}
+    skills = {page.parent for page in root.rglob("SKILL.md")} - {root}
     for page in sorted(root.rglob(wanted[-1])):
         inside = page.relative_to(root).parts
         if inside[-len(wanted) :] != wanted or inside[0] == "agents" or skills & set(page.parents):

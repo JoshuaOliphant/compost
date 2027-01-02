@@ -4,11 +4,12 @@ import json
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import frontier
 import pytest
-import transcript
 import tracker
+import transcript
 from conftest import Forge
 from tracker import Comment, Family, Issue, Key, Stage, State, SubIssue, Thread
 
@@ -190,18 +191,11 @@ EXPECTED = [
 ]
 
 
-def listed(out: str) -> list[str]:
-    """What `frontier.py issues` printed under its first line, which the Stop hook must read as a run on sub-issues."""
-    first, *rest = out.splitlines()
-    assert transcript.SUB_ISSUES.fullmatch(first) and first.split()[3] == str(len(rest))
-    return rest
-
-
 @pytest.mark.parametrize("tracker", ["github", "gitlab"])
 def test_cli_issues_reads_the_forge_and_prints_each_state(tracker, capsys):
     forge = Forge(ISSUES, ["main", "11-b"])
     assert frontier.main(["issues", "#1", "--tracker", tracker, "--session", "s-me"], forge, NOW) == 0
-    assert listed(capsys.readouterr().out) == EXPECTED
+    assert capsys.readouterr().out.splitlines() == EXPECTED
     assert {call[0] for call in forge.calls} == {"git", "gh" if tracker == "github" else "glab"}
 
 
@@ -213,7 +207,7 @@ def test_cli_issues_ignores_a_blocker_quoted_in_fenced_code(tracker, capsys):
         12: {"body": "", "comments": []},
     }
     assert frontier.main(["issues", "#1", "--tracker", tracker, "--session", "s-me"], Forge(fenced), NOW) == 0
-    assert listed(capsys.readouterr().out) == [
+    assert capsys.readouterr().out.splitlines() == [
         "#11 frontier: no branch yet: push one at the feature SHA and post Started"
     ]
 
@@ -227,7 +221,7 @@ def test_cli_issues_on_github_lists_native_sub_issues_after_the_checklist(capsys
     }
     assert frontier.main(["issues", "#1", "--tracker", "github", "--session", "s-me"], Forge(native), NOW) == 0
     out, err = capsys.readouterr()
-    assert listed(out) == [
+    assert out.splitlines() == [
         "#10 done: ticked on the parent",
         "#11 frontier: no branch yet: push one at the feature SHA and post Started",
     ]
@@ -274,7 +268,7 @@ def test_github_reads_origins_repo_and_says_when_gh_would_read_a_parent(
     forge = Forge(ISSUES, ["main", "11-b"], remotes=remotes)
     assert frontier.main(["issues", "#1", "--tracker", "github", "--session", "s-me"], forge, NOW) == 0
     out, err = capsys.readouterr()
-    assert listed(out) == EXPECTED
+    assert out.splitlines() == EXPECTED
     paths = [arg for call in forge.calls if call[0] == "gh" for arg in call if arg.startswith("repos/")]
     assert paths and all(path.startswith(f"repos/{repo}/issues/") for path in paths)
     assert (f"GH_REPO={repo}" in err and note in err) if note else err == ""
@@ -312,7 +306,7 @@ def local(tmp_path):
 def test_cli_issues_on_a_local_tracker_reads_the_files(local, capsys):
     forge = Forge({}, ["02-greet-all"])
     assert frontier.main(["issues", str(local), "--tracker", "local", "--session", "s-me"], forge, NOW) == 0
-    assert listed(capsys.readouterr().out) == [
+    assert capsys.readouterr().out.splitlines() == [
         "#1 done: closed",
         "#2 taken [02-greet-all]: s-other is live (last comment 2026-11-13 11:30Z)",
         "#3 ready-for-human: needs a person; list it under Risk",
@@ -422,7 +416,7 @@ def test_cli_issues_on_linear_reads_the_snapshot_and_matches_linear_branch_names
     forge = Forge({}, ["josh/oli-12-farewell"])
     args = ["issues", "OLI-10", "--tracker", "linear", "--snapshot", str(snapshot), "--session", "s-me"]
     assert frontier.main(args, forge, NOW) == 0
-    assert listed(capsys.readouterr().out) == [
+    assert capsys.readouterr().out.splitlines() == [
         "#11 done: closed",
         "#12 taken [josh/oli-12-farewell]: s-other is live (last comment 2026-11-13 11:30Z)",
         "#13 blocked: waits on #12",
@@ -453,7 +447,7 @@ def test_the_snapshot_the_linear_reference_gives_frontier_reads_with_its_done_bl
     argv = ["issues", "OLI-10", "--tracker", "linear", "--snapshot", str(path), "--session", "s-me"]
     assert f"frontier.py {' '.join(argv[:5])} <file>" in " ".join(section.split())
     assert frontier.main(argv, Forge({}), NOW) == 0
-    assert listed(capsys.readouterr().out) == ["#12 blocked: waits on #11"]
+    assert capsys.readouterr().out.splitlines() == ["#12 blocked: waits on #11"]
 
 
 @pytest.mark.parametrize(
@@ -524,3 +518,13 @@ def test_a_version_line_above_the_session_tag_leaves_its_reading_unchanged(trail
     assert comment.at == datetime(2026, 11, 13, 11, tzinfo=UTC)
     tail = f"\nStarted 12-greet\n\n{trailer}\n\nReview round 1\n\n{trailer}\n"
     assert [c.session for c in tracker._local_comments(tail)] == ["s-1a2b", "s-1a2b"]
+
+
+@pytest.mark.parametrize("state", ["done", "blocked", "taken", "ready-for-human", "frontier"])
+@pytest.mark.parametrize("branch", [None, "josh/oli-12-wave"], ids=["no branch", "a branch"])
+def test_the_stop_hook_knows_every_line_of_issues_for_a_sub_issue(monkeypatch, capsys, state, branch):
+    row = frontier.Row(12, state, "why", branch)
+    monkeypatch.setattr(frontier, "states", lambda *_: [row])
+    monkeypatch.setattr(frontier, "open_tracker", lambda *_: SimpleNamespace(family=lambda _: None, notes=[]))
+    assert frontier.main(["issues", "1", "--tracker", "github", "--session", "s"], Forge({}), NOW) == 0
+    assert transcript.SUB_ISSUE.match(capsys.readouterr().out)

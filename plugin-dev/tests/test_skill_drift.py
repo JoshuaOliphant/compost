@@ -192,21 +192,17 @@ def test_ac29_a_hit_on_a_skill_its_plugin_dropped_is_listed_as_gone(without_buil
     ]
 
 
-def test_ac29_a_skill_the_plugins_own_checkout_dropped_is_gone_before_the_install_catches_up(machine):
-    machine[2](hit(**GONE, session="s1"), hit(**GONE, session="s2"))
-    (pattern,) = found(machine)["patterns"]
-    assert (pattern["skill"], pattern["owner"], pattern["file"]) == ("compost:build", "gone", None)
-
-
 @pytest.mark.parametrize(
-    ("checkout", "installed", "owner"),
+    ("checkout", "installs", "owner"),
     [
-        ("0.9.2", "0.10.0", "third-party"),
-        ("0.10.0", "0.10.0", "third-party"),
-        ("0.10", "0.10.0", "third-party"),
-        ("0.11.0", "0.10.0", "gone"),
-        ("0.11.0", "3f2a9c1d0b7e", "third-party"),
-        (None, "0.10.0", "third-party"),
+        ("0.9.2", ["0.10.0"], "third-party"),
+        ("0.10.0", ["0.10.0"], "third-party"),
+        ("0.10", ["0.10.0"], "third-party"),
+        ("0.11.0", ["0.10.0"], "gone"),
+        ("0.11.0", ["3f2a9c1d0b7e"], "third-party"),
+        (None, ["0.10.0"], "third-party"),
+        ("0.11.0", ["0.10.0", "3f2a9c1d0b7e"], "third-party"),
+        ("0.11.0", ["0.12.0 unread"], "third-party"),
     ],
     ids=[
         "the checkout is older",
@@ -215,17 +211,27 @@ def test_ac29_a_skill_the_plugins_own_checkout_dropped_is_gone_before_the_instal
         "the checkout is newer",
         "the install goes by a commit",
         "the checkout has no version",
+        "one of two installs goes by a commit",
+        "a newer install that can't be read",
     ],
 )
 def test_ac29_a_skill_the_install_ships_is_gone_only_when_the_checkout_is_newer(
-    without_build, claude_home, tmp_path, checkout, installed, owner
+    without_build, claude_home, tmp_path, checkout, installs, owner
 ):
     _, repo, log = without_build
     plugin = tmp_path / "cache" / "compost"
     (plugin / "skills" / "new").mkdir()
     (plugin / "skills" / "new" / "SKILL.md").write_text("---\nname: new\n---\n")
     claude_home.install(
-        {"id": "compost@oliphant", "enabled": True, "installPath": str(plugin), "version": installed},
+        *(
+            {
+                "id": f"compost@m{n}",
+                "enabled": True,
+                "installPath": str(tmp_path / "missing" if "unread" in version else plugin),
+                "version": version.split()[0],
+            }
+            for n, version in enumerate(installs)
+        )
     )
     (repo / "plugins" / "compost" / ".claude-plugin" / "plugin.json").write_text(
         json.dumps({"name": "compost", "version": checkout})
