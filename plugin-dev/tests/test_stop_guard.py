@@ -481,6 +481,7 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         [ASKED, LOADS_IMPLEMENT, READS, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, LOADS_FINISH, user("Now issue 13."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, user("I'm back."), WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, user("Pause here."), LOADS_PAUSE, NOTIFIED, WAITS],
     ],
     ids=[
         "asked in words",
@@ -496,6 +497,7 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         "a tool call before the line",
         "a second request in the session",
         "came back, with no new line",
+        "came back and asked for a pause",
     ],
 )
 def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entries):
@@ -526,6 +528,10 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LEFT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Finish it without me."), LEFT, WAITS],
         [ASKED, LOADS_IMPLEMENT, said("m0", "Which library?"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, LOADS_PAUSE, WAITS],
+        [ASKED, LOADS_IMPLEMENT, NOTIFIED, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("finish it", **HEADLESS), LOADS_PAUSE, WAITS],
         [ASKED, LOADS_IMPLEMENT, LEFT, said("m3", "Attended short path: no."), WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Finish it without me."), LEFT, NOTIFIED, WAITS],
     ],
@@ -549,6 +555,10 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         "the line again after the user left",
         "the user left and nothing came in since",
         "the line after loading implement again",
+        "the user left, then the line after loading implement again",
+        "the user left, then a pause",
+        "a notification came before the line",
+        "a script went on, then a pause",
         "both lines in one message",
         "the user left",
     ],

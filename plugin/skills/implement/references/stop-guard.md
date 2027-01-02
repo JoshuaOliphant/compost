@@ -6,13 +6,13 @@ This is how compost's Stop hook enforces it.
 compost's Stop hook holds you to that list during an implement run: when your last message waits
 on the user for anything else, Jev flags it and the hook sends you back to post a ruling and
 continue. The run ends when `compost:finish` loads, or `compost:pause` once the user has sent a
-message during the run; a pause you start on your own leaves the guard on, so stop only for the
+message during the run and hasn't left since; a pause you start on your own leaves the guard on, so stop only for the
 list (resuming loads implement again, which starts a new run). A turn answering a message the
 user typed may wait on them. So may a [short path](short-path.md) whose user is there: a line of your
 own that starts `Attended short path:` turns the guard and the red stop off for that run, until a line
 that starts `Unattended short path:` turns them back on. It counts only in your first words after
-implement loads, when the user's own message led to the load, or after the user writes again; loading
-implement again by yourself ends it. Once the red stop has sent the run back, the line no longer turns
+implement loads, when the user wrote since any earlier load, or after the user writes again; loading
+implement again by yourself ends it, and after the second line only a new message of theirs opens it. Once the red stop has sent the run back, the line no longer turns
 the red stop off. A `claude -p` or Agent SDK message with no record of a person sending it is not the
 user's, and one that comes later takes the line back. The hook can't tell a scheduled task whose app
 sends the prompt as if you typed it, or a run of many issues, so never print it there. When `compost:finish` loads mid-run (the user asked for the PR

@@ -95,21 +95,24 @@ def typed(entry: dict) -> bool:
 
 
 def unattended(since: list[dict], ended_by: str | None = None) -> bool:
-    """Whether a run whose load came just before `since` is still on, with the latest prompt not from the user, or from
-    a user the agent has since said left (an `Unattended short path:` line).
+    """Whether a run whose load came just before `since` is still on, with the latest prompt not from a user who is
+    there. A user is there from a message of theirs until the agent says they left (an `Unattended short path:` line)
+    or a `claude -p` message comes in.
 
-    Loading `ended_by` always ends it. Pause ends it only once the user has sent a message in it: a pause the agent
-    starts on its own is how an unattended run would slip out of the Stop hook, which is the case the hook exists for.
+    Loading `ended_by` always ends the run. Pause ends it only while the user is there: a pause the agent starts on its
+    own is how an unattended run would slip out of the Stop hook, which is the case the hook exists for.
     """
-    attended = False
+    there = answering = False
     for entry in since:
-        attended = attended or present(entry)
-        if (ended_by and loads(entry, ended_by)) or (attended and loads(entry, PAUSE)):
+        if prompt(entry):
+            answering = present(entry)
+        if typed(entry):
+            there = present(entry)
+        if "Unattended" in short_path_lines(entry):
+            there = False
+        if (ended_by and loads(entry, ended_by)) or (there and loads(entry, PAUSE)):
             return False
-    latest = max((index for index, entry in enumerate(since) if prompt(entry)), default=None)
-    if latest is None or not present(since[latest]):
-        return True
-    return any("Unattended" in SHORT_PATH.findall(text) for entry in since[latest:] for text in said(entry))
+    return not (there and answering)
 
 
 def implement_loads(transcript: list[dict]) -> list[int]:
@@ -120,29 +123,32 @@ def implement_loads(transcript: list[dict]) -> list[int]:
 def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
     """Whether the latest implement load, at or after entry `since`, started a short path whose user is there.
 
-    The agent says so in its first words after the load, when the user's own message led to the load, or in its first
+    The agent says so in its first words after the load, when the user wrote since any earlier load, or in its first
     words after a later message of the user's. Anywhere else the line counts for nothing, so a run can't talk its way
-    past a hook that held it, and loading implement again on the same message doesn't give it a second try. A message
-    sent through `claude -p`, which has nobody to be there, takes the line back."""
-    starts = implement_loads(transcript)
-    if not starts or starts[-1] < since:
-        return False
-    asked = max((index for index, entry in enumerate(transcript[: starts[-1] + 1]) if prompt(entry)), default=None)
-    reloaded = asked is not None and any(asked <= start for start in starts[:-1])
-    here, may_say = False, asked is not None and present(transcript[asked]) and not reloaded
+    past a hook that held it. Once the agent says they left, or a message comes in through `claude -p`, which has nobody
+    to be there, only a new message of the user's opens it again."""
+    latest = -1
+    wrote = may_say = here = False  # the user wrote since the last load; the next words may say so; they did
     speaking: list[str | None] = []
-    for entry in transcript[starts[-1] + 1 :]:
-        if typed(entry):
-            may_say, speaking = present(entry), []
-            here = here and may_say
-        if not (spoken := said(entry)):
+    for index, entry in enumerate(transcript):
+        if prompt(entry):
+            wrote = may_say = present(entry)
+            here, speaking = here and (wrote or not typed(entry)), []
+        if loads(entry, IMPLEMENT):
+            latest, may_say, wrote, here, speaking = index, wrote, False, False, []
+        if not said(entry):
             continue
         speaking = speaking or [entry["message"].get("id")]
         may_say = may_say and speaking == [entry["message"].get("id")]
-        for line in SHORT_PATH.findall("\n".join(spoken)):
+        for line in short_path_lines(entry):
             here = line == "Attended" and (here or may_say)
-            may_say = may_say and here
-    return here
+            may_say, wrote = may_say and here, wrote and here
+    return here and latest >= since
+
+
+def short_path_lines(entry: dict) -> list[str]:
+    """Which of the two short path lines an entry prints, in order."""
+    return SHORT_PATH.findall("\n".join(said(entry)))
 
 
 def present(entry: dict) -> bool:
