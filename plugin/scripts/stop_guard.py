@@ -3,9 +3,8 @@
 # ABOUTME: Jev's stop-guard tool judges the final message. stop_hook.py asks it, and allows the stop on any error.
 import re
 
-from transcript import attended_short_path, final_message, implement_loads, said, unattended
+from transcript import FINISH, attended_short_path, final_message, implement_loads, said, unattended
 
-FINISH = "compost:finish"
 # The block implement prints from the parent's Run contract: this line, one "- <stop>" line per stop, a blank line.
 CONTRACT_STOPS = re.compile(r"^Run contract stops:[ \t]*\n((?:- .*(?:\n|$))*)", re.MULTILINE)
 

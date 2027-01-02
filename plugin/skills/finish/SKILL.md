@@ -35,14 +35,14 @@ yours to do without asking.
    ```bash
    worktree_path=$(git rev-parse --show-toplevel)
    branch=$(git branch --show-current)          # empty on a detached HEAD
-   head=<name>  # on the remote: the open PR's head branch when this updates one, else $branch or the name below
+   head="${branch:-<issue>-<slug>}"  # on the remote; for an open PR, its head branch
    main_root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')  # the main checkout
    ```
 
    A detached HEAD means the harness manages this workspace. Push it as a named branch
    (`head=<issue>-<slug>`) and leave the workspace in place.
 
-3. **Name the merge target.** It is the branch this work forked from. Take it from the issue: a
+3. **Name the merge target.** It is the branch this work forked from, or an open PR's own base. Take it from the issue: a
    parent issue may name an integration branch for its sub-issues. Otherwise it is the default
    branch (the tracker doc's **Default branch** command; with none, `git symbolic-ref --short
    refs/remotes/origin/HEAD` minus its `origin/`). State it in the PR. A GitHub tracker doc without

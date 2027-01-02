@@ -12,8 +12,8 @@ blocked. Everything happens in this session. Step numbers are implement's own.
    ```
 
    The Stop hook reads it, and then you may ask them a question ([the stop guard](stop-guard.md)). After
-   other words, or in a later message, it counts for nothing until they write again. Running
-   `frontier.py issues` takes it back: that is for a parent's issues, and you have one. Leave it out of a scheduled or headless
+   other words, or in a later message, it counts for nothing until they write again. `frontier.py
+   issues` on an issue that turns out to have sub-issues takes it back. Leave it out of a scheduled or headless
    run, and when the ask was to finish while they're away: there you decide, post the ruling, and stop
    only for step 9's list. When they later say to go on without them, or the issue turns out to have
    sub-issues, print `Unattended short path:` the same way, which takes the first line back.

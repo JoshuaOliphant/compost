@@ -1342,6 +1342,7 @@ def test_a_filled_batch_parent_gives_the_frontier_one_row_per_finding_on_github(
     }
     assert frontier.main(args, Forge(issues), now) == 0
     assert capsys.readouterr().out.splitlines() == [
+        "compost run of 2 sub-issues",
         "#21 frontier: no branch yet: push one at the feature SHA and post Started",
         "#22 done: closed",
     ]

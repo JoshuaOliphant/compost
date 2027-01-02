@@ -340,9 +340,9 @@ def test_the_block_says_the_same_in_words():
     ) in said
 
 
-def test_a_round_whose_comment_had_nowhere_to_go_links_nothing():
+def test_a_round_recorded_before_the_pull_request_was_open_says_its_comment_is_there():
     said = put("", review(comment="in session"))
-    assert "Findings: none. Its comment was given in the session.\n" in said
+    assert "Findings: none. Its comment is on this pull request.\n" in said
 
 
 def test_a_round_that_found_nothing_says_so():

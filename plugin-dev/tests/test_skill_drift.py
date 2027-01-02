@@ -200,10 +200,24 @@ def test_ac29_a_skill_the_plugins_own_checkout_dropped_is_gone_before_the_instal
 
 @pytest.mark.parametrize(
     ("checkout", "installed", "owner"),
-    [("0.9.2", "0.10.0", "third-party"), ("0.10.0", "0.10.0", "gone"), ("0.11.0", "0.10.0", "gone")],
-    ids=["the checkout is older", "the same version", "the checkout is newer"],
+    [
+        ("0.9.2", "0.10.0", "third-party"),
+        ("0.10.0", "0.10.0", "third-party"),
+        ("0.10", "0.10.0", "third-party"),
+        ("0.11.0", "0.10.0", "gone"),
+        ("0.11.0", "3f2a9c1d0b7e", "third-party"),
+        (None, "0.10.0", "third-party"),
+    ],
+    ids=[
+        "the checkout is older",
+        "the same version",
+        "the same version, written shorter",
+        "the checkout is newer",
+        "the install goes by a commit",
+        "the checkout has no version",
+    ],
 )
-def test_ac29_a_skill_the_install_ships_is_gone_only_when_the_checkout_is_not_behind_it(
+def test_ac29_a_skill_the_install_ships_is_gone_only_when_the_checkout_is_newer(
     without_build, claude_home, tmp_path, checkout, installed, owner
 ):
     _, repo, log = without_build

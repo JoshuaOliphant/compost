@@ -185,7 +185,9 @@ def main(
         try:
             if args.command == "issues":
                 rows = states(tracker.family(args.target), branches(run), args.session or session_id(run), now)
-                lines = [
+                # The Stop hook reads this line: a run on sub-issues has no short path (transcript.py).
+                lines = [f"compost run of {len(rows)} sub-issue{'s' * (len(rows) != 1)}"] if rows else []
+                lines += [
                     f"#{row.number} {row.state}{f' [{row.branch}]' if row.branch else ''}: {row.why}" for row in rows
                 ]
             else:

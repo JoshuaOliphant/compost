@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import cast
 
 import claude_config
-from claude_config import release
+from claude_config import manifest, release
 
 MIN_SESSIONS = 2
 REVIEWED = "reviewed.json"
@@ -100,9 +100,10 @@ def mark(claude_dir: Path, ids: list[str]) -> int:
     return len(done)
 
 
-def owner(skill: str, claude_dir: Path, repo: Path, installed: tuple[int, ...] = ()) -> tuple[str, str | None]:
+def owner(skill: str, claude_dir: Path, repo: Path, installed: tuple[int, ...] | None = None) -> tuple[str, str | None]:
     """Who fixes the skill and the file to fix; `gone` when `repo` holds its plugin and the plugin has no such skill.
-    `installed` is the version of an install that still ships it: a checkout older than that may not have it yet."""
+    `installed` is the version of an install that still ships it: unless the checkout is newer than that, it may be
+    the one that is behind."""
     if ":" not in skill:
         return "personal", str((claude_dir / "skills" / skill / "SKILL.md").resolve())
     plugin, name = skill.split(":", 1)
@@ -112,17 +113,13 @@ def owner(skill: str, claude_dir: Path, repo: Path, installed: tuple[int, ...] =
             if page and (plugin_name(root) or page.name == "SKILL.md"):
                 return "repo", str(page.relative_to(repo))
             if plugin_name(root):
-                return ("third-party" if release(manifest(root).get("version", "")) < installed else "gone"), None
+                newer = installed is None or () < installed < release(manifest(root).get("version"))
+                return ("gone" if newer else "third-party"), None
     return "third-party", None
 
 
 def plugin_name(root: Path) -> str | None:
     return manifest(root).get("name")
-
-
-def manifest(root: Path) -> dict:
-    page = root / ".claude-plugin" / "plugin.json"
-    return json.loads(page.read_text()) if page.exists() else {}
 
 
 def transcript(claude_dir: Path, session: str) -> str | None:
@@ -137,7 +134,7 @@ class Group:
     hits: list[Hit]
     earlier_versions: int
     gone: bool = False
-    installed: tuple[int, ...] = ()  # the version of the install that ships the skill
+    installed: tuple[int, ...] | None = None  # the version of the install that ships the skill
 
 
 def group_hits(hits: list[Hit], active: set[str], done: set[str], min_sessions: int) -> tuple[list[Group], dict]:

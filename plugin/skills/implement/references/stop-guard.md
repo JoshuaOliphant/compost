@@ -15,9 +15,9 @@ implement loads, when the prompt that led to the load was the user's, or after t
 Print it again when you load implement again by yourself while they are there. After the second line only a
 new message of theirs opens it. Once the red stop has sent the run back, the line no longer turns
 the red stop off. A `claude -p` or Agent SDK message with no record of a person sending it is not the
-user's, and one that comes later takes the line back. The line never counts in a run of
-several issues: once `compost:sift` loads or `frontier.py issues` runs, both hooks stay on until the user asks for
-something new and implement loads for it. The hook can't tell a scheduled task whose app
+user's, and one that comes later takes the line back. The line never counts in a run on
+several issues: once `compost:sift` loads, or `frontier.py issues` lists a parent's sub-issues, it is worth nothing
+until `compost:finish` has loaded and the user has written again. The hook can't tell a scheduled task whose app
 sends the prompt as if they typed it, so never print it there. When `compost:finish` loads mid-run (the user asked for the PR
 early), load `compost:implement` again before you go on, or the rest of the run is unguarded. The
 hook sends a stop back once and lets the next one through, so it is a nudge, not a gate: keeping

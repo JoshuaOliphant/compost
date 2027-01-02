@@ -12,9 +12,12 @@ COMMAND = re.compile(r"<command-name>/[^<]+</command-name>")
 UNTYPED = ("isSidechain", "isMeta", "isCompactSummary", "isVisibleInTranscriptOnly")
 IMPLEMENT = "compost:implement"
 PAUSE = "compost:pause"
+FINISH = "compost:finish"
 SIFT = "compost:sift"
-# What implement step 2 runs on a parent, and a short path never does.
-READS_ISSUES = re.compile(r"frontier\.py[\"']?\s+issues\b")
+# The line `frontier.py issues` prints first when the issue it was given has sub-issues.
+SUB_ISSUES = re.compile(r"^compost run of \d+ sub-issues?$", re.MULTILINE)
+# A task finishing in the background, which a session on the SDK can report with nothing that says who sent it.
+NOTICE = re.compile(r"\s*<task-notification[\s>]")
 # The lines implement's short path prints when the user is there to answer, and when they leave
 # (references/short-path.md). The first opens a message; the second counts wherever a line starts with it.
 ATTENDED = "Attended short path:"
@@ -110,7 +113,7 @@ def unattended(since: list[dict], ended_by: str | None = None) -> bool:
     for entry in since:
         if prompt(entry):
             answering = present(entry)
-            there = present(entry) or (there and not (typed(entry) or headless(entry)))
+            there = present(entry) or (there and not sent_by_another(entry))
         if says_they_left(entry):
             there = False
         if (ended_by and loads(entry, ended_by)) or (there and loads(entry, PAUSE)):
@@ -131,22 +134,24 @@ def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
     run can't talk its way past a hook that held it, and quoting the line says nothing. A reload the agent makes keeps
     the chance only while the user is there or it hasn't spoken since they wrote. Once the agent says they left, or a
     message comes in through `claude -p`, which has nobody to be there, only a new message of the user's opens it again.
-    A run that takes more than one issue has no short path, so there the line never counts, until the user asks for
-    something new and implement loads for it."""
+    A run on several issues has no short path, so there the line never counts: not until `compost:finish` has ended
+    that run and the user has written again."""
     latest = -1
-    wrote = may_say = here = batch = False  # the user wrote since the last load; the next words may say so; they did
+    wrote = may_say = here = False  # the user wrote since the last load; the next words may say so; they did
+    batch = finished = False
     for index, entry in enumerate(transcript):
         if prompt(entry):
             wrote = present(entry)
+            batch = batch and not (wrote and finished)
             may_say = wrote and not batch
-            here = here and (wrote or not (typed(entry) or headless(entry)))
+            here = here and not sent_by_another(entry)
+        finished = finished or loads(entry, FINISH)
         if takes_many(entry):
-            batch, wrote, may_say, here = True, False, False, False
+            batch, finished, may_say, here = True, False, False, False
         if loads(entry, IMPLEMENT):
-            batch = batch and not wrote
-            may_say = wrote or here or may_say
-            latest, wrote, here = index, False, False
-        if words := "\n".join(said(entry)):
+            may_say = not batch and (wrote or here or may_say)
+            latest, finished, wrote, here = index, False, False, False
+        if words := "\n".join(said(entry)).strip():
             if says_they_left(entry):
                 wrote = here = False
             elif words.startswith(ATTENDED):
@@ -160,16 +165,25 @@ def says_they_left(entry: dict) -> bool:
 
 
 def takes_many(entry: dict) -> bool:
-    """Whether this entry makes the run one of several issues: sift loads, or a command reads a parent's sub-issues."""
+    """Whether this entry shows that the run is on several issues: sift loads, or `frontier.py issues` lists some."""
     return loads(entry, SIFT) or any(
-        block.get("type") == "tool_use" and READS_ISSUES.search(str((block.get("input") or {}).get("command")))
-        for block in ([] if entry.get("isSidechain") else blocks(entry))
+        SUB_ISSUES.search(block.get("text", ""))
+        for result in ([] if entry.get("isSidechain") else blocks(entry))
+        if result.get("type") == "tool_result"
+        for block in blocks({"message": result})
     )
 
 
 def present(entry: dict) -> bool:
     """Whether a person sent this entry, and so can be there to answer."""
     return typed(entry) and not headless(entry)
+
+
+def sent_by_another(entry: dict) -> bool:
+    """Whether a prompt came from a script or another program, and not from the user or from Claude Code itself."""
+    if NOTICE.match("".join(prompt(entry))):
+        return False
+    return not present(entry) and (typed(entry) or headless(entry))
 
 
 def headless(entry: dict) -> bool:

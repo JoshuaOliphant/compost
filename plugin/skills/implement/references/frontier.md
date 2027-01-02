@@ -1,6 +1,6 @@
 # Frontier states
 
-What `frontier.py issues` prints for each sub-issue, for `compost:implement` step 2. These
+What `frontier.py issues` prints for each sub-issue, under a line that counts them, for `compost:implement` step 2. These
 definitions are the only ones; the [build steps](build-steps.md) and `compost:pause` use them too.
 
 - **Session id:** step 2 gets it and tags every comment with it, under a

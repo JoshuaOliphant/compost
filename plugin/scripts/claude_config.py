@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 
+MANIFEST = Path(".claude-plugin", "plugin.json")
 CLAUDE_DIR = Path.home() / ".claude"
 UNINSTALLABLE_SCOPES = frozenset({"user", "project", "local"})
 
@@ -232,10 +233,11 @@ class Config:
         read = all(root.is_absolute() and root.is_dir() for root in roots)
         return bool(roots) and read and not any(shipped(root, skill) for root in roots)
 
-    def shipping_version(self, name: str) -> tuple[int, ...]:
-        """The newest version among the enabled installs that ship `plugin:skill`, or () when none is known to."""
+    def shipping_version(self, name: str) -> tuple[int, ...] | None:
+        """The newest version among the enabled installs that ship `plugin:skill`, () when theirs has no order, or
+        None when none is known to ship it."""
         if ":" not in name:
-            return ()
+            return None
         plugin, skill = name.split(":", 1)
         return max(
             (
@@ -243,7 +245,7 @@ class Config:
                 for root, version in self._installs(plugin)
                 if root.is_absolute() and shipped(root, skill)
             ),
-            default=(),
+            default=None,
         )
 
     def _installs(self, plugin: str) -> list[tuple[Path, str]]:
@@ -255,9 +257,12 @@ class Config:
         ]
 
 
-def release(version: str) -> tuple[int, ...]:
-    """`1.10.2` as numbers that compare in order."""
-    return tuple(int(number) for number in re.findall(r"\d+", version.split("-")[0]))
+def release(version: object) -> tuple[int, ...]:
+    """`1.10.2` as numbers that compare in order, or () for what has no order, such as a commit."""
+    if not re.fullmatch(r"\d+(\.\d+)+", str(version)):
+        return ()
+    numbers = [int(number) for number in str(version).split(".")]
+    return tuple(numbers + [0] * (3 - len(numbers)))
 
 
 def shipped(root: Path, skill: str) -> Path | None:
@@ -269,24 +274,38 @@ def shipped(root: Path, skill: str) -> Path | None:
     pages = sorted(root.rglob("SKILL.md"))
     found = [page for page in pages if page.parent.name == name]
     found += [page for page in pages if own_name(page) == name]
-    found += command_pages(root, skill)
+    found += filter(None, [command_page(root, skill)])
     return next(iter(found + [page for page in pages if page.parent == root]), None)
 
 
-def command_pages(root: Path, command: str) -> list[Path]:
-    """The pages of `command` where Claude Code looks for the plugin's commands: what the manifest's `commands` names,
-    else the `commands` folder. `folder:name` is `name.md` in `folder`; a bare `name` may be in any folder."""
-    manifest = root / ".claude-plugin" / "plugin.json"
-    named = (json.loads(manifest.read_text()).get("commands") if manifest.exists() else None) or "commands"
-    if isinstance(named, dict):
-        return [root / named[command].get("source", manifest.relative_to(root))] if command in named else []
+def command_page(root: Path, command: str) -> Path | None:
+    """The page of `command` in the plugin at `root`. A manifest can spell commands out by name. Otherwise
+    `folder:name` is a `name.md` in `folder`, and a bare `name` may be in any folder. The manifest and the marketplace's
+    entry can both put commands anywhere, so outside `commands` a page counts when it has frontmatter, as a command
+    does and a page of docs does not. Calling a command gone that isn't loses its hits, so a doubt counts as shipped."""
+    named = manifest(root).get("commands")
+    if isinstance(named, dict) and command in named:
+        source = named[command].get("source") if isinstance(named[command], dict) else None
+        return root / (source or MANIFEST)
     parts = command.split(":")
     wanted = (*parts[:-1], f"{parts[-1]}.md")
-    found = []
-    for place in [named] if isinstance(named, str) else named:
-        pages = [root / place] if place.endswith(".md") else sorted((root / place).rglob("*.md"))
-        found += [page for page in pages if page.is_file() and page.parts[-len(wanted) :] == wanted]
-    return found
+    skills = {page.parent for page in root.rglob("SKILL.md")}
+    for page in sorted(root.rglob(wanted[-1])):
+        inside = page.relative_to(root).parts
+        if inside[-len(wanted) :] != wanted or inside[0] == "agents" or skills & set(page.parents):
+            continue
+        if "commands" in inside or frontmatter(page.read_text(errors="replace")):
+            return page
+    return None
+
+
+def manifest(root: Path) -> dict:
+    """What the plugin at `root` says about itself, or {} when nothing there can be read."""
+    try:
+        data = json.loads((root / MANIFEST).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def own_name(page: Path) -> str | None:
