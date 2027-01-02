@@ -40,7 +40,7 @@ yours to do without asking.
    ```
 
    A detached HEAD means the harness manages this workspace. Push it as a named branch
-   (`head=<issue>-<slug>`) and leave the workspace in place.
+   (`$head`) and leave the workspace in place.
 
 3. **Name the merge target.** It is the branch this work forked from, or an open PR's own base. Take it from the issue: a
    parent issue may name an integration branch for its sub-issues. Otherwise it is the default
