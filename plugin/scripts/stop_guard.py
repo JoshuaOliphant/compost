@@ -3,10 +3,8 @@
 # ABOUTME: Jev's stop-guard tool judges the final message. stop_hook.py asks it, and allows the stop on any error.
 import re
 
-from transcript import blocks, final_message, loads, unattended
+from transcript import FINISH, attended_short_path, final_message, implement_loads, said, unattended
 
-IMPLEMENT = "compost:implement"
-FINISH = "compost:finish"
 # The block implement prints from the parent's Run contract: this line, one "- <stop>" line per stop, a blank line.
 CONTRACT_STOPS = re.compile(r"^Run contract stops:[ \t]*\n((?:- .*(?:\n|$))*)", re.MULTILINE)
 
@@ -17,34 +15,24 @@ def reason(contract_stops: list[str] | None = None) -> str:
     return (
         "compost stop-guard: this implement run is unattended, and your last message waits on the user for something "
         f"outside the allowed stops ({'; '.join(meta.allowed_stops(contract_stops or []))}). Decide it yourself, post "
-        "a ruling as an issue comment (what, why, cost if wrong), and continue."
+        "a ruling as an issue comment (what, why, cost if wrong), or with no issue keep it for the pull request, and "
+        "continue."
     )
-
-
-def implement_loads(transcript: list[dict]) -> list[int]:
-    """The indexes of the entries that load implement, in order."""
-    return [index for index, entry in enumerate(transcript) if loads(entry, IMPLEMENT)]
-
-
-def since_implement(transcript: list[dict]) -> list[dict] | None:
-    """The entries after the latest implement load, or None when implement never loaded."""
-    starts = implement_loads(transcript)
-    return transcript[starts[-1] + 1 :] if starts else None
 
 
 def unattended_run(transcript: list[dict]) -> bool:
     """An implement run is on, and no one is attending it. Loading finish always ends it."""
-    since = since_implement(transcript)
-    return since is not None and unattended(since, ended_by=FINISH)
+    starts = implement_loads(transcript)
+    if not starts or attended_short_path(transcript):
+        return False
+    return unattended(transcript[starts[-1] + 1 :], ended_by=FINISH)
 
 
 def first_contract_block(entries: list[dict]) -> list[str] | None:
     """The stops in the first Run contract block a main-thread assistant entry printed, or None when none did."""
     for entry in entries:
-        if entry.get("type") != "assistant" or entry.get("isSidechain"):
-            continue
-        for block in blocks(entry):
-            if block.get("type") == "text" and (match := CONTRACT_STOPS.search(block.get("text", ""))):
+        for text in said(entry):
+            if match := CONTRACT_STOPS.search(text):
                 return [line.removeprefix("- ").strip() for line in match.group(1).splitlines()]
     return None
 

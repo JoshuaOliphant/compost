@@ -52,7 +52,7 @@ layer-by-layer list.>
   test names and verify's report line up with the spec. Each AC-N appears in exactly one issue.
 - **Files** list every path the issue creates or changes, with a one-line responsibility for each.
   The Test line names the existing test module, fixture, or parametrized table the criteria will
-  extend when one fits, so `compost:build` starts from the suite that is already there.
+  extend when one fits, so `compost:implement` starts from the suite that is already there.
 - **Interfaces** give exact names and types in the project's language. "Existing" marks names
   already in the code. Every consumed name is either existing or produced by an issue this one is
   blocked by. Leave the block out only when the issue neither consumes nor produces anything

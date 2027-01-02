@@ -42,7 +42,7 @@ uv run ${CLAUDE_PLUGIN_ROOT}/scripts/jev.py test-value repo=. coverage=coverage.
 Output: `score` runs from 0 (a test would prove nothing: a `__main__` guard, a constant, an
 exception class, a framework hand-off) to 3 (it guards behavior a user depends on). Below 1.5 the
 `decision` is `exclude`, and `exclude` lists those blocks as `file:first-last`: that is the proposed
-exclusion to bring to the user. Every `test` block goes back to `compost:build`.
+exclusion to bring to the user. Every `test` block goes back to the [build steps](../../implement/references/build-steps.md).
 
 ```json
 {"blocks": [

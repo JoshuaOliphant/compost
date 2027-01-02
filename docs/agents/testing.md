@@ -53,18 +53,19 @@ in its docstring and `scripts/smoke --help`.
 | Limits | `uv run plugin/scripts/limits.py report` in a repo with a `testing.md` | what setup would offer and what is settled, nothing changed; `plugin-dev/tests/test_engine.py` has the real Claude Code refused at a lock |
 | `compost:spec` | "spec this out" | a parent issue labelled `spec` with Given/When/Then ACs |
 | `compost:slice` | "slice this" | sub-issues with ACs, files, and blocking edges |
-| `compost:build` | "build OLI-N" | a commit naming the issue, each AC under a test seen red |
 | `compost:verify` | "verify this" | fresh gate output, AC table, proof rung reached |
 | `compost:fuzz` | "fuzz this" | a plan to approve, then a fuzzer in the repo with its proof in `docs/agents/testing.md` |
 | `compost:review` | "review this branch" | `/compost:review-changes` findings, worked through |
 | `compost:implement` | "implement the spec" | a reviewed, draft-PR-ready branch per issue |
+| `compost:implement`, short path | "build OLI-N" | a commit naming the issue, each AC under a test seen red, then verify, review and a draft PR |
 
 ## Coverage
 
 Threshold: 100% line coverage, enforced by `fail_under = 100` in `plugin-dev/pyproject.toml`. The repo-level scripts
 are not gated; new Python there still aims for 100%. It is a gate, not a target to pad: when reaching it would take
 tests that prove nothing, bring the uncovered lines to the user with a proposed exclusion or a
-lower threshold. When running unattended, under `compost:implement`, or as a worker, post the
+lower threshold. With nobody there to answer (a scheduled or headless run, a worker, or
+`compost:implement` unless its short path says the user is there), post the
 proposal as a ruling comment on the issue, list it in the PR's Risk section, and continue; the
 user decides at `compost:finish`.
 
@@ -89,7 +90,7 @@ Run: the Python steps in compost's mutation reference
 (`COVERAGE_CORE=ctrace uv run --group dev python -m pytest -q -p no:cacheprovider --cov-context=test --cov-report= --cov-fail-under=0`;
 the C tracer, because 3.14's default `sysmon` core credits each line to the first test only).
 Covers `plugin/scripts/` only; the TypeScript hooks and workflows
-get only `compost:build`'s walk by hand.
+get only the walk by hand in step 10 of `compost:implement`'s build steps.
 
 Tuning constants are sorted one at a time, not excluded as a
 pattern; where a limit has an edge that breaks behavior (0, negative), test the edge.

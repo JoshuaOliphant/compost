@@ -10,7 +10,7 @@ Turning a compost pile mixes new material in. compost was made by breaking other
 down and rebuilding them; those sources keep improving. `turn` finds what changed upstream since
 compost last took from each source, decides what is worth working in, and files that as issues.
 It never edits compost's skills itself: an adopted change goes through `compost:spec`, or
-`compost:build` for a single small adopt, like any other work, so it gets built, verified, and
+`compost:implement` for a single small adopt, like any other work, so it gets built, verified, and
 reviewed.
 
 `pile.toml` at the plugin root lists every source:
@@ -40,7 +40,7 @@ the compost rule it would enforce that a skill now only states. Each item gets o
 - **adapt**: the idea is good, the form conflicts with compost's rulings (a new approval gate,
   a TDD ritual, beads, a size rule); take the idea, not the text
 - **add**: compost has no counterpart, and it serves a step in compost's workflow (spec, slice,
-  build, verify, review, finish, pause, diagnose). Name the compost step it serves and what it
+  implement, verify, review, finish, pause, diagnose). Name the compost step it serves and what it
   makes cheaper or harder to skip. If no step fits, the ruling is ignore: it belongs in a
   standalone plugin, not in compost.
 - **ignore**: churn, tooling specific to the source, or already covered
@@ -166,6 +166,6 @@ scheduled routine or a cron-driven `claude -p "/compost:turn"` in the compost re
 
 ## Next moves
 
-- `compost:build` when `turn` filed a single small adopt worth doing now.
+- `compost:implement` when `turn` filed a single small adopt worth doing now.
 - `compost:spec` when filed issues are worth doing now: it turns them into a parent issue that
   `compost:implement` can work, and gives an adapted idea the design it needs.

@@ -1,6 +1,6 @@
 # Fitting a test in
 
-A worked example of step 4 in `compost:build`: one acceptance criterion placed into an existing
+A worked example of step 4 of the [build steps](build-steps.md): one acceptance criterion placed into an existing
 pytest suite. The first attempt adds a file beside the suite. The second changes one expectation,
 adds rows to a table, and extends a factory.
 

@@ -3,6 +3,7 @@
 # ABOUTME: Owns the policy for whether a plugin or skill is active here, shared by skill_drift and `pile.py replaced`.
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 
+MANIFEST = Path(".claude-plugin", "plugin.json")
 CLAUDE_DIR = Path.home() / ".claude"
 UNINSTALLABLE_SCOPES = frozenset({"user", "project", "local"})
 
@@ -220,6 +222,106 @@ class Config:
             return name in self.personal
         plugin = name.split(":", 1)[0]
         return any(plugin_name(plugin_id) == plugin for plugin_id in self.enabled)
+
+    def skill_gone(self, name: str) -> bool:
+        """Whether an enabled plugin no longer ships `plugin:skill`, as after an update that dropped it. An install
+        whose folder can't be read says nothing, so one of those among the plugin's installs makes this False."""
+        if ":" not in name:
+            return False
+        plugin, skill = name.split(":", 1)
+        roots = [root for root, _ in self._installs(plugin)]
+        read = all(root.is_absolute() and root.is_dir() for root in roots)
+        return bool(roots) and read and not any(shipped(root, skill) for root in roots)
+
+    def shipping_versions(self, name: str) -> list[tuple[int, ...]]:
+        """The version of each enabled install that ships `plugin:skill`, or that can't be read to tell."""
+        if ":" not in name:
+            return []
+        plugin, skill = name.split(":", 1)
+        return [
+            release(version)
+            for root, version in self._installs(plugin)
+            if not (root.is_absolute() and root.is_dir()) or shipped(root, skill)
+        ]
+
+    def _installs(self, plugin: str) -> list[tuple[Path, str]]:
+        """The folder and version of each enabled install of `plugin`."""
+        return [
+            (Path(install.get("installPath") or ""), str(install.get("version")))
+            for install in self._listing
+            if install.get("enabled") and plugin_name(install["id"]) == plugin
+        ]
+
+
+def release(version: object) -> tuple[int, ...]:
+    """`1.10.2` as numbers that compare in order, or () for what has no order, such as a commit."""
+    if not re.fullmatch(r"\d+(\.\d+)+", str(version)):
+        return ()
+    numbers = [int(number) for number in str(version).split(".")]
+    return tuple(numbers + [0] * (3 - len(numbers)))
+
+
+def shipped(root: Path, skill: str) -> Path | None:
+    """The page of `skill` in the plugin at `root`, wherever its manifest puts skills and commands. A skill goes by its
+    folder's name or its own; a command in a folder by `folder:name`. A command the manifest spells out has the
+    manifest for its page. A plugin that is one skill at its root has whatever it is asked about, since nothing there
+    gives the skill's name for sure."""
+    pages = sorted(root.rglob("SKILL.md"))
+    found = [page for page in pages if page.parent.name == skill]
+    found += [page for page in pages if own_name(page) == skill]
+    found += filter(None, [command_page(root, skill)])
+    return next(iter(found + [page for page in pages if page.parent == root]), None)
+
+
+def command_page(root: Path, command: str) -> Path | None:
+    """The page of `command` in the plugin at `root`. A manifest can spell commands out by name, or list the files and
+    folders they are in, where every page is a command. Otherwise
+    `folder:name` is a `name.md` in `folder`, and a bare `name` may be in any folder. The manifest and the marketplace's
+    entry can both put commands anywhere, so outside `commands` a page counts when it has frontmatter, as a command
+    does and a page of docs does not. Calling a command gone that isn't loses its hits, so a doubt counts as shipped."""
+    named = manifest(root).get("commands")
+    if isinstance(named, dict) and command in named:
+        source = named[command].get("source") if isinstance(named[command], dict) else None
+        inside = isinstance(source, str) and source and (root / source).resolve().is_relative_to(root.resolve())
+        return root / (source if inside else MANIFEST)
+    listed = [named] if isinstance(named, str) else named if isinstance(named, list) else []
+    places = {root / place for place in listed if isinstance(place, str)}
+    parts = command.split(":")
+    wanted = (*parts[:-1], f"{parts[-1]}.md")
+    skills = {page.parent for page in root.rglob("SKILL.md")} - {root}
+    for page in sorted(root.rglob(wanted[-1]), key=lambda page: (not places & {page, *page.parents}, page)):
+        inside = page.relative_to(root).parts
+        if inside[-len(wanted) :] != wanted:
+            continue
+        if places & {page, *page.parents}:
+            return page
+        if inside[0] == "agents" or skills & set(page.parents):
+            continue
+        if "commands" in inside or frontmatter(page.read_text(errors="replace")):
+            return page
+    return None
+
+
+def manifest(root: Path) -> dict:
+    """What the plugin at `root` says about itself, or {} when nothing there can be read."""
+    try:
+        data = json.loads((root / MANIFEST).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def own_name(page: Path) -> str | None:
+    """The `name` in a skill's frontmatter."""
+    name = re.search(r"^name:(.*)$", frontmatter(page.read_text(errors="replace")), re.MULTILINE)
+    return name[1].strip().strip("\"'") if name else None
+
+
+def frontmatter(text: str) -> str:
+    """The YAML block between a file's opening `---` and the next one, or "" without one."""
+    text = text.removeprefix("\ufeff").replace("\r\n", "\n")
+    match = re.match(r"---\n(.*?)\n---\s*$", text, re.DOTALL | re.MULTILINE)
+    return match.group(1) if match else ""
 
 
 def read(claude_dir: Path) -> Config:

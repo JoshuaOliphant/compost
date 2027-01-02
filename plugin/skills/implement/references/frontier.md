@@ -1,7 +1,7 @@
 # Frontier states
 
 What `frontier.py issues` prints for each sub-issue, for `compost:implement` step 2. These
-definitions are the only ones; `compost:build` and `compost:pause` use them too.
+definitions are the only ones; the [build steps](build-steps.md) and `compost:pause` use them too.
 
 - **Session id:** step 2 gets it and tags every comment with it, under a
   `compost-version: <version>` line from `frontier.py version`. A second session in the clone

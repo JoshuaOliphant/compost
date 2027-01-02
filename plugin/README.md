@@ -11,16 +11,16 @@ sources compost takes text from, with their copyright lines and the MIT license 
 
 There is no state machine. Each skill ends with **Next moves**, naming the skills that usually
 follow and when, so Claude takes the obvious path or steps sideways into diagnosis or design.
-Once issues exist, `compost:implement` runs build, verify, and review for each one on its own,
-with review done by subagents every time, and records its rulings on the issue.
+`compost:implement` writes the code: it builds, verifies, and reviews one issue, a small change nobody
+filed, or every issue under a parent, with review done by subagents every time, and records its rulings
+on the issue.
 
 | Skill | When |
 | --- | --- |
 | `setup` | Once per repo: issue tracker, domain docs, test gates, observability stack, AGENTS.md migration |
 | `spec` | A fuzzy idea becomes user stories with Given/When/Then acceptance criteria |
 | `slice` | A spec becomes tracer-bullet issues in the tracker |
-| `implement` | The entry point once issues exist; picks the flow from there |
-| `build` | One issue, with its tests fitted into the existing suite |
+| `implement` | The entry point for writing code: one issue or small fix on a short path, or every issue under a parent; tests are fitted into the existing suite |
 | `verify` | Before any claim of done: gates, AC-to-test map, the proof ladder |
 | `review` | After verify, always: `/compost:review-changes`, plus the harness's built-in code review when the diff changes executable code, then weigh the findings |
 | `finish` | Integrate: re-run on the merge target, PR recap, clean up |
@@ -105,8 +105,8 @@ as it does on any outage.
 
 | Tool | Primitive | Used by | Live eval (cases) |
 | --- | --- | --- | --- |
-| `find-test` | Choice + Noul | build, diagnose | right test 33/34, extend-or-add 33/34 (34) |
-| `duplicate-test` | Noul | build | 23/23 (23 pairs) |
+| `find-test` | Choice + Noul | implement, diagnose | right test 33/34, extend-or-add 33/34 (34) |
+| `duplicate-test` | Noul | implement | 23/23 (23 pairs) |
 | `test-value` | Score | verify | 24/24 (24 uncovered blocks) |
 | `claim-backed` | Noul | verify | 22/22 (22 claims) |
 | `canon-pick` | Choice | reviewer | precision and recall ~0.6 (22) |
@@ -116,7 +116,7 @@ as it does on any outage.
 | `route` | Choice | turn, description changes | 27-28/30 (30 real prompts, over the skills Claude may load on its own) |
 | `rulings-lint` | Noul ×7 | turn, compost's own text | 10/13 violations, 2–4 false flags (36 passages, 2 of them for a redaction rule since retired) |
 | `stop-guard` | Noul ×2 | Stop hook in implement runs | 32/32 on 3 runs (32 held-out stops, 16 allowed) |
-| `skill-drift` mod | Noul, one per skill step +2 | every skill-using turn | compost:build, 23 labeled turns, over six runs: deviated (by step) 0-1 false hits on 8 clean turns, 11-12/15 drifting flagged; missing guidance 4-5/5 flagged, 0-1 false hits on 18; corrected unmeasured |
+| `skill-drift` mod | Noul, one per skill step +2 | every skill-using turn | implement's build steps, when they were a skill of their own, 23 labeled turns, over six runs: deviated (by step) 0-1 false hits on 8 clean turns, 11-12/15 drifting flagged; missing guidance 4-5/5 flagged, 0-1 false hits on 18; corrected unmeasured |
 
 compost also ships the `skill-drift` mod (`hooks/skill-drift.ts`), the collector behind
 `compost:skill-drift`. After each turn that loaded a skill it sends one Jev request per skill

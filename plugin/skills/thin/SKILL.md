@@ -23,7 +23,7 @@ return, a dropped boolean term, a changed string, a nudged threshold, a dropped 
 verdicts are wrong ([kill matrix](references/kill-matrix.md#thins-own-operators)), but mutation
 still models only what it models. Every verdict gets one more check by hand before a test goes.
 
-Jev's `duplicate-test`, which `compost:build` runs on each new test, reads tests instead of
+Jev's `duplicate-test`, which `compost:implement`'s build steps run on each new test, reads tests instead of
 running them, so it also judges what mutation can't see: tests over files and docs, string
 assertions, tests whose lines no coverage context records. Where the two disagree, the break by
 hand decides.
@@ -85,7 +85,7 @@ hand decides.
    outside it keeps every kill, while removing two redundant tests chosen one at a time may not.
 
    `survived` lists mutants no test kills. They are a coverage gap, not this skill's job: hand them
-   to `compost:build` as its step 10 does. `survived_strings` lists the changed strings no test
+   to `compost:implement`, whose build step 10 closes them. `survived_strings` lists the changed strings no test
    noticed apart, since most are messages nobody reads; hand on the ones that are flags or keys.
 
 5. **Confirm each verdict by breaking the code by hand.** For every redundant or kills-nothing
@@ -115,7 +115,7 @@ hand decides.
 
 7. **Thin, then prove nothing was lost.** Remove only tests outside `minimal`, so every mutant the
    old suite killed is still killed by construction. A fold changes a test, so it goes through
-   `compost:build`'s red check: break the code as step 5 did and watch the folded row fail. After
+   step 7 of the [build steps](../implement/references/build-steps.md): break the code as step 5 did and watch the folded row fail. After
    removing parametrize rows, check that the rows left still cover every value of each True/False
    column, and still test what the test's name and docstring say. Delete the comment above each
    removed row or function too. Run the suite and the coverage gate. Remap each AC row the plan
@@ -126,7 +126,7 @@ hand decides.
 
 ## Next moves
 
-- `compost:build` when `survived` names behavior no test protects.
+- `compost:implement` when `survived` names behavior no test protects.
 - `compost:deepen` when one module draws dozens of overlapping tests: its interface is likely too
   shallow to test at, and its shape is the fix.
 - `compost:verify` before calling the thinning done.

@@ -2,7 +2,6 @@
 __pycache__/
 *.py[cod]
 build/
-!plugin/skills/build/
 dist/
 *.egg-info/
 .venv
@@ -22,7 +21,7 @@ htmlcov/
 # compost plugin-eval suite: lives in private compost-evals, linked in locally to run
 /plugin/evals
 
-# compost:build's per-issue worktrees, and the harness worktrees Claude Code falls back to
+# compost:implement's per-issue worktrees, and the harness worktrees Claude Code falls back to
 .worktrees/
 .claude/worktrees/
 trees/

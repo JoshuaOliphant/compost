@@ -2,6 +2,31 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.95.0] - 2027-01-01
+
+`compost:build` is gone, and `compost:implement` takes its requests: "build issue 12", "work on this issue", "pick up the next ticket", "fix this and add tests" and "write the tests for this change" (OLI-752, part two). Typing `/compost:build` no longer does anything; type `/compost:implement`.
+
+### Added
+
+- `compost:implement` has a short path for one issue, or a small change with no issue. It builds, verifies, reviews and finishes in the same session, starts no worker, and asks for no parent issue, checklist or run contract the issue doesn't have. With no issue, the review compares the change with your request word for word, and its outcome goes on the pull request.
+- When you typed the request and are there to answer, the short path prints a line that the Stop hook reads, so neither the stop guard nor the red stop sends that session back. Tell it to go on without you and a second line takes that back. The line counts only when it opens the first words after implement loads or after you write, so a run can't print it later, or quote it, to get past a hook. It counts for nothing in a run on several issues, which the hook knows by `compost:sift` or by the sub-issues that `frontier.py issues` lists, until that run has finished and you have written again. Without it, in a `claude -p` run, or when nobody typed the request, the run counts as unattended, as before. A run the red stop already sent back can't print its way out.
+- `compost:skill-drift` and `/drift` still list a hit on a skill its plugin no longer ships, marked as gone. A skill the installed plugin still ships reads as gone only when your checkout of the plugin is newer and dropped it.
+
+### Changed
+
+- Build's eleven steps are now `references/build-steps.md` in `compost:implement`, with its three pages beside them. A parallel lane's worker reads them from the full path in its brief, and doesn't load implement.
+- Where verify and diagnose post a ruling in place of a question during an implement run, they ask you instead on a short path you are there for.
+- The skill-drift mod judges only skills that were loaded, so it no longer judges the build steps one by one.
+
+### Fixed
+
+- The stop guard no longer takes a later `claude -p` message for the user's own, so a script that carries on with a session doesn't end the guard.
+- A review round recorded as `in session` no longer shows a broken link in the pull request's proof.
+
+### Removed
+
+- The `compost:build` skill, with no stand-in. It was a second way in that left verify and review for the agent to remember.
+
 ## [0.94.2] - 2027-01-01
 
 ### Changed

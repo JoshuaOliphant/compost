@@ -4,10 +4,13 @@ import json
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from typing import get_args
 
 import frontier
 import pytest
 import tracker
+import transcript
 from conftest import Forge
 from tracker import Comment, Family, Issue, Key, Stage, State, SubIssue, Thread
 
@@ -516,3 +519,13 @@ def test_a_version_line_above_the_session_tag_leaves_its_reading_unchanged(trail
     assert comment.at == datetime(2026, 11, 13, 11, tzinfo=UTC)
     tail = f"\nStarted 12-greet\n\n{trailer}\n\nReview round 1\n\n{trailer}\n"
     assert [c.session for c in tracker._local_comments(tail)] == ["s-1a2b", "s-1a2b"]
+
+
+@pytest.mark.parametrize("state", get_args(frontier.State))
+@pytest.mark.parametrize("branch", [None, "josh/oli-12-wave"], ids=["no branch", "a branch"])
+def test_the_stop_hook_knows_every_line_of_issues_for_a_sub_issue(monkeypatch, capsys, state, branch):
+    row = frontier.Row(12, state, "why", branch)
+    monkeypatch.setattr(frontier, "states", lambda *_: [row])
+    monkeypatch.setattr(frontier, "open_tracker", lambda *_: SimpleNamespace(family=lambda _: None, notes=[]))
+    assert frontier.main(["issues", "1", "--tracker", "github", "--session", "s"], Forge({}), NOW) == 0
+    assert transcript.SUB_ISSUE.match(capsys.readouterr().out)

@@ -35,13 +35,14 @@ yours to do without asking.
    ```bash
    worktree_path=$(git rev-parse --show-toplevel)
    branch=$(git branch --show-current)          # empty on a detached HEAD
+   head="<open PR's head branch, else ${branch:-<issue>-<slug>}>"  # on the remote
    main_root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')  # the main checkout
    ```
 
    A detached HEAD means the harness manages this workspace. Push it as a named branch
-   (`git push origin HEAD:refs/heads/<issue>-<slug>`) and leave the workspace in place.
+   (`$head`) and leave the workspace in place.
 
-3. **Name the merge target.** It is the branch this work forked from. Take it from the issue: a
+3. **Name the merge target.** It is the branch this work forked from, or an open PR's own base. Take it from the issue: a
    parent issue may name an integration branch for its sub-issues. Otherwise it is the default
    branch (the tracker doc's **Default branch** command; with none, `git symbolic-ref --short
    refs/remotes/origin/HEAD` minus its `origin/`). State it in the PR. A GitHub tracker doc without
@@ -72,7 +73,7 @@ yours to do without asking.
    worktree; then take the merge-into-the-branch path above.
 
 5. **Open or update the pull request.** Push the branch, then its verify stamps:
-   `git push origin "$branch"`, then `git push origin refs/notes/compost-verify`. Git never
+   `git push origin "HEAD:refs/heads/$head"`, then `git push origin refs/notes/compost-verify`. Git never
    fetches notes, so a stamp pushed from another clone rejects the notes push. Then merge the
    remote's notes into yours and push again:
 
@@ -94,16 +95,16 @@ yours to do without asking.
    Risk calls the change a one-way or two-way door with its blast radius, names whatever is
    unproven, deferred, or excluded from coverage, carries verify's Flaky list, and lists every
    gate change `compost:verify` found (an edit the branch makes to its own checks) with its
-   ruling. Read the comments of every issue in the work for one headed `## Red stop record`, and state
+   ruling. Read the comments of every issue in the work for one headed `## Red stop record`, or with no issue take the record this run kept, and state
    each under Risk: how many times the run was sent back, whether it gave up, and the gates that were
-   failing. List there too every change a ruling says a lock refused, for the user to make. End the body with a `Closes` line for the issue, or for
-   the parent and every sub-issue (`Closes #12, closes #13, closes #14`), keeping any the PR
+   failing. List there too every change a ruling says a lock refused, for the user to make. End the body with a `Closes` line for the one issue built, whatever its parent (none when there is no issue), or after a run on
+   the whole parent for it and every sub-issue (`Closes #12, closes #13, closes #14`), keeping any the PR
    already has; leave out `ready-for-human` sub-issues and any another session holds
    (`compost:implement` step 2's taken), and the parent while any of those is open. Use the
    [PR body template](references/pr-body.md) and the **Pull requests** commands in
    `docs/agents/issue-tracker.md` (create as a draft, edit the body). Use those, not the forge CLI's
    porcelain: `gh pr create` goes through GraphQL, which Claude Code cloud sessions block. With a
-   local tracker, post the same body on the issue file instead, and skip the forge reading below.
+   local tracker, put the same body on the issue file (in your report, with no issue), and skip the forge reading below.
 
    Every push after step 1 moves the latest commit, so run step 1's `ready.py write` on the final body, last
    thing before you post it, whichever forge it goes to. When it doesn't say `Ready:`, the pull request stays
@@ -197,7 +198,7 @@ yours to do without asking.
    created the worktree; otherwise `cd "$main_root"` and `git worktree remove "$worktree_path"`.
    A refusal means the same files: ask, never `--force`.
    Then delete the branch with `git branch -D "$branch"` (the ancestry check already proved it
-   merged, which `-d` can't see when the local target is stale) and delete the remote branch (`git push origin --delete "$branch"`).
+   merged, which `-d` can't see when the local target is stale) and delete the remote branch (`git push origin --delete "$head"`).
 
 8. **Discard only on request, and only after the user types "discard".** When the user asks to
    throw the work away, show what will be lost: the branch, the commits
@@ -205,17 +206,17 @@ yours to do without asking.
    (step 7's list), and any open PR; `discard` typed after that list covers those files. Ask them to type
    `discard`. A paraphrase such as "yeah, get rid of it" is not the confirmation. Once the word
    arrives, close the PR (the tracker doc's **Close without merging**), remove the worktree as in step 7, delete the branch with
-   `git branch -D "$branch"`, and delete the remote branch (`git push origin --delete "$branch"`).
+   `git branch -D "$branch"`, and delete the remote branch (`git push origin --delete "$head"`).
 
 9. **Capture what was learned.** If the work turned up a gotcha, a non-obvious root cause, or a
    verdict reached from measurement, and the compound-knowledge plugin is installed, use
-   `compound-knowledge:compound-capture` to record it. When no `compost:implement` run worked this
-   parent, tick the issue in its parent's checklist; otherwise implement already did.
+   `compound-knowledge:compound-capture` to record it. Tick the issue in its parent's
+   checklist once it has merged, unless a `compost:implement` run on the whole parent already did.
 
 ## Next moves
 
-- `compost:implement` when the parent issue still has unblocked issues.
-- `compost:build` when review or the user asks for changes on the open PR.
+- `compost:implement` when the parent issue still has unblocked issues, or when review or the user
+  asks for changes on the open PR.
 - `compost:diagnose` when the merge result is red.
 - `compost:pause` when stopping with the PR open and work still in flight.
 - `compost:retro` once the PR is merged, to file what in the environment would have made the run go better.

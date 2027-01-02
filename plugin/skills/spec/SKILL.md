@@ -7,7 +7,7 @@ license: MIT
 # Spec
 
 A spec turns what someone asked for into what "done" means, before any code exists; slice,
-build and verify all argue from its acceptance criteria. A decision it leaves open gets made in
+implement and verify all argue from its acceptance criteria. A decision it leaves open gets made in
 the code, by accident. So the job is to find every open
 decision, get it settled, and write the result down in behavior terms that won't go stale.
 
@@ -140,7 +140,7 @@ a quick lookup can answer.
 8. **Add Gherkin feature files when the project wants a BDD suite:** `docs/agents/testing.md`
    names a BDD runner, or one is already in the project's dependencies. Each AC-N becomes a
    scenario tagged `@ac-N`. The mapping and runner layout are in
-   [gherkin](references/gherkin.md). Step definitions belong to `compost:build`.
+   [gherkin](references/gherkin.md). Step definitions belong to `compost:implement`'s build steps.
 
 9. **Self-review, then ask what is left.** Read the spec fresh and fix inline: placeholders
    ("TBD", "handle errors appropriately", thin sections), contradictions between sections or a
@@ -172,7 +172,7 @@ a quick lookup can answer.
 11. **Post the parent issue** with the tracker from `docs/agents/issue-tracker.md`, labelled `spec`,
     then its readiness record. Commit `CONTEXT.md` and ADR changes, with any Gherkin feature files
     from step 8, as their own `docs:` commit. Bounded work hands off with no approval: name slice or
-    build as the next skill. Architectural work stops: link the issue, ask for approval once,
+    implement as the next skill. Architectural work stops: link the issue, ask for approval once,
     naming the spec and its run contract, and record the approval as one issue comment; the run
     looks for no other. An explicit instruction in the request to build it counts as that
     approval, unless the approach you chose changes what the user asked for. Requested changes go
@@ -185,7 +185,7 @@ a quick lookup can answer.
   step instead of the outcome behind it.
 - `compost:slice` when the parent issue and its readiness record are posted (and approved, for
   architectural work) and the work spans more than one tracer bullet.
-- `compost:build` when bounded work fits in one issue: the parent issue carries its own criteria.
+- `compost:implement` when bounded work fits in one issue: the parent issue carries its own criteria.
 - `compost:deepen` when the open decision is really about a module's shape or interface.
 - `compost:fan-out` when two approaches are close enough that building both is cheaper than
   arguing.

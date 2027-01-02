@@ -1,7 +1,9 @@
 # ABOUTME: Tests the compost:implement Stop hook: when it acts (an implement run, not already continuing), how it finds
 # ABOUTME: the final message, and that every failure allows the stop and leaves one line in the log.
 import io
+import itertools
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -171,6 +173,12 @@ SLASH_FINISH = {
         "content": "<command-message>compost:finish</command-message>\n<command-name>/compost:finish</command-name>"
     },
 }
+LOADS_SIFT = {
+    "type": "assistant",
+    "message": {"id": "s0", "content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "compost:sift"}}]},
+}
+# What `frontier.py issues` prints for a parent with two sub-issues, as Claude Code records a command's result.
+LISTED = "#12 frontier: nothing blocks it\n#13 blocked: by #12"
 NOTIFIED = {
     "type": "user",
     "message": {"content": "<task-notification>\n<status>completed</status>\n</task-notification>"},
@@ -454,3 +462,273 @@ def test_the_contract_stops_implement_printed_reach_jev_and_the_reason(transcrip
     assert allowed.count("merging to the repository's default branch") == 1
     assert verdict == {"decision": "block", "reason": stop_guard.reason(["picking the payment provider"])}
     assert "picking the payment provider" in verdict["reason"]
+
+
+def result(content) -> dict:
+    return {"type": "user", "message": {"content": [{"type": "tool_result", "content": content}]}}
+
+
+def runs(command: str) -> dict:
+    used = {"type": "tool_use", "name": "Bash", "input": {"command": command}}
+    return {"type": "assistant", "message": {"id": "b0", "content": [used]}}
+
+
+READS_ISSUES = result(LISTED)
+BUILT = "#12 done: ticked on the parent\n#13 ready-for-human: needs a person\n#15 taken [oli-15-wave]: s-other is live"
+ASKED = user("build issue 12")
+# What Claude Code 2.1.358 records for the prompt of a `claude -p` run: no `origin`, and these two.
+HEADLESS = {"promptSource": "sdk", "entrypoint": "sdk-cli"}
+NOTICED = "<task-notification>Lane 1 finished.</task-notification>"
+NOTIFIED_ON_SDK = user(f"{NOTICED}\n{NOTICED}\n", **HEADLESS)
+LEFT = said("m3", "Unattended short path: the user asked me to go on without them.")
+# A message sent while a turn ran keeps its sender on the attachment, not on the entry. Put together from the shapes
+# above, not from a recording: no transcript at hand shows an app's message sent this way.
+FROM_AN_APP = queued("build issue 12", origin={"kind": "human"}) | {"entrypoint": "sdk-ts"}
+READS = {"type": "assistant", "message": {"id": "m0", "content": [{"type": "tool_use", "name": "Read", "input": {}}]}}
+SHORT_PATH = said("m1", "Attended short path: the user asked for this and can answer.\n\nReading the issue.")
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [SLASH_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [NOTIFIED, queued("fix this and add tests"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [user("spec this"), user("now build it"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [user("build issue 12", **HEADLESS, origin={"kind": "human"}), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [user("build issue 12", promptSource="sdk", entrypoint="claude-vscode"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LEFT, user("I'm back."), SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, said("m2", "Attended short path: yes."), NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Use httpx."), NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, READS, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, LOADS_FINISH, user("Now issue 13."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, LOADS_IMPLEMENT, said("m2", "Attended short path: yes."), WAITS],
+        [SLASH_IMPLEMENT, LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, said("m0", "I'll use implement for this."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m0", ""), SHORT_PATH, NOTIFIED, WAITS],
+        [FROM_AN_APP, LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, user("I'm back."), WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, user("Pause here."), LOADS_PAUSE, NOTIFIED, WAITS],
+        [user("sift"), LOADS_SIFT, LOADS_FINISH, user("Now 13."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, READS_ISSUES, LOADS_FINISH, user("Now 13."), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, LOADS_FINISH, result(BUILT), user("Now 14."), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, {**READS_ISSUES, "isSidechain": True}, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, runs("git commit -m 'Explain frontier.py issues'"), NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, result(f"notes.md:3:{LISTED.splitlines()[0]}"), NOTIFIED, WAITS],
+        [user("go on"), LOADS_PAUSE, runs("frontier.py issues 12"), result(""), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m1", "\n\nAttended short path: yes."), NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m0", "\n"), SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED_ON_SDK, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Lane 1 is done.", **HEADLESS, origin={"kind": "peer"}), WAITS],
+    ],
+    ids=[
+        "asked in words",
+        "typed as a command",
+        "a notification came in later",
+        "asked while the agent worked",
+        "asked after earlier work",
+        "asked through an app that says who sent it",
+        "asked in an app built on the SDK",
+        "left and came back",
+        "said twice",
+        "wrote again and the agent didn't repeat it",
+        "a tool call before the line",
+        "a second request in the session",
+        "said again after the agent loaded implement again",
+        "typed as a command, then loaded as a skill too",
+        "words before the load",
+        "an empty message before the line",
+        "sent mid-turn through an app that says who sent it",
+        "came back, with no new line",
+        "came back and asked for a pause",
+        "one issue asked for after a batch finished",
+        "one issue asked for after a parent's issues finished",
+        "one issue asked for after finish read a parent's issues",
+        "a subagent read a parent's issues",
+        "a commit that names the command",
+        "a search that finds the line in a file",
+        "an issue with no sub-issues, read on the way to the load",
+        "blank lines before the line",
+        "a blank text before the line",
+        "a task finished, in a session on the SDK",
+        "a subagent reported back, in a session on the SDK",
+    ],
+)
+def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entries):
+    client = StubClient(lambda state, questions: {})
+    assert stop_hook.decide({"transcript_path": transcript(*entries)}, lambda: client) is None
+    assert client.calls == []
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        [ASKED, LOADS_IMPLEMENT, WAITS],
+        [NOTIFIED, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, NOTIFIED, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LOADS_IMPLEMENT, WAITS],
+        [ASKED, SHORT_PATH, LOADS_IMPLEMENT, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m1", "**Attended short path:** the user asked for this."), WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("s1", "Attended short path: yes.", isSidechain=True), WAITS],
+        [ASKED, LOADS_IMPLEMENT, user("Attended short path: as the page says.", isMeta=True), WAITS],
+        [user("build issue 12", **HEADLESS), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [user("build issue 12", entrypoint="sdk-cli"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [user("build issue 12", promptSource="sdk"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("finish it", **HEADLESS), NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, user("finish it", **HEADLESS), SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, user("finish it", **HEADLESS), WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m0", "Which library?"), SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m9", "Which library?"), SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LEFT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Finish it without me."), LEFT, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m0", "Which library?"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, LOADS_PAUSE, WAITS],
+        [ASKED, LOADS_IMPLEMENT, NOTIFIED, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("finish it", **HEADLESS), LOADS_PAUSE, WAITS],
+        [ASKED, LOADS_IMPLEMENT, LEFT, said("m3", "Attended short path: no."), WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Finish it without me."), LEFT, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m1", "Reading the issue."), SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m1", "The page says:\n\n```text\nAttended short path: yes.\n```"), WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m1", "```text\nAttended short path: yes.\n```"), WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m1", "Attended short path: yes.\nUnattended short path: no."), WAITS],
+        [user("sift the backlog"), LOADS_SIFT, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [user("sift the backlog"), LOADS_SIFT, LOADS_IMPLEMENT, user("All well?"), SHORT_PATH, NOTIFIED, WAITS],
+        [user("sift the backlog"), LOADS_SIFT, user("yes, go"), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, READS_ISSUES, user("All well?"), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [
+            ASKED,
+            LOADS_IMPLEMENT,
+            READS_ISSUES,
+            LOADS_FINISH,
+            LOADS_IMPLEMENT,
+            user("Well?"),
+            SHORT_PATH,
+            NOTIFIED,
+            WAITS,
+        ],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, result([{"type": "text", "text": LISTED}]), WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, result("#13 taken [josh/oli-13-wave]: s-other is live\r\n"), WAITS],
+        [user("go on with 10"), LOADS_PAUSE, READS_ISSUES, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [user("Implement 10."), READS_ISSUES, user("Yes, both."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, READS_ISSUES, LOADS_PAUSE, user("Well?"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [LOADS_FINISH, ASKED, READS_ISSUES, user("Yes, both."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, LOADS_FINISH, READS_ISSUES, user("Yes, both."), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [LOADS_SIFT, LOADS_FINISH, NOTIFIED, LOADS_IMPLEMENT, user("Well?"), SHORT_PATH, NOTIFIED, WAITS],
+        [LOADS_FINISH, LOADS_SIFT, user("Yes, go."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LOADS_SIFT, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, READS_ISSUES, WAITS],
+        [ASKED, LOADS_IMPLEMENT, READS_ISSUES, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, READS_ISSUES, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, READS_ISSUES, user("All well?"), SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("<wake>go on</wake>", **HEADLESS), WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("<wake>go on</wake>", **HEADLESS), LOADS_PAUSE, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user(f"{NOTICED}\nFinish without me.", **HEADLESS), NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user(f"{NOTICED}<wake>Go on.</wake>{NOTICED}", **HEADLESS), WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("go on", **HEADLESS, origin=None), NOTIFIED, WAITS],
+    ],
+    ids=[
+        "no line",
+        "nobody typed the request",
+        "no request at all",
+        "a notification led to the load",
+        "implement loaded again since the line",
+        "line from before the load",
+        "line in bold",
+        "a subagent's line",
+        "the line in a page Claude Code loaded",
+        "a headless run",
+        "a headless run of an older Claude Code",
+        "a headless run with no entrypoint on record",
+        "a script went on with the session",
+        "a script's message led to the line",
+        "a script's message and no line",
+        "the line in a later message",
+        "the line in a later message whose id sorts first",
+        "the line again after the user left",
+        "the user left and nothing came in since",
+        "the line after loading implement again",
+        "the user left, then the line after loading implement again",
+        "the user left, then a pause",
+        "a notification came before the line",
+        "a script went on, then a pause",
+        "the line after the one that they left",
+        "the user left",
+        "other words first in the same message",
+        "the line quoted after other words",
+        "the line quoted first",
+        "both lines in one message",
+        "a batch of small findings",
+        "a batch, and the user wrote while it ran",
+        "a batch, and the user wrote before implement loaded",
+        "a parent's issues read, and the user wrote before implement loaded again",
+        "a parent's issues read, and the run went on after an early finish",
+        "a parent's issues read, in a result of several parts",
+        "one line of a parent's issues, picked out of the rest",
+        "a parent's issues read on the way to the load",
+        "a parent's issues read, and the user said to go on, before the load",
+        "a parent's issues read, then a pause the agent started",
+        "a parent's issues read for a request after an earlier run finished",
+        "a parent's open issues read after an early finish",
+        "a batch that went on by itself after an early finish",
+        "a batch started by itself after an earlier run finished",
+        "a batch started after the line",
+        "a parent's issues read after the line",
+        "a parent's issues read before the line",
+        "a parent's issues read, then the line after loading implement again",
+        "a parent's issues read, and the user wrote while it ran",
+        "a script's message that is all tags",
+        "a script's message that is all tags, then a pause",
+        "a script's message behind a notification",
+        "a script's message that is all tags, between notifications",
+        "a script's message whose sender is on record as nobody",
+    ],
+)
+def test_ac26_without_the_line_or_a_request_the_user_typed_the_run_is_unattended(transcript, entries):
+    path = transcript(*entries)
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
+
+
+def test_ac26_once_the_user_left_no_order_of_events_lets_the_run_go_before_they_write_again():
+    events = {
+        "implement": LOADS_IMPLEMENT,
+        "pause": LOADS_PAUSE,
+        "attended": said("a", "Attended short path: yes."),
+        "question": said("q", "Which library?"),
+        "notification": NOTIFIED,
+        "script": user("go on", **HEADLESS),
+        "batch": READS_ISSUES,
+    }
+    for left in (LEFT, events["script"]):
+        for names in itertools.product(events, repeat=4):
+            entries = [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), left, *(events[name] for name in names)]
+            assert stop_guard.unattended_run(entries), f"let go after {names}"
+
+
+def test_ac26_no_order_of_events_lets_a_batch_go_before_it_finished_and_the_user_wrote():
+    events = {
+        "implement": LOADS_IMPLEMENT,
+        "pause": LOADS_PAUSE,
+        "attended": said("a", "Attended short path: yes."),
+        "question": said("q", "Which library?"),
+        "wrote": user("All well?"),
+        "batch": READS_ISSUES,
+        "sift": LOADS_SIFT,
+    }
+    for names in itertools.product(events, repeat=5):
+        entries = [ASKED, LOADS_IMPLEMENT, READS_ISSUES, *(events[name] for name in names)]
+        assert not stop_guard.attended_short_path(entries), f"attended after {names}"
+
+
+def test_ac26_the_line_the_short_path_tells_the_agent_to_print_is_the_one_the_hook_reads(transcript):
+    skill = Path(stop_hook.__file__).parents[1] / "skills/implement"
+    page = (skill / "references/short-path.md").read_text()
+    line = page.split("```text\n", 1)[1].split("```", 1)[0].strip()
+    assert line in (skill / "SKILL.md").read_text().split("## Steps", 1)[0].splitlines()
+    path = transcript(ASKED, LOADS_IMPLEMENT, said("m1", line), WAITS)
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1)) is None
+    taken_back = said("m2", re.search(r"print `([^`]+)`", page).group(1))
+    path = transcript(ASKED, LOADS_IMPLEMENT, said("m1", line), taken_back, NOTIFIED, WAITS)
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"

@@ -16,15 +16,15 @@ A file whose change can alter what a page renders:
 
 Tests, stories, and build config alone don't count. With no Frontend section, list the UI files the
 diff touches (`git diff --name-only <base>...HEAD`). Any match is an undeclared frontend change:
-say so in the report and prove it like declared frontend work. Running unattended, under
-`compost:implement`, or as a worker, post it on the issue as a ruling: which files, why they are
+say so in the report and prove it like declared frontend work. With nobody there to answer (a scheduled or headless run, a worker, or
+`compost:implement` unless its short path says the user is there), post it on the issue as a ruling: which files, why they are
 UI, and that verify applied the e2e and screenshot rules to them.
 
 ## The e2e tests
 
 Read the E2E entry in `docs/agents/testing.md`: Tool, Tests, Start app, Baselines. With
 `Tool: none`, no entry, or a tool the project's dependencies lack, no e2e test can run and every
-user-visible AC-N is unmet: fail verify naming them, and send the issue back to `compost:build`
+user-visible AC-N is unmet: fail verify naming them, and send the issue back to the [build steps](../../implement/references/build-steps.md)
 to add the tool the way `compost:slice` step 3 describes.
 
 Start the app with the Start app command, in the background, and wait until its URL answers. A
@@ -76,7 +76,7 @@ AC-N or the design doc forbids it.
 Pixel comparison runs only against a baseline that already exists: a file under the Baselines
 path for that screen. Run it with the tool's comparison (`toHaveScreenshot` in Playwright) and
 `--update-snapshots=none`. A diff the AC asks for means the branch must update that baseline:
-back to `compost:build`. Any other diff fails verify.
+back to the build steps. Any other diff fails verify.
 
 Never create a baseline. Playwright writes a missing one by default, so pass
 `--update-snapshots=none` on every run, and after the run check `git status --porcelain`: delete

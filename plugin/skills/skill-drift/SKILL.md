@@ -38,7 +38,8 @@ so a skill already fixed stops producing patterns from its old text.
 
 1. From the marketplace checkout, run
    `uv run ${CLAUDE_PLUGIN_ROOT}/scripts/skill_drift.py patterns`. It prints JSON: each pattern's
-   skill, kind (`deviated`, `missing_guidance`, `corrected`), owner, skill file, session count,
+   skill, kind (`deviated`, `missing_guidance`, `corrected`), owner (`repo`, `personal`, `third-party`, or `gone` for a
+   skill its plugin no longer ships), skill file, session count,
    `earlier_versions` (hits on the skill's text before its last change), and the hits with their
    `evidence`, `prompt`, and `transcript` path. With no patterns, report the `retired` and
    `unreadable` counts, then check that the mod could have run, because a quiet log and a dead
@@ -94,6 +95,8 @@ so a skill already fixed stops producing patterns from its old text.
      results as counts ("failed 1 of 1, then 0 of 1"): one trial each shows the edit can move the
      behaviour, not a rate. When the case passes on the current text, report it as not observed;
      the edit then rests on the hits alone. It stays a draft for the user to merge.
+   - `gone`: the plugin dropped the skill, so there is no text to fix. Say so in the digest, name the
+     page its steps moved to when the plugin's changelog gives one, and mark the hits.
    - Everything else (`personal` and `third-party` skills, instruction-file conflicts): write the
      proposed change, as exact text, in the digest. Never edit files outside the checkout, and
      never edit `CLAUDE.md` or `AGENTS.md` from a scheduled run.
@@ -125,7 +128,7 @@ message.
 
 ## Next moves
 
-- `compost:build` when a proposed fix is bigger than an edit to one skill's text: file it as an
+- `compost:implement` when a proposed fix is bigger than an edit to one skill's text: file it as an
   issue and build it.
 - `compost:turn` when a pattern shows compost's copy of a skill drifted because its upstream
   source already fixed the same thing.

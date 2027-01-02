@@ -60,5 +60,5 @@ Several structurally different variations of one screen, switchable in the brows
    the decision to the refined prompt marked `(prototype: <branch>)`.
 3. If a snippet pins the decision more precisely than prose (the reducer, the state machine, the
    schema), quote the decision-rich part in the spec, marked as from the prototype.
-4. Validated logic lifts into the real code during `compost:build`, rewritten to production
+4. Validated logic lifts into the real code during `compost:implement`, rewritten to production
    standards with its tests. The prototype's page and the losing UI variants stay on the branch.

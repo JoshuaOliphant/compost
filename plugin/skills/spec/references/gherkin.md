@@ -1,12 +1,12 @@
 # Gherkin feature files
 
 When the project runs a BDD suite, the acceptance criteria also become `.feature` files, so the
-spec runs as tests. Spec writes the feature files; `compost:build` writes the step definitions
+spec runs as tests. Spec writes the feature files; `compost:implement` writes the step definitions
 while it fits each criterion's test into the suite.
 
 Write feature files only when the project wants them: `docs/agents/testing.md` names a BDD runner,
 or one is already a dependency (pytest-bdd in `pyproject.toml`, `@cucumber/cucumber`, godog,
-cucumber-ruby). Otherwise the markdown criteria are the spec and build names tests after AC-N.
+cucumber-ruby). Otherwise the markdown criteria are the spec, and implement names tests after AC-N.
 
 ## Mapping
 

@@ -20,10 +20,10 @@ from casetools.backfill import default_ref
 from claude_config import config_dir, session_transcript
 from gate_record import Result
 from tracker import known_session
-from transcript import loads, typed, unattended
+from transcript import IMPLEMENT, SIFT, attended_short_path, loads, typed, unattended
 
 STATES = Path.home() / ".cache" / "compost" / "red-stop"
-RUNS = ("compost:implement", "compost:sift")
+RUNS = (IMPLEMENT, SIFT)
 SEND_BACKS = 3
 # The background tasks that are workers of a run. A shell or a monitor is not one: a dev server left running would
 # otherwise keep the red stop from ever checking.
@@ -222,6 +222,10 @@ def check(hook: dict, entries: list[dict], state: State) -> Verdict | None:
     start = run_start(entries)
     if start is None or not unattended(entries[start + 1 :]) or workers_running(hook):
         return None
+    # Once the run was sent back the line comes too late: a run can't print its way out of a red gate.
+    sent_back = state.run == start and state.sent_back
+    if attended_short_path(entries, since=start) and not sent_back:
+        return None
     place = None
     try:
         place = workplace(str(hook.get("session_id")), hook.get("cwd"), str(entries[start].get("timestamp")))
@@ -297,7 +301,8 @@ def send_back(result: Result, state: State) -> str:
     if result.slow:
         parts.append(f"Not run here, because they are slow: {', '.join(result.slow)}. compost:verify runs them.")
     record = (
-        "Keep the red stop record on the issue you are working, one comment for the whole run, and in the pull request's "
+        "Keep the red stop record on the issue you are working, one comment for the whole run (with no issue, in your "
+        "replies), and in the pull request's "
         f"Risk section once one is open, as compost:implement's references/red-stop.md says: sent back {state.sent_back} in total, failing now {', '.join(result.failed_names)}."
     )
     if state.in_a_row == SEND_BACKS:

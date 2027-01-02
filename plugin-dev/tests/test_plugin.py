@@ -44,6 +44,7 @@ SHIPPED = (
     "uv.lock",
 )
 SCRIPTS = PLUGIN_ROOT / "scripts"
+BUILD_STEPS = "implement/references/build-steps.md"
 # Imports of one script's entry module by another, each kept only until its issue moves the shared code into a package.
 SCRIPT_IMPORTS_TRACKED = {
     ("stop_guard.py", "jev.py"): "OLI-568",
@@ -161,7 +162,8 @@ def test_every_compost_reference_names_a_skill_workflow_or_agent():
         for name in REFERENCE.findall(path.read_text())
         if name not in names
     }
-    assert unknown == set()
+    # The changelog keeps the names of skills that have gone.
+    assert unknown == {("CHANGELOG.md", "build")}
 
 
 # A mod is a file whose `register` the hooks module imports; helpers and the module itself are not.
@@ -270,12 +272,11 @@ def test_implements_stop_list_opens_each_item_with_the_stop_hooks_allowed_stop_i
     ("skill", "step", "keeps", "rules"),
     [
         ("implement", "Set up the feature branch.", "keep the local commits", "rule on it"),
-        ("build", "Isolate the work.", "unpushed commits alone", "post a ruling"),
+        (BUILD_STEPS, "Isolate the work.", "unpushed commits alone", "post a ruling"),
     ],
 )
 def test_branching_skills_fast_forward_the_default_branch_and_rule_when_it_cannot(skill, step, keeps, rules):
-    text = " ".join((PLUGIN_ROOT / "skills" / skill / "SKILL.md").read_text().split())
-    rule = re.split(r" \d+\. \*\*", text.split(f"**{step}**", 1)[1], maxsplit=1)[0]
+    rule = step_text(skill, step)
     for phrase in (
         "git fetch origin",
         "git rev-list --count origin/<default>..",
@@ -435,7 +436,7 @@ def test_the_readiness_check_is_short_for_bounded_work_and_full_for_architectura
         (
             "skills/verify/references/proof-ladder.md",
             [
-                "Neither goes back to `compost:build`, and neither gets a fix loop",
+                "Neither goes back to the build steps, and neither gets a fix loop",
                 "delete it, or say what reaches it",
                 "mark the check unverified",
                 "is never `unreachable`",
@@ -470,21 +471,24 @@ def test_spec_and_verify_link_the_early_critique_and_the_outcomes_of_a_check_tha
     assert "rework ladder" in ask and "(references/early-critique.md)" in ask
     mapping = step_text("verify", "Map every acceptance criterion to a passing test.")
     assert "`unreachable` or `could_not_boot`" in mapping and "(references/proof-ladder.md)" in mapping
-    assert "never sent to build" in mapping and "a skip written into the test stays unmet" in mapping
+    assert "never sent back to the build steps" in mapping and "a skip written into the test stays unmet" in mapping
     report = step_text("verify", "Report the evidence.")
     assert "`unreachable` or `could_not_boot`" in report and "(references/stamp.md)" in report
     next_moves = " ".join((PLUGIN_ROOT / "skills" / "verify" / "SKILL.md").read_text().split()).split("## Next moves")[
         1
     ]
     assert (
-        "`compost:build` when an AC is unmet (an `unreachable` or `could_not_boot` one goes to the user)" in next_moves
+        "[build steps](../implement/references/build-steps.md) when an AC is unmet (an `unreachable` or `could_not_boot` one goes to the user)"
+        in next_moves
     )
     stamp = " ".join((PLUGIN_ROOT / "skills" / "verify" / "references" / "stamp.md").read_text().split())
-    assert '"6/7, 1 unreachable"' in stamp and "never go back to `compost:build`" in stamp
+    assert '"6/7, 1 unreachable"' in stamp and "never go back to the build steps" in stamp
 
 
 def step_text(skill, step):
-    text = " ".join((PLUGIN_ROOT / "skills" / skill / "SKILL.md").read_text().split())
+    """One numbered step of a skill, or of a page under skills/ named by its path."""
+    path = PLUGIN_ROOT / "skills" / (skill if skill.endswith(".md") else f"{skill}/SKILL.md")
+    text = " ".join(path.read_text().split())
     return re.split(r" \d+\. \*\*", text.split(f"**{step}**", 1)[1], maxsplit=1)[0]
 
 
@@ -492,7 +496,7 @@ def step_text(skill, step):
     ("skill", "step", "reports"),
     [
         ("verify", "Prove the one fact the change is safe because of.", "feature-map rows"),
-        ("build", "See every new or changed test fail for the right reason.", None),
+        (BUILD_STEPS, "See every new or changed test fail for the right reason.", None),
     ],
 )
 def test_live_checks_run_the_recorded_smoke_command_before_falling_back_to_run(skill, step, reports):
@@ -507,7 +511,7 @@ def test_live_checks_run_the_recorded_smoke_command_before_falling_back_to_run(s
     ("skill", "step", "phrases"),
     [
         pytest.param(
-            "build",
+            BUILD_STEPS,
             "Place each acceptance criterion.",
             ("property test", "round-trip", "invariant", "idempotent", "naive", "differential test", "oracle"),
             id="AC-1-build-names-property-and-differential-tests",
@@ -1493,3 +1497,140 @@ def test_the_limits_reference_names_every_line_the_script_records():
     section = text.split("## The Limits section", 1)[1]
     names = [gate_record.RED_STOP, *limits.LINES.values(), ready_setup.LIMIT]
     assert [name for name in names if f"\n{name}: <" not in section] == []
+
+
+def page_text(path):
+    return " ".join((PLUGIN_ROOT / "skills" / path).read_text().split())
+
+
+def test_ac24_the_build_steps_sit_inside_implement_with_their_own_pages_beside_them():
+    assert not (PLUGIN_ROOT / "skills" / "build").exists()
+    steps = (PLUGIN_ROOT / "skills" / BUILD_STEPS).read_text()
+    assert re.findall(r"^(\d+)\. \*\*(.+?)\*\*", steps, re.MULTILINE) == [
+        ("1", "Read the issue."),
+        ("2", "Isolate the work."),
+        ("3", "Survey the suite before writing any test."),
+        ("4", "Place each acceptance criterion."),
+        ("5", "Name the break each test catches."),
+        ("6", "Mock only at system boundaries, through injection."),
+        ("7", "See every new or changed test fail for the right reason."),
+        ("8", "Refactor inside the change."),
+        ("9", "Instrument new boundaries."),
+        ("10", "Mutate the code in your head."),
+        ("11", "Commit with the issue number."),
+    ]
+    for page in ("jev.md", "fitting-a-test-in.md", "smallest-change.md"):
+        assert f"]({page})" in steps
+    for path, step in (("implement", "Work the frontier."), ("implement/references/short-path.md", "Build")):
+        rule = step_text(path, step)
+        assert rule.index("build-steps.md") < rule.index("`compost:verify`")
+
+
+@pytest.mark.parametrize(
+    "request_words",
+    [
+        "build issue 12",
+        "work on this issue",
+        "pick up the next ticket",
+        "fix this and add tests",
+        "write the tests for this change",
+    ],
+)
+def test_ac25_implements_description_names_each_request_build_took(request_words):
+    """Whether Claude then loads implement takes a live session, which nothing here starts."""
+    assert f'"{request_words}"' in frontmatter(PLUGIN_ROOT / "skills" / "implement")["description"]
+
+
+def test_ac26_ac27_the_short_path_goes_to_the_end_and_asks_for_nothing_the_issue_lacks():
+    skill = page_text("implement/SKILL.md").split("## The short path", 1)[1].split("## Steps", 1)[0]
+    assert "One issue with its own criteria and no sub-issues, or a small change nobody filed" in skill
+    assert "needs no frontier, claims, lanes, workers or parent checklist, and no issue filed just to have one" in skill
+    assert "read it before you write a word" in skill and "(references/short-path.md) and follow it" in skill
+    path = page_text("implement/references/short-path.md")
+    order = ["(build-steps.md)", "load `compost:verify`", "**Review** by step 6", "load `compost:finish`"]
+    assert [path.index(part) for part in order] == sorted(path.index(part) for part in order)
+    for phrase in (
+        "When the user typed the request and didn't say to work without them",
+        "A missing contract, parent or checklist is no gap: write none and ask for none.",
+        "With no issue, pass the user's request, word for word, as the spec, and under it each AC-N you gave it",
+        "start it from `origin/<target>`: the integration branch the issue's parent names, else the default branch",
+        "`git branch -r --list 'origin/*' --contains <commit>`",
+        "With no issue, the AC table, the rulings, a red stop record and the review's comment go on the pull request it opens, or in your report when none will open",
+        "leave the issue open and its parent's checklist alone",
+        "Never take a file that may hold a secret",
+        "the base is that pull request's head before you began, and the request is the spec",
+    ):
+        assert phrase in path, f"the short path lacks {phrase!r}"
+    assert "With no issue, pass the user's request word for word as `spec`." in step_text(
+        "review", "Run the review workflow."
+    )
+    assert "If implement already put you on the branch for this work" in step_text(BUILD_STEPS, "Isolate the work.")
+    close = step_text("finish", "Open or update the pull request.")
+    assert "a `Closes` line for the one issue built, whatever its parent (none when there is no issue)" in close
+    assert "with no issue take the record this run kept" in close
+    assert 'git push origin "HEAD:refs/heads/$head"' in close, "a change to an open pull request goes to its branch"
+    assert (
+        "Tick the issue in its parent's checklist once it has merged, unless a `compost:implement` run on the whole parent"
+        in step_text("finish", "Capture what was learned.")
+    )
+    contract = page_text("implement/references/run-contract.md")
+    assert "On the short path there is no such gap" in contract and "the issue or its parent has a contract" in contract
+
+
+UNATTENDED = "`compost:implement` unless its short path says the user is there"
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "skills/verify/SKILL.md",
+        "skills/verify/references/frontend.md",
+        "skills/diagnose/SKILL.md",
+        "skills/setup/references/testing.md",
+        "../docs/agents/testing.md",
+    ],
+)
+def test_ac26_a_page_that_rules_instead_of_asking_leaves_out_a_short_path_whose_user_is_there(page):
+    text = " ".join((PLUGIN_ROOT / page).read_text().split())
+    assert UNATTENDED in text
+    assert not re.search(r"(?i)unattended,? \(?(under )?`?(compost:)?implement`?,", text)
+
+
+def test_ac28_a_worker_gets_the_build_steps_and_the_scripts_by_full_path_and_not_the_orchestrator():
+    brief = page_text("implement/references/task-brief.md")
+    how = brief.split("## How to work", 1)[1].split("## Report", 1)[0]
+    page = re.search(r"Read <compost's folder>/(\S+) before you write any code", how).group(1)
+    assert PLUGIN_ROOT / page == PLUGIN_ROOT / "skills" / BUILD_STEPS and (PLUGIN_ROOT / page).is_file()
+    assert "says ${CLAUDE_PLUGIN_ROOT}, put <compost's folder>" in how and "Don't load compost:implement" in how
+    steps = page_text(BUILD_STEPS)
+    assert "the folder three levels above the one this page is in" in steps
+    assert (PLUGIN_ROOT / "skills" / BUILD_STEPS).parents[3] == PLUGIN_ROOT
+    for script in re.findall(r"`([^`]*\b\w+\.py\b[^`]*)`", steps):
+        assert "${CLAUDE_PLUGIN_ROOT}/scripts/" in script, f"the build steps run {script!r} with no path"
+    assert "is the full path that implement's SKILL.md gives; write it out in every brief" in brief
+    assert "compost's folder is `${CLAUDE_PLUGIN_ROOT}`." in page_text("implement/SKILL.md")
+
+
+def test_ac29_nothing_outside_the_changelog_points_to_the_build_skill():
+    root = PLUGIN_ROOT.parent
+    gone = re.compile(
+        r"compost:build\b|skills/build\b|\.\./build/|\bbuild skill\b|`build`|- \*\*build\*\*|slice, build\b|\bbuild, verify\b",
+        re.IGNORECASE,
+    )
+    # Besides this file, only the test of a skill-drift hit from before it went has to name it.
+    kept = {"plugin-dev/tests/test_skill_drift.py", "plugin-dev/tests/test_plugin.py", "plugin/CHANGELOG.md"}
+    found = []
+    for name in run_git(root, "ls-files").splitlines():
+        if name in kept or not (root / name).is_file():
+            continue
+        text = (root / name).read_bytes().decode(errors="ignore")
+        found += [
+            f"{name}:{n}: {line.strip()[:120]}" for n, line in enumerate(text.splitlines(), 1) if gone.search(line)
+        ]
+    assert found == []
+
+
+def test_ac30_the_changelog_entry_that_removed_build_says_so_first():
+    entry = (PLUGIN_ROOT / "CHANGELOG.md").read_text().split("## [0.95.0]", 1)[1].split("\n## [", 1)[0]
+    first = next(line for line in entry.splitlines()[1:] if line.strip())
+    assert "`compost:build` is gone" in first and "`compost:implement` takes its requests" in first

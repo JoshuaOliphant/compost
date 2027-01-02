@@ -47,8 +47,8 @@ environment. If what is left can't show the bug, say so.
 
    If you cannot build one, don't guess at a cause or a fix. Say what you tried and ask for an
    environment that reproduces it, a redacted captured artifact (a log dump, HAR, or core dump), or
-   permission to add temporary instrumentation in production. Unattended (`compost:implement`, a
-   worker), post that request as a ruling comment on the issue, list it in the PR's Risk section,
+   permission to add temporary instrumentation in production. With nobody there to answer (a scheduled or headless run, a worker, or
+   `compost:implement` unless its short path says the user is there), post that request as a ruling comment on the issue, list it in the PR's Risk section,
    and carry on with the rest of the work; the user decides at `compost:finish`.
 
 3. **Find the origin.** Where the error surfaces is rarely where it starts: shrink the scenario one
@@ -81,7 +81,7 @@ environment. If what is left can't show the bug, say so.
    that red by mutating code or a fixture, diff against a pristine copy to prove the mutation landed.
    To find the neighbours, ask Jev first: run `find-test` with the repo and the bug as a criterion,
    "Given <the minimal repro>, When <the call>, Then <the correct result>"
-   ([jev](../build/references/jev.md), which lists the languages it reads). For another language, or
+   ([jev](../implement/references/jev.md), which lists the languages it reads). For another language, or
    on exit 3 or exit 2 with `no tests found`, say so in one line and grep the suite for the code under
    the fix. If no seam reaches the bug, that is the finding: note it and hand it to `compost:deepen`.
 

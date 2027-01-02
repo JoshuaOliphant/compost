@@ -246,13 +246,13 @@ test("a skill a subagent loads is judged against that subagent's turn, never the
   world.agents['agent-7'] = WORKER_TURN
   const load = skillTool(on)
   await $.session.start(START)
-  await load($, 'compost:build', 'compost:build', 'agent-7')
+  await load($, 'compost:verify', 'compost:verify', 'agent-7')
   await $.turn.complete(ENDED)
   expect(world.asked.length).toBe(0)
   await $.turn.complete({ ...(ENDED as object), turnId: 'worker-turn', agentId: 'agent-7' } as never)
-  expect(world.asked.map(a => (a.state.skill as { name: string }).name)).toEqual(['compost:build'])
+  expect(world.asked.map(a => (a.state.skill as { name: string }).name)).toEqual(['compost:verify'])
   expect(String(world.asked[0]!.state.turn)).toContain('USER: You are a lane worker')
-  expect(logged(world)).toMatchObject([{ skill: 'compost:build', kind: 'deviated', turn: 'worker-turn' }])
+  expect(logged(world)).toMatchObject([{ skill: 'compost:verify', kind: 'deviated', turn: 'worker-turn' }])
   await $.prompt.submit({ text: 'no, that is wrong', origin: TYPED } as never)
   expect(world.asked.length).toBe(1)
 })
@@ -262,21 +262,21 @@ test('a worker that asks for a skill by its short name has the load filed under 
   world.agents['agent-7'] = WORKER_TURN
   const load = skillTool(on)
   await $.session.start(START)
-  await load($, '/build', 'compost:build', 'agent-7')
+  await load($, '/verify', 'compost:verify', 'agent-7')
   await $.turn.complete(ENDED)
   expect(world.asked.length).toBe(0)
   await $.turn.complete({ ...(ENDED as object), turnId: 'worker-turn', agentId: 'agent-7' } as never)
-  expect(logged(world)).toMatchObject([{ skill: 'compost:build', kind: 'deviated', turn: 'worker-turn' }])
+  expect(logged(world)).toMatchObject([{ skill: 'compost:verify', kind: 'deviated', turn: 'worker-turn' }])
 })
 
 test("a skill the main loop loads through the Skill tool gets the user's next message checked for a correction", async ($, on) => {
   const world = engine(on, { corrected: 0.88 })
   const load = skillTool(on)
   await $.session.start(START)
-  await load($, 'compost:build', 'compost:build')
+  await load($, 'compost:verify', 'compost:verify')
   await $.turn.complete(ENDED)
   await $.prompt.submit({ text: 'no, you skipped the worktree', origin: TYPED } as never)
-  expect(logged(world)).toMatchObject([{ skill: 'compost:build', kind: 'corrected', turn: 'turn-1' }])
+  expect(logged(world)).toMatchObject([{ skill: 'compost:verify', kind: 'corrected', turn: 'turn-1' }])
 })
 
 test('a refused Skill call leaves nothing waiting, so a later typed skill still goes to the main loop', async ($, on) => {
@@ -294,7 +294,7 @@ test("a subagent whose transcript the session can't read is skipped", async ($, 
   world.agents['agent-7'] = 'deny'
   const load = skillTool(on)
   await $.session.start(START)
-  await load($, 'compost:build', 'compost:build', 'agent-7')
+  await load($, 'compost:verify', 'compost:verify', 'agent-7')
   await $.turn.complete({ ...(ENDED as object), agentId: 'agent-7' } as never)
   expect(world.asked.length).toBe(0)
 })
@@ -320,20 +320,20 @@ test("a correction check and the next turn's judgment that overlap both keep the
   await $.skill.prompt({ skill: 'compost:verify', text: 'steps' })
   await $.turn.complete(ENDED)
   const before = logged(world).length
-  await $.skill.prompt({ skill: 'compost:build', text: 'build steps' })
+  await $.skill.prompt({ skill: 'compost:implement', text: 'implement steps' })
   await Promise.all([
     $.prompt.submit({ text: 'no, the gates never ran', origin: TYPED } as never),
     $.turn.complete({ ...(ENDED as object), turnId: 'turn-2' } as never),
   ])
   const added = logged(world).slice(before).map(hit => `${hit.skill}:${hit.kind}`)
-  expect(added.sort()).toEqual(['compost:build:deviated', 'compost:verify:corrected'])
+  expect(added.sort()).toEqual(['compost:implement:deviated', 'compost:verify:corrected'])
 })
 
 test('hits append to the session file without a toast and carry the skill version', async ($, on) => {
   const world = engine(on, { deviated: 0.9 })
   await $.session.start(START)
   for (const [turnId, text] of [['turn-1', 'steps'], ['turn-2', 'steps'], ['turn-3', 'steps, revised']] as const) {
-    await $.skill.prompt({ skill: 'compost:build', text })
+    await $.skill.prompt({ skill: 'compost:implement', text })
     await $.turn.complete({ ...(ENDED as object), turnId } as never)
   }
   const hits = logged(world)
@@ -346,10 +346,10 @@ test('hits append to the session file without a toast and carry the skill versio
 
 test("/drift prints skill_drift.py's summary of the log, so it shows the hits compost:skill-drift counts open", async ($, on) => {
   const world = engine(on, {})
-  world.drift = { exitCode: 0, stdout: 'compost:build  deviated×2 sessions (pattern)\n', stderr: '' }
+  world.drift = { exitCode: 0, stdout: 'compost:implement  deviated×2 sessions (pattern)\n', stderr: '' }
   await $.session.start(START)
   const shown = await $.command.run({ command: 'drift', args: '' } as never)
-  expect((shown as { text: string }).text).toBe('compost:build  deviated×2 sessions (pattern)')
+  expect((shown as { text: string }).text).toBe('compost:implement  deviated×2 sessions (pattern)')
   expect(world.ran).toHaveLength(1)
   expect(world.ran[0]).toEqual([
     'uv',

@@ -1,32 +1,33 @@
----
-name: build
-description: 'Implements one unblocked issue in a worktree and fits its tests into the suite that already exists. Use when the user says "build #12", "work on this issue", "pick up the next ticket", "fix this and add tests", or "write the tests for this change", or when compost:implement hands over an issue.'
-license: MIT
----
+# Build steps
 
-# Build
-
-Take one unblocked issue from the tracker to a committed change whose acceptance criteria are
-each proven by a test. The tests go into the suite that is already there. What this skill keeps
+How one issue, or one small change nobody filed, gets to a commit whose acceptance criteria are
+each proven by a test. `compost:implement` reads this before it writes any code, and a lane's worker
+reads it from its brief. The tests go into the suite that is already there. What these steps keep
 from test-driven development is one property: no test counts until you have seen it fail for the
 right reason.
+
+`${CLAUDE_PLUGIN_ROOT}`, here and in the pages beside this one, is compost's own folder. Claude Code
+fills it in only inside a skill's own text, so put the full path in its place: the folder three levels
+above the one this page is in.
 
 ## Steps
 
 1. **Read the issue.** Find the tracker in `docs/agents/issue-tracker.md`. If that file is missing,
    run `compost:setup` now, then continue; a GitHub one without the fork check takes it from
-   [setup's GitHub reference](../setup/references/issue-tracker-github.md). Read the acceptance
+   [setup's GitHub reference](../../setup/references/issue-tracker-github.md). Read the acceptance
    criteria (AC-N), the Files and Interfaces blocks, and the "Blocked by" links. A blocker is done
-   when it is closed or ticked on the parent's checklist (as `compost:implement` step 2 defines it),
+   when it is closed or ticked on the parent's checklist ([frontier states](frontier.md)),
    or reviewed and landed on the feature branch you start from; if one is not, pick another issue
-   or report the block. Read `CONTEXT.md` and any ADR in `docs/adr/` that touches the area, so names
+   or report the block. With no issue, the request is the spec: give each behavior it asks for an
+   AC-N of your own, and what the steps below post on the issue waits for the pull request. Read
+   `CONTEXT.md` and any ADR in `docs/adr/` that touches the area, so names
    in code and tests match the domain's words. When the issue touches a package, SDK, CLI, or
    service you did not write, read its current docs for the installed version first
-   ([read the docs](../../canon/read-the-docs.md)). If `docs/agents/observability.md` is missing,
+   ([read the docs](../../../canon/read-the-docs.md)). If `docs/agents/observability.md` is missing,
    run `compost:setup`'s observability step now.
 
-2. **Isolate the work.** If you are already in a linked worktree (not the main checkout or a
-   submodule), work there. Otherwise create one without asking, branched from the current HEAD:
+2. **Isolate the work.** If implement already put you on the branch for this work, or you are already in
+   a linked worktree (not the main checkout or a submodule), work there. Otherwise create one without asking, branched from the current HEAD:
    `git worktree add .worktrees/<issue>-<slug> -b <issue>-<slug> HEAD`, once
    `git check-ignore -q .worktrees/` confirms the directory is ignored. When HEAD is the default
    branch, run `git fetch origin` first. If it has commits origin lacks
@@ -58,7 +59,7 @@ right reason.
    ```
 
    `extend` names the test that already covers the criterion; `add-beside` names the one to write
-   next to. Read the named test before you act on it. [Jev](references/jev.md) has the full output
+   next to. Read the named test before you act on it. [Jev](jev.md) has the full output
    and the languages it reads. For a suite in another language, skip find-test here and
    duplicate-test in step 11 and say so in one line. On exit 3 (Jev is unavailable) or exit 2 with
    `no tests found`, place the criterion from your survey and say so in your report.
@@ -82,27 +83,27 @@ right reason.
    and delete it. Give each case an id that names the behavior, such as
    `id="expired-at-exact-instant"` in pytest or a `t.Run` name in Go (mapped as `TestX/case`), so
    `compost:verify` can map AC-N to a node id. See
-   [fitting a test in](references/fitting-a-test-in.md) for a worked before and after.
+   [fitting a test in](fitting-a-test-in.md) for a worked before and after.
 
 5. **Name the break each test catches.** Say which production change would make the test fail. If
    you cannot name one, or only a deliberate decision could fail it (a constant's value, exact
    wording, private structure), redesign it around a behavior. Take the expected value from the
    spec, a literal, or a worked example, never from the code under test, its output, or its
    helpers: that expectation passes no matter what the code does. Test at your code's
-   [seams](../../canon/seams.md), not the framework's.
+   [seams](../../../canon/seams.md), not the framework's.
 
 6. **Mock only at system boundaries, through injection.** Mock what is across the network or not
    deterministic (another service, time, randomness), passed in as a parameter or fixture. Run
    databases and the filesystem for real or with a local stand-in, and never mock your own modules,
    even where a shared fixture does: replace the outside call underneath instead
-   ([dependency categories](../deepen/references/dependency-categories.md)). A fake takes its whole
+   ([dependency categories](../../deepen/references/dependency-categories.md)). A fake takes its whole
    shape and what it returns, raises, or writes from an independent source (a recorded response, the
    dependency's docs or types, a contract test), never from what the code under test expects: a mock
    that does what the real dependency never would passes against behaviour that doesn't exist.
 
 7. **See every new or changed test fail for the right reason.** Whether you write the test or
    the code first is your call; write the code by the first rung of the
-   [smallest change](references/smallest-change.md) that works. Before the change counts, each new or
+   [smallest change](smallest-change.md) that works. Before the change counts, each new or
    changed test must have run red against code without the change, failing on its assertion with the
    message you expected, not on an import error or a typo. If you wrote the code first, undo the
    production edit in the working tree, run the test, watch it fail, and reapply. A loosened
@@ -115,10 +116,10 @@ right reason.
 8. **Refactor inside the change.** Leave the code you touched clean. Replace rather than deprecate:
    the old path and its callers go in the same commit, with no compatibility shim, `_old` twin, or
    flag keeping them alive. A wide mechanical rename that cannot land at once belongs to
-   `compost:slice` as an [expand-contract](../../canon/expand-contract.md) sequence. An outcome or
+   `compost:slice` as an [expand-contract](../../../canon/expand-contract.md) sequence. An outcome or
    a state the change adds that other code reads gets a type where it is decided (an enum, a
    dataclass or a union), not a string each reader parses again
-   ([boundary discipline](../../canon/boundary-discipline.md)).
+   ([boundary discipline](../../../canon/boundary-discipline.md)).
 
 9. **Instrument new boundaries.** When `docs/agents/observability.md` records a stack and the
    change adds a boundary (a request handler, an external call, a job or queue consumer, an agent
@@ -133,7 +134,7 @@ right reason.
     nothing catches with a case in an existing table or test, following step 4 again. A mutant that
     fails to build is not a kill: rewrite it so it builds. When `docs/agents/testing.md` records a
     mutation tool, run it on the diff to catch what you missed
-    ([mutation testing](../verify/references/mutation.md)).
+    ([mutation testing](../../verify/references/mutation.md)).
 
 11. **Commit with the issue number.** Before committing, ask Jev whether a new or changed test
     re-covers an existing one, even when you added a single test: run
@@ -141,8 +142,8 @@ right reason.
     and fold every `fold into <test>` into that test as step 4 says. When it can't judge a new test
     (exit 3, a test missing from its `tests`, a language it doesn't read), compare that test against
     its neighbours yourself and say so in your report. When `docs/agents/testing.md` records
-    mutation testing for Python, also collect per-test coverage as `compost:thin` does and run
-    `thin.py matrix --tests <new node ids>`, then `thin.py verdict`. Take each test the verdict
+    mutation testing for Python, also run steps 2 and 3 of `compost:thin` as its page writes them, with
+    `--tests <new node ids>` in place of `--only`. Take each test the verdict
     flags through step 5 of that skill, a break by hand of the behavior only it seems to pin, and
     fold it when that confirms another test catches the break.
 

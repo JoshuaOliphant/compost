@@ -105,7 +105,7 @@ fixing files nothing and says so in one line.
 
 ## Next moves
 
-- `compost:build` when a filed candidate is small and worth doing now.
+- `compost:implement` when a filed candidate is small and worth doing now.
 - `compost:spec` when several candidates add up to one change to how the repo works.
 - `compost:skill-drift` when a candidate is a compost skill saying the wrong thing.
 - `compost:prune` when a candidate is a doc that drifted from the code.
