@@ -47,8 +47,8 @@ environment. If what is left can't show the bug, say so.
 
    If you cannot build one, don't guess at a cause or a fix. Say what you tried and ask for an
    environment that reproduces it, a redacted captured artifact (a log dump, HAR, or core dump), or
-   permission to add temporary instrumentation in production. Unattended (under `compost:implement` unless its short path says the user is there,
-   or as a worker), post that request as a ruling comment on the issue, list it in the PR's Risk section,
+   permission to add temporary instrumentation in production. With nobody there to answer (a scheduled or headless run, a worker, or
+   `compost:implement` unless its short path says the user is there), post that request as a ruling comment on the issue, list it in the PR's Risk section,
    and carry on with the rest of the work; the user decides at `compost:finish`.
 
 3. **Find the origin.** Where the error surfaces is rarely where it starts: shrink the scenario one

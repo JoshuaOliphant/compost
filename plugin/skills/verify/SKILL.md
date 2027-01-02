@@ -41,8 +41,8 @@ the fact the change is safe because of.
    ```
 
    It lists each gate change as JSON (exit 1 when any): a changed gate file, an added weakener,
-   a test file left with fewer assertions, a removed test, or a changed permission rule or hook. Rule on each: why the check changed and why that is sound. Unattended
-   (under `compost:implement` unless its short path says the user is there, or as a worker), post them as one ruling comment and continue; `compost:finish` lists
+   a test file left with fewer assertions, a removed test, or a changed permission rule or hook. Rule on each: why the check changed and why that is sound. With nobody there to answer
+   (a scheduled or headless run, a worker, or `compost:implement` unless its short path says the user is there), post them as one ruling comment and continue; `compost:finish` lists
    them under Risk.
 
 2. **Run the verify command, and any gate it leaves out, fresh.** Run them in this worktree now. After a gate change, run the base's gates on this tree too;
@@ -65,8 +65,8 @@ the fact the change is safe because of.
    - Covering it would take a test that proves nothing (asserting a constant, re-testing the
      framework, a `__main__` guard): stop and bring the user the file and line numbers, with a
      proposed exclusion in the stack's own form ([coverage by stack](references/coverage.md)) or a
-     lower threshold. Do not pad the suite to reach the number. Unattended
-     (under `compost:implement` unless its short path says the user is there, or as a worker), post the proposal as a ruling comment
+     lower threshold. Do not pad the suite to reach the number. With nobody there to answer
+     (a scheduled or headless run, a worker, or `compost:implement` unless its short path says the user is there), post the proposal as a ruling comment
      on the issue, list it in the PR's Risk section, and continue; the user decides at
      `compost:finish`.
 

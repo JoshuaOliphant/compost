@@ -19,16 +19,21 @@ blocked. Everything happens in this session. Step numbers are implement's own.
    contract. A missing contract, parent or checklist is no gap: write none and ask for none. An
    architectural issue still needs its approval. Tag each comment you post as step 2 says.
 3. **Branch** by step 3, named for the issue or the change. A change to an open pull request goes on
-   that pull request's branch. Work that is already in this checkout, uncommitted, gets its branch here,
-   from HEAD: a new worktree wouldn't have it. Commit it as it stands before anything else, because it is
-   the user's only copy and the build steps undo code to see a test fail.
+   that pull request's branch. When the work asked about is itself in this checkout, uncommitted, a new
+   worktree wouldn't have it, so branch here. When HEAD has commits `origin/<default>` lacks, branch with
+   `git switch -c <branch> origin/<default>`; if git refuses because the changes don't carry over, branch
+   from HEAD and say in a ruling which earlier commits come along. Commit that work first, as it stands:
+   it is the user's only copy, and the build steps undo code to see a test fail. Read
+   `git status --porcelain -uall` before you do. Leave out every file that isn't part of the work, and
+   anything that may hold a secret, and name those files in your reply.
 4. **Build** by the [build steps](build-steps.md). Commit the version bump step 5 describes when the repo
    wants one. Then load `compost:verify`.
 5. **Review** by step 6, its rounds of fixes included, over the whole branch, with the merge-base with the
    default branch as the base. This stands in for step 10's review. With no issue, pass the user's request,
    word for word, as the spec. For a change to an open pull request, the base is that pull request's head
-   before you began, and the request is the spec even when the pull request has an issue. Commits that were
-   there before and that no round has read get their own round, against that pull request's issue or Goal.
+   before you began, and the request is the spec even when the pull request has an issue. Earlier commits there that no
+   round has read go first, in a round of their own against that pull request's issue or Goal, which
+   doesn't count toward step 6's three.
 6. **Finish.** Comment on the issue as step 7 says, and leave the issue open and its parent's checklist
    alone: the pull request closes the issue when it merges, and `compost:finish` ticks it then. Push and
    load `compost:finish`. With no issue, the AC table, the rulings, a red stop record and the review's

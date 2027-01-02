@@ -28,7 +28,7 @@ Step 1 keeps to it before any worker branches, in this order.
    the readiness record with each item you filled ticked and ending `(assumed)`. A parent with no
    Run contract section is one such gap: assume implement's fixed stop list, no prerequisites, and
    no departures, and print the fixed list as the block. On the short path there is no such gap: skip
-   this record, and print the block only when the issue has a contract. Stop before the first build only when a gap is on the Stops list, such as a
+   this record, and print the block only when the issue or its parent has a contract. Stop before the first build only when a gap is on the Stops list, such as a
    prerequisite only a person can supply; any other gap stays a ruling and the run goes on.
 3. **Check the prerequisites.** Run each prerequisite's check before any worker branches. A
    prerequisite marked unconfirmed, or one whose check fails now, stops the run there: name the

@@ -11,7 +11,8 @@ list (resuming loads implement again, which starts a new run). A turn answering 
 user typed may wait on them. So may a [short path](short-path.md) whose user is there: a
 line of your own that starts `Attended short path:`, printed since implement last loaded, turns the guard
 and the red stop off for that run, until a line that starts `Unattended short path:` turns them back on.
-It comes too late once the red stop has sent the run back. It counts only when the message that led to the load was the user's; a `claude -p` prompt is not. The hook
+Once the red stop has sent the run back, the line no longer turns the red stop off. It counts only when the message that led to the load was the user's; a `claude -p` prompt is not,
+and one that comes later takes the line back. The hook
 can't tell a scheduled task whose app sends the prompt as if you typed it, or a run of many issues, so
 never print it there. When `compost:finish` loads mid-run (the user asked for the PR
 early), load `compost:implement` again before you go on, or the rest of the run is unguarded. The

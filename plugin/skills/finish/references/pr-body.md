@@ -61,7 +61,7 @@ Closes #<parent>, closes #<sub-issue>, closes #<sub-issue>
 verify and review covered, for the reader and for the ready check. Nobody writes or edits it by hand.
 
 The `Closes` line names the parent issue and every sub-issue, so the merge closes all of them;
-a short path closes its one issue and never that issue's parent, and work with no issue has no such line.
+a branch that built one issue closes that issue and never its parent, and work with no issue has no such line.
 Keep it when editing a body `compost:implement` already wrote.
 
 Leave a section empty with "None." rather than deleting it, so a reviewer knows it was

@@ -105,11 +105,11 @@ def owner(skill: str, claude_dir: Path, repo: Path) -> tuple[str, str | None]:
         return "personal", str((claude_dir / "skills" / skill / "SKILL.md").resolve())
     plugin, name = skill.split(":", 1)
     for root in (repo / "plugins" / plugin, repo / "plugin"):  # a marketplace repo, or a one-plugin repo
-        in_repo = root / "skills" / name / "SKILL.md"
-        if in_repo.exists() and plugin_name(root) in (plugin, None):
-            return "repo", str(in_repo.relative_to(repo))
-        if root.is_dir() and plugin_name(root) == plugin and not claude_config.ships(root, name):
-            return "gone", None
+        if root.is_dir() and plugin_name(root) in (plugin, None):
+            if page := claude_config.shipped(root, name):
+                return "repo", str(page.relative_to(repo))
+            if plugin_name(root):
+                return "gone", None
     return "third-party", None
 
 

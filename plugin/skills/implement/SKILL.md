@@ -120,7 +120,7 @@ hold, and the line to print first when the user is there.
    merged, apply any AC-table row retirements it reports (`compost:verify` step 5), and refresh
    the committed AC-table cache if the verify command keeps one. Merge its branch into the feature
    branch with `--no-ff`, then run the suite on the feature branch. A red suite after a merge goes to `compost:diagnose`. When the repo's instructions want a
-   version bump for a changed package, commit it right after the first landing, before the first
+   version bump or changelog entry for a changed package, commit it right after the first landing, before the first
    push, so the PR's checks are green from its first run, and again after any later landing that
    first changes another package; lanes leave versions alone. Push the branch after every landing.
    After the first, when step 3 calls for a PR, open a draft PR whose body closes the parent and

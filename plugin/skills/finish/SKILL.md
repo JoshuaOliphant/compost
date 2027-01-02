@@ -96,8 +96,8 @@ yours to do without asking.
    gate change `compost:verify` found (an edit the branch makes to its own checks) with its
    ruling. Read the comments of every issue in the work for one headed `## Red stop record`, or with no issue take the record this run kept, and state
    each under Risk: how many times the run was sent back, whether it gave up, and the gates that were
-   failing. List there too every change a ruling says a lock refused, for the user to make. End the body with a `Closes` line for the one issue of a short path, whatever its parent (none when there is no issue), or for
-   the parent and every sub-issue (`Closes #12, closes #13, closes #14`), keeping any the PR
+   failing. List there too every change a ruling says a lock refused, for the user to make. End the body with a `Closes` line for the one issue built, whatever its parent (none when there is no issue), or after a run on
+   the whole parent for it and every sub-issue (`Closes #12, closes #13, closes #14`), keeping any the PR
    already has; leave out `ready-for-human` sub-issues and any another session holds
    (`compost:implement` step 2's taken), and the parent while any of those is open. Use the
    [PR body template](references/pr-body.md) and the **Pull requests** commands in

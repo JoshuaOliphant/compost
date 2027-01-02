@@ -117,13 +117,15 @@ def implement_loads(transcript: list[dict]) -> list[int]:
 def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
     """Whether the latest implement load, at or after entry `since`, started a short path that said the user is there.
 
-    It counts only when the last message before the load, or the load itself, came from the user: a `claude -p` run has
-    nobody to be there."""
+    It counts only when the last message before the load, or the load itself, came from the user, and the user's latest
+    message didn't come through `claude -p`, which has nobody to be there."""
     starts = implement_loads(transcript)
     if not starts or starts[-1] < since:
         return False
     asked = next((entry for entry in reversed(transcript[: starts[-1] + 1]) if prompt(entry)), None)
-    if asked is None or not typed(asked) or headless(asked):
+    if asked is None or not typed(asked):
+        return False
+    if headless([asked, *(entry for entry in transcript[starts[-1] + 1 :] if typed(entry))][-1]):
         return False
     lines = [
         line for entry in transcript[starts[-1] + 1 :] for text in said(entry) for line in SHORT_PATH.findall(text)
@@ -132,10 +134,11 @@ def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
 
 
 def headless(entry: dict) -> bool:
-    """Whether a prompt came in through `claude -p` or the Agent SDK with no record that a person sent it."""
+    """Whether a prompt came in through `claude -p` or the Agent SDK with no record that a person sent it.
+    The entrypoint decides when there is one, since an app a person types in can be built on the SDK."""
     if "origin" in (queued_message(entry) or entry):
         return False
-    return entry.get("promptSource") == "sdk" or str(entry.get("entrypoint")).startswith("sdk-")
+    return str(entry.get("entrypoint") or entry.get("promptSource")).startswith("sdk")
 
 
 def said(entry: dict) -> list[str]:

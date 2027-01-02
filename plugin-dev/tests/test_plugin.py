@@ -1555,7 +1555,7 @@ def test_ac26_ac27_the_short_path_goes_to_the_end_and_asks_for_nothing_the_issue
         "With no issue, pass the user's request, word for word, as the spec.",
         "With no issue, the AC table, the rulings, a red stop record and the review's comment go on the pull request it opens.",
         "leave the issue open and its parent's checklist alone",
-        "Commit it as it stands before anything else",
+        "Leave out every file that isn't part of the work, and anything that may hold a secret",
         "the base is that pull request's head before you began, and the request is the spec",
     ):
         assert phrase in path, f"the short path lacks {phrase!r}"
@@ -1564,15 +1564,14 @@ def test_ac26_ac27_the_short_path_goes_to_the_end_and_asks_for_nothing_the_issue
     )
     assert "If implement already put you on the branch for this work" in step_text(BUILD_STEPS, "Isolate the work.")
     close = step_text("finish", "Open or update the pull request.")
-    assert (
-        "a `Closes` line for the one issue of a short path, whatever its parent (none when there is no issue)" in close
-    )
+    assert "a `Closes` line for the one issue built, whatever its parent (none when there is no issue)" in close
     assert "with no issue take the record this run kept" in close
     assert (
         "Tick the issue in its parent's checklist once it has merged, unless a `compost:implement` run on the whole parent"
         in step_text("finish", "Capture what was learned.")
     )
-    assert "On the short path there is no such gap" in page_text("implement/references/run-contract.md")
+    contract = page_text("implement/references/run-contract.md")
+    assert "On the short path there is no such gap" in contract and "the issue or its parent has a contract" in contract
 
 
 UNATTENDED = "`compost:implement` unless its short path says the user is there"

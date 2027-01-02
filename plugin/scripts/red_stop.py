@@ -301,7 +301,8 @@ def send_back(result: Result, state: State) -> str:
     if result.slow:
         parts.append(f"Not run here, because they are slow: {', '.join(result.slow)}. compost:verify runs them.")
     record = (
-        "Keep the red stop record on the issue you are working, one comment for the whole run, and in the pull request's "
+        "Keep the red stop record on the issue you are working, one comment for the whole run (with no issue, in your "
+        "replies), and in the pull request's "
         f"Risk section once one is open, as compost:implement's references/red-stop.md says: sent back {state.sent_back} in total, failing now {', '.join(result.failed_names)}."
     )
     if state.in_a_row == SEND_BACKS:

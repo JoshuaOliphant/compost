@@ -142,8 +142,8 @@ above the one this page is in.
     and fold every `fold into <test>` into that test as step 4 says. When it can't judge a new test
     (exit 3, a test missing from its `tests`, a language it doesn't read), compare that test against
     its neighbours yourself and say so in your report. When `docs/agents/testing.md` records
-    mutation testing for Python, also collect per-test coverage as `compost:thin` does and run
-    `${CLAUDE_PLUGIN_ROOT}/scripts/thin.py matrix --tests <new node ids>`, then its `verdict`. Take each test the verdict
+    mutation testing for Python, also run steps 2 and 3 of `compost:thin` as its page writes them, with
+    `--tests <new node ids>` in place of `--only`. Take each test the verdict
     flags through step 5 of that skill, a break by hand of the behavior only it seems to pin, and
     fold it when that confirms another test catches the break.
 

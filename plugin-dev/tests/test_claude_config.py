@@ -99,6 +99,8 @@ def test_skill_active_reads_plugin_skills_and_personal_skills(name, active):
         (["with-other-name"], "compost:ship", False),
         (["one-skill-plugin"], "compost:compost", False),
         (["with-page"], "compost:ship", True),
+        (["with-agent"], "compost:ship", True),
+        (["with-example"], "compost:ship", True),
         (["never-there"], "compost:ship", False),
         (["with-implement", None], "compost:ship", False),
         (["with-implement"], "other:ship", False),
@@ -113,6 +115,8 @@ def test_skill_active_reads_plugin_skills_and_personal_skills(name, active):
         "its folder has another name",
         "the plugin is one skill at its root",
         "only a page of another skill has its name",
+        "only an agent has its name",
+        "only an example in another skill has its name",
         "an install that isn't on this disk says nothing",
         "one of two installs names no folder",
         "a plugin that isn't installed",
@@ -129,6 +133,8 @@ def test_a_plugin_skill_is_gone_when_every_install_was_read_and_none_ships_it(tm
         "one-skill-plugin/SKILL.md": "",
         "with-page/skills/setup/SKILL.md": "",
         "with-page/skills/setup/references/ship.md": "",
+        "with-agent/agents/ship.md": "",
+        "with-example/skills/setup/SKILL.md": "---\nname: setup\n---\n\n```yaml\nname: ship\n```\n",
     }.items():
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / path).write_text(text)

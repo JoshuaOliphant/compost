@@ -234,24 +234,31 @@ class Config:
             if install.get("enabled") and plugin_name(install["id"]) == plugin
         ]
         read = all(root.is_absolute() and root.is_dir() for root in roots)
-        return bool(roots) and read and not any(ships(root, skill) for root in roots)
+        return bool(roots) and read and not any(shipped(root, skill) for root in roots)
 
 
-def ships(root: Path, skill: str) -> bool:
-    """Whether the plugin in `root` has `skill`, wherever its manifest puts skills and commands. A skill goes by its
+def shipped(root: Path, skill: str) -> Path | None:
+    """The page of `skill` in the plugin at `root`, wherever its manifest puts skills and commands. A skill goes by its
     folder's name or its own; a command in a folder by `folder:name`. A plugin that is one skill at its root has
     whatever it is asked about, since nothing there gives the skill's name for sure."""
     name = skill.split(":")[-1]
-    pages = list(root.rglob("SKILL.md"))
+    pages = sorted(root.rglob("SKILL.md"))
     folders = {page.parent for page in pages}
-    if root in folders or name in {folder.name for folder in folders}:
-        return True
-    if any(
-        re.search(rf"""^name:\s*["']?{re.escape(name)}["']?\s*$""", page.read_text(errors="replace"), re.MULTILINE)
-        for page in pages
-    ):
-        return True
-    return any(not folders & set(path.parents) for path in root.rglob(f"{name}.md"))
+    found = [page for page in pages if page.parent.name == name]
+    found += [page for page in pages if own_name(page) == name]
+    found += [
+        path
+        for path in sorted(root.rglob(f"{name}.md"))
+        if not folders & set(path.parents) and path.relative_to(root).parts[0] != "agents"
+    ]
+    return next(iter(found + [page for page in pages if page.parent == root]), None)
+
+
+def own_name(page: Path) -> str | None:
+    """The `name` in a skill's frontmatter."""
+    front = re.match(r"---\n(.*?)^---", page.read_text(errors="replace"), re.DOTALL | re.MULTILINE)
+    name = front and re.search(r"^name:(.*)$", front[1], re.MULTILINE)
+    return name[1].strip().strip("\"'") if name else None
 
 
 def read(claude_dir: Path) -> Config:
