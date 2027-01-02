@@ -462,7 +462,8 @@ ASKED = user("build issue 12")
 # What Claude Code 2.1.358 records for the prompt of a `claude -p` run: no `origin`, and these two.
 HEADLESS = {"promptSource": "sdk", "entrypoint": "sdk-cli"}
 LEFT = said("m3", "Unattended short path: the user asked me to go on without them.")
-# A message sent while a turn ran keeps its sender on the attachment, not on the entry.
+# A message sent while a turn ran keeps its sender on the attachment, not on the entry. Put together from the shapes
+# above, not from a recording: no transcript at hand shows an app's message sent this way.
 FROM_AN_APP = queued("build issue 12", origin={"kind": "human"}) | {"entrypoint": "sdk-ts"}
 READS = {"type": "assistant", "message": {"id": "m0", "content": [{"type": "tool_use", "name": "Read", "input": {}}]}}
 SHORT_PATH = said("m1", "Attended short path: the user asked for this and can answer.\n\nReading the issue.")

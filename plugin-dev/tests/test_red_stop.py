@@ -300,8 +300,8 @@ def test_ac26_a_send_back_holds_only_the_run_it_was_for(start):
 
 def test_ac26_a_run_that_was_never_sent_back_may_still_turn_attended(start):
     run = start()
-    run.write("fine")
     assert run.stop(ASKED, LOADED_NOW, DONE) is None
+    assert run.verdicts == ["passed"]
     run.write("LINT")
     assert run.stop(ASKED, LOADED_NOW, DONE, user("I'm back."), SHORT_PATH, NOTIFIED, DONE) is None
 
