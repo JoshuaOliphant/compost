@@ -53,7 +53,7 @@ pin = "7dd7987c1ed67ba8703b93955830fc755546ec21"
 "skills/engineering/to-tickets" = ["slice"]
 "skills/engineering/wayfinder" = ["slice"]
 "skills/engineering/setup-matt-pocock-skills" = ["setup"]
-"skills/engineering/tdd" = ["build"]
+"skills/engineering/tdd" = ["implement"]
 "skills/engineering/code-review" = ["review"]
 "skills/engineering/diagnosing-bugs" = ["diagnose"]
 "skills/engineering/codebase-design" = ["deepen", "canon"]
@@ -75,8 +75,8 @@ pin = "522986dabe61efd8bee711a6ffe30df679cf6195"
 [source.feeds]
 "skills/brainstorming" = ["spec"]
 "skills/writing-plans" = ["slice"]
-"skills/using-git-worktrees" = ["build"]
-"skills/test-driven-development" = ["build"]
+"skills/using-git-worktrees" = ["implement"]
+"skills/test-driven-development" = ["implement"]
 "skills/verification-before-completion" = ["verify"]
 "skills/receiving-code-review" = ["review"]
 "skills/finishing-a-development-branch" = ["finish"]
@@ -156,9 +156,9 @@ note = "autonomous-sdlc (bdd-spec, bdd-generate, sdlc-loop), stick-shift, agent-
 "plugins/autonomous-sdlc/skills/bdd-generate" = ["spec"]
 "plugins/autonomous-sdlc/skills/sdlc-loop" = ["implement"]
 "plugins/stick-shift/commands/spec.md" = ["spec"]
-"plugins/stick-shift/commands/build.md" = ["build"]
+"plugins/stick-shift/commands/build.md" = ["implement"]
 "plugins/stick-shift/commands/verify.md" = ["verify", "setup"]
-"plugins/stick-shift/references" = ["build", "verify", "setup"]
+"plugins/stick-shift/references" = ["implement", "verify", "setup"]
 "plugins/review-diff/skills/review-diff" = ["review"]
 "plugins/agent-skills/skills/read-the-damn-docs" = ["canon"]
 
@@ -230,10 +230,10 @@ role = "input"
 license = "MIT"
 copyright = "Copyright (c) 2026 DietrichGebert"
 pin = "5cc61361772831d090f2f4c37129580d3be692ff"
-note = "Found by the first discovery run (OLI-395). The ponytail skill's smallest-complete-change ladder fed build (OLI-398); its hooks only keep a persona mode alive."
+note = "Found by the first discovery run (OLI-395). The ponytail skill's smallest-complete-change ladder fed implement's build steps (OLI-398); its hooks only keep a persona mode alive."
 
 [source.feeds]
-"skills/ponytail" = ["build"]
+"skills/ponytail" = ["implement"]
 
 # What `pile.py discover` searches for skill repos compost does not track yet. `queries` are GitHub repository
 # searches; each `marketplace` is a repo whose .claude-plugin/marketplace.json lists plugins, read for the GitHub

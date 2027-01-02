@@ -4,7 +4,7 @@ Depth for steps 7 and 8 of `compost:verify`.
 
 ## One fact, five rungs
 
-Take the change from `compost:build`'s worked example: `authorize` drops its 60-second grace
+Take the change from the build steps' [worked example](../../implement/references/fitting-a-test-in.md): `authorize` drops its 60-second grace
 period, so a token is refused at its expiry instant. The tests prove `authorize` does that. The
 change is only safe because of a fact outside `authorize`:
 
@@ -39,7 +39,7 @@ Some checks never get a verdict on the code, wherever verify runs them: an AC-N'
 the app an e2e test needs (step 6), or a rung of this ladder (step 7). Two outcomes say why, and
 neither is `failed`: *failed*
 says the code is wrong, and these say the check never reached it. Neither goes back to
-`compost:build`, and neither gets a fix loop.
+the build steps, and neither gets a fix loop.
 
 - **`unreachable`**: the check's precondition is a state the code never creates. A test needs a
   null the only caller rejects, or a flow starts from a row nothing writes. Don't build a harness to

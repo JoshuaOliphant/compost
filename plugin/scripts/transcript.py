@@ -11,6 +11,8 @@ COMMAND = re.compile(r"<command-name>/[^<]+</command-name>")
 # Main-thread entries Claude Code writes as user entries that no one typed: skill bodies, compaction summaries.
 UNTYPED = ("isSidechain", "isMeta", "isCompactSummary", "isVisibleInTranscriptOnly")
 PAUSE = "compost:pause"
+# The line implement's short path prints when the user is there to answer (references/short-path.md).
+ATTENDED_SHORT_PATH = re.compile(r"^Attended short path:", re.MULTILINE)
 
 
 def read(path: str | None) -> str | None:
@@ -105,16 +107,29 @@ def unattended(since: list[dict], ended_by: str | None = None) -> bool:
     return not (prompts and typed(prompts[-1]))
 
 
+def attended_short_path(transcript: list[dict], load: int) -> bool:
+    """Whether the run loaded at entry `load` said the user is there for it, which counts only when the last message
+    before the load, or the load itself, was one the user typed: a scheduled run has nobody to be there."""
+    asked = next((entry for entry in reversed(transcript[: load + 1]) if prompt(entry)), None)
+    if asked is None or not typed(asked):
+        return False
+    return any(ATTENDED_SHORT_PATH.search(text) for entry in transcript[load + 1 :] for text in said(entry))
+
+
+def said(entry: dict) -> list[str]:
+    """What a main-thread assistant entry tells the user."""
+    if entry.get("type") != "assistant" or entry.get("isSidechain"):
+        return []
+    return [block["text"] for block in blocks(entry) if block.get("type") == "text" and block.get("text")]
+
+
 def final_message(transcript: list[dict]) -> str:
     last_id, texts = None, []
     for entry in transcript:
-        if entry.get("type") != "assistant" or entry.get("isSidechain"):
-            continue
-        said = [block["text"] for block in blocks(entry) if block.get("type") == "text" and block.get("text")]
-        if not said:
+        if not (spoken := said(entry)):
             continue
         message_id = entry["message"].get("id")
         if message_id != last_id:
             last_id, texts = message_id, []
-        texts.extend(said)
+        texts.extend(spoken)
     return "\n".join(texts)

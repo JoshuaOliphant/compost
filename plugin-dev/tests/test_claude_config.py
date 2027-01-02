@@ -68,7 +68,7 @@ def test_a_plugin_is_enabled_and_synced_by_its_full_id(plugin_id, enabled, synce
 @pytest.mark.parametrize(
     ("name", "active"),
     [
-        ("compost:build", True),
+        ("compost:implement", True),
         ("compost:pause", False),
         ("plugin-dev:hook-development", False),
         ("grilling", True),
@@ -86,6 +86,46 @@ def test_a_plugin_is_enabled_and_synced_by_its_full_id(plugin_id, enabled, synce
 )
 def test_skill_active_reads_plugin_skills_and_personal_skills(name, active):
     assert CONFIG.skill_active(name) is active
+
+
+@pytest.mark.parametrize(
+    ("installs", "name", "gone"),
+    [
+        (["with-ship"], "compost:ship", False),
+        (["with-implement"], "compost:ship", True),
+        (["with-implement", "with-ship"], "compost:ship", False),
+        (["with-command"], "compost:ship", False),
+        (["never-there"], "compost:ship", False),
+        (["with-implement", None], "compost:ship", False),
+        (["with-implement"], "other:ship", False),
+        (["with-implement"], "ship", False),
+    ],
+    ids=[
+        "the install ships it",
+        "the install ships other skills",
+        "one of two installs ships it",
+        "the install ships it as a command",
+        "an install that isn't on this disk says nothing",
+        "one of two installs names no folder",
+        "a plugin that isn't installed",
+        "a personal skill",
+    ],
+)
+def test_a_plugin_skill_is_gone_when_every_install_was_read_and_none_ships_it(tmp_path, installs, name, gone):
+    for path in (
+        "with-ship/skills/ship/SKILL.md",
+        "with-implement/skills/implement/SKILL.md",
+        "with-command/commands/ship.md",
+    ):
+        (tmp_path / path).parent.mkdir(parents=True)
+        (tmp_path / path).write_text("")
+    listing = [
+        {"id": f"compost@m{n}", "enabled": True, **({"installPath": str(tmp_path / install)} if install else {})}
+        for n, install in enumerate(installs)
+    ]
+    off = {"id": "compost@off", "enabled": False, "installPath": str(tmp_path / "with-ship")}
+    config = claude_config.Config(personal=frozenset(), overrides={}, list_plugins=lambda: [*listing, off])
+    assert config.skill_gone(name) is gone
 
 
 def test_read_takes_enabled_and_synced_plugins_from_the_cli_and_skills_from_claude_dir(claude_home):
@@ -120,7 +160,7 @@ def test_plugins_are_listed_only_when_a_plugin_is_asked_about(claude_home):
     config = claude_config.read(claude_home.dir)
     assert (config.skill_active("mine"), config.skill_active("gone")) == (True, False)
     assert not claude_home.calls.exists()
-    assert not config.skill_active("compost:build")
+    assert not config.skill_active("compost:implement")
     assert not config.plugin_enabled("compost@oliphant")
     assert claude_home.calls.read_text() == f"list {claude_home.dir}\n"
 

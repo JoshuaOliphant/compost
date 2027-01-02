@@ -8,7 +8,10 @@ on the user for anything else, Jev flags it and the hook sends you back to post 
 continue. The run ends when `compost:finish` loads, or `compost:pause` once the user has sent a
 message during the run; a pause you start on your own leaves the guard on, so stop only for the
 list (resuming loads implement again, which starts a new run). A turn answering a message the
-user typed may wait on them. When `compost:finish` loads mid-run (the user asked for the PR
+user typed may wait on them. So may a [short path](short-path.md) whose user is there: a
+line of your own that starts `Attended short path:`, printed since implement last loaded, turns the guard
+and the red stop off for that run. It counts only when the message that led to the load was one the user
+typed, so a scheduled run can't use it. Never print it on a run of many issues. When `compost:finish` loads mid-run (the user asked for the PR
 early), load `compost:implement` again before you go on, or the rest of the run is unguarded. The
 hook sends a stop back once and lets the next one through, so it is a nudge, not a gate: keeping
 to the list is still on you. A send-back from the [red stop](red-stop.md) doesn't use up that one nudge.

@@ -60,7 +60,7 @@ mark. `fast_gates.py run` runs the fast gates by hand and lists what failed.
 
 ## Finding the smoke command
 
-The smoke command is how `compost:verify` and `compost:build` reach the "reproduced live" rung
+The smoke command is how `compost:verify` and `compost:implement` reach the "reproduced live" rung
 without working out the boot again each run. It boots the app, drives one real flow a user
 would, and exits non-zero on any failure, in a few minutes at most. Run top to bottom and stop at
 the first rung that matches.
@@ -140,7 +140,7 @@ Held-back tests: <`uv run pytest --no-cov {tests}` | none>, the suite run over j
 
 Smoke command: `<scripts/smoke | make smoke | none>`, <passing | broken: <first error> | none: <why>>.
 It boots <the app>, drives <the flow>, and exits non-zero on any failure. `compost:verify` and
-`compost:build` run it for the "reproduced live" rung, and fall back to `/run` only when this
+`compost:implement` run it for the "reproduced live" rung, and fall back to `/run` only when this
 says `none`.
 
 Doctor: `<command | none: <why>>`, read-only, run before the smoke command: the port it will use is
@@ -174,7 +174,7 @@ unprotected behavior, equivalent, or excluded. The exclusions above apply to mut
 
 Run: the <tool> steps in compost's mutation reference, from `<directory>`, through
 `<uv run | npx | cargo>`, with config `<path>`. Covers `<paths>`; other code gets
-only `compost:build`'s walk by hand.
+only the walk by hand in step 10 of `compost:implement`'s build steps.
 
 ## E2E
 
@@ -198,5 +198,5 @@ of its own.
 Delete rows for gates the repo doesn't have. With nothing to run, keep `## Run` with its `none`
 line and no feature map, so the next run of setup knows it was decided. Keep the Exclusions list, empty at first, so later
 agreements have a place to go. With no mutation tool, keep the section with `Tool: none` so
-`compost:verify` and `compost:build` know to walk the mutations by hand. With no e2e tool, keep the
+`compost:verify` and `compost:implement` know to walk the mutations by hand. With no e2e tool, keep the
 E2E entry with `Tool: none`.

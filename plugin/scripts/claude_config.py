@@ -221,6 +221,25 @@ class Config:
         plugin = name.split(":", 1)[0]
         return any(plugin_name(plugin_id) == plugin for plugin_id in self.enabled)
 
+    def skill_gone(self, name: str) -> bool:
+        """Whether an enabled plugin no longer ships `plugin:skill`, as after an update that dropped it. An install
+        whose folder can't be read says nothing, so one of those among the plugin's installs makes this False."""
+        if ":" not in name:
+            return False
+        plugin, skill = name.split(":", 1)
+        roots = [
+            Path(install.get("installPath") or "")
+            for install in self._listing
+            if install.get("enabled") and plugin_name(install["id"]) == plugin
+        ]
+        read = all(root.is_absolute() and root.is_dir() for root in roots)
+        return bool(roots) and read and not any(ships(root, skill) for root in roots)
+
+
+def ships(root: Path, skill: str) -> bool:
+    """A plugin's skill is a folder with a SKILL.md, or a command file, wherever its manifest puts them."""
+    return any(path.parent.name == skill for path in root.rglob("SKILL.md")) or any(root.rglob(f"{skill}.md"))
+
 
 def read(claude_dir: Path) -> Config:
     return Config(

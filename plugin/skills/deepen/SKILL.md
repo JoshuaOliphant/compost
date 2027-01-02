@@ -125,7 +125,7 @@ where seams go, and keeps heavy architecture out unless a dependency earns it. T
 ## Next moves
 
 - `compost:slice` when the deepening spans more than one change and needs issues in the tracker.
-- `compost:implement` when the design question came from an issue in flight: return to it.
-- `compost:build` when the refactor is one change and ready to write.
+- `compost:implement` when the design question came from an issue in flight (return to it), or when
+  the refactor is one change and ready to write.
 - `compost:diagnose` when the deepening was to create a seam for a regression test: go write it.
 - `compost:spec` when the new shape changes behaviour users see and needs the spec updated.

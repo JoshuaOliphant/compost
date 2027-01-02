@@ -1,22 +1,33 @@
 ---
 name: implement
-description: 'Drives filed issues to a reviewed, draft-PR-ready branch, running build, verify, and review for each issue on its own and working independent issues in parallel. Use once issues exist - "implement this", "implement the spec", "work the issues", "build the tickets", "start on #42", "keep going until it''s done", "finish while I''m away" - or to resume work on a parent issue that already has progress.'
+description: 'Takes one issue, a small change nobody filed, or every issue under a parent to a reviewed, draft-PR-ready branch: built with tests fitted into the existing suite, verified, and reviewed, independent issues in parallel. Use when the user says "implement this", "implement the spec", "work the issues", "build the tickets", "build #12", "build issue 12", "work on this issue", "pick up the next ticket", "start on #42", "fix this and add tests", "write the tests for this change", "keep going until it''s done", or "finish while I''m away", or to resume work on a parent issue that already has progress.'
 license: MIT
 ---
 
 # Implement
 
-Issues are a task graph, not a to-do list. At any moment some of them are unblocked; that set is the
-frontier, and this skill's job is to keep it moving until every issue under the parent is built,
-verified, and reviewed on one feature branch. You pick the flow from here without being led:
-each issue goes through `compost:build`, `compost:verify`, and `compost:review`, and you decide
-everything a reasonable colleague would decide, writing each ruling down on the issue instead of
-stopping to ask.
+Every change, whatever its size, is built by the [build steps](references/build-steps.md), then goes
+through `compost:verify`, `compost:review` and `compost:finish`. Nobody leads you: you decide what a
+reasonable colleague would decide, writing each ruling down on the issue instead of stopping to ask.
+
+Issues under a parent are a task graph, not a to-do list. At any moment some of them are unblocked;
+that set is the frontier, and the steps keep it moving until every issue is built, verified, and
+reviewed on one feature branch.
 
 Keep the orchestration light: ceremony around a plain agent (ledgers, status files, pilot runs,
 verifier agents) costs more than it buys. The tracker and git are the only
 records. Order the work so each step can be checked before the next builds on it
 ([sequence verifiable units](../../canon/sequence-verifiable-units.md)).
+
+compost's folder is `${CLAUDE_PLUGIN_ROOT}`. Pages under `references/` leave that name unfilled: use
+this path.
+
+## The short path
+
+One issue with its own criteria and no sub-issues, or a small change nobody filed ("fix this and add
+tests"), needs no frontier, claims, lanes, workers or parent checklist, and no issue filed just to have
+one. Read [the short path](references/short-path.md) now and follow it: it says which steps below still
+hold, and the line to print first when the user is there.
 
 ## Steps
 
@@ -76,8 +87,9 @@ records. Order the work so each step can be checked before the next builds on it
    does.
 
 4. **Work the frontier.**
-   - **One issue, or one lane, outside a lane-routing run:** do it yourself in this session. Load
-     `compost:build`, then `compost:verify`; a subagent would only add a handoff.
+   - **One issue, or one lane, outside a lane-routing run:** do it yourself in this session, by the
+     [build steps](references/build-steps.md), then load `compost:verify`; a subagent would only add a
+     handoff.
    - **Several independent issues or lanes:** a lane earns a subagent when its work outweighs the
      handoff: a brief, a worktree, a merge, and a report to read. Lanes that are each a short edit
      (a doc fix, a config value) don't; work them yourself, in order. Spawn the rest in parallel, one subagent per lane in one message, each
@@ -93,7 +105,8 @@ records. Order the work so each step can be checked before the next builds on it
    - An isolated worktree starts from the default branch, not the feature branch. Every brief names
      the feature branch's head SHA, and the worker switches to it before any work.
    - Write each brief from [references/task-brief.md](references/task-brief.md), sized to the
-     issue; a one-file change gets a paragraph.
+     issue; a one-file change gets a paragraph. A worker builds by the build steps, which the brief
+     gives by full path, and never loads this skill.
    - Leave `model` and `effort` unset on every spawn, so each lane inherits yours, unless this is a
      lane-routing run (the ask tiers the lanes or asks for their control, or the parent's latest
      "Lane routing:" comment is not "ended"): then
@@ -173,7 +186,8 @@ records. Order the work so each step can be checked before the next builds on it
      comment and carry on without it;
    - a prerequisite only a person can supply that is missing or unconfirmed.
 
-   compost's Stop hook only nudges; [references/stop-guard.md](references/stop-guard.md) says how.
+   On a short path whose user is there, you may ask them instead. compost's Stop hook only nudges;
+   [references/stop-guard.md](references/stop-guard.md) says how.
    In a repo with the red stop on, the hook also sends you back when a fast gate fails: fix the cause
    and keep the issue's red stop record, by [references/red-stop.md](references/red-stop.md).
 

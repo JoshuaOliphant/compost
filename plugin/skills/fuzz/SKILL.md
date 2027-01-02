@@ -30,7 +30,7 @@ Fuzzing section says where this repo stands:
 1. **Plan it.** Pick one target: commands, endpoints or functions that share stored state. Choose by
    what a person would lose and by the repo's own evidence: `CONTEXT.md`'s semantic invariants, the
    feature map, closed bug issues. Name up to two you passed over, and why. A repo that stores
-   nothing gets no fuzzer: say so, and point to `compost:build`'s property tests.
+   nothing gets no fuzzer: say so, and point to `compost:implement`'s property tests.
 
    Post the plan as a bounded spec (`compost:spec`):
    - **The promises,** each with its source: an invariant, a doc, an error message, a past issue. Ask
@@ -46,7 +46,7 @@ Fuzzing section says where this repo stands:
 
    **The user approves this plan before anything is built, every time.** Unattended, post it and stop.
 
-2. **Build it** with `compost:build`. What has to be true, however you do it:
+2. **Build it** with `compost:implement`. What has to be true, however you do it:
    - It checks every promise after every step. A step that never ends is a failure too.
    - A case is plain data, and a failure comes out with nothing in it that it doesn't need.
    - One command each: run for N minutes, given a file of names already filed; play one case and

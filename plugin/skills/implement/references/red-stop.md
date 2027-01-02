@@ -24,7 +24,8 @@ before you stop. After a give-up the run is not sent back again until a check pa
 It also holds at a stop the run contract allows. A run that has to wait on the user while a gate is red
 ends in a give-up, and the record is how the user learns of it.
 
-It leaves alone a turn that answers a message the user typed, a stop while a worker is still running, a
+It leaves alone a turn that answers a message the user typed, a short path that printed its
+`Attended short path:` line ([the stop guard](stop-guard.md) says when that counts), a stop while a worker is still running, a
 branch with no change from its base, and a tree that hasn't changed since its last green check.
 
 ## The red stop record

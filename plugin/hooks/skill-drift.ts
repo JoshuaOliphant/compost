@@ -235,7 +235,7 @@ export const register: Register = (on, options) => {
     return result
   })
 
-  // Each loop's turn is judged against the skills that loop loaded, so a worker's compost:build is held to the
+  // Each loop's turn is judged against the skills that loop loaded, so a worker's compost:verify is held to the
   // worker's own turn and never to the coordinator's. Only the main loop has a person whose next message can correct it.
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)

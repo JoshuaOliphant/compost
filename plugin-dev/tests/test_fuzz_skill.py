@@ -41,7 +41,7 @@ def part(name: str) -> str:
             id="AC-1",
         ),
         pytest.param(
-            "Plan it.", ["stores nothing gets no fuzzer: say so", "`compost:build`'s property tests"], id="AC-2"
+            "Plan it.", ["stores nothing gets no fuzzer: say so", "`compost:implement`'s property tests"], id="AC-2"
         ),
         pytest.param(
             "Plan it.", ["**Stand-ins** for anything real", "can't be separated from the real thing"], id="AC-3"

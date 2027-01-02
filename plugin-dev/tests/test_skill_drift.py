@@ -11,7 +11,7 @@ from conftest import skill_drift_hit
 
 def hit(**fields) -> dict:
     return {
-        "skill": "compost:build",
+        "skill": "compost:implement",
         "kind": "deviated",
         "p": 0.9,
         "at": 1000,
@@ -39,8 +39,10 @@ def machine(claude_home, tmp_path):
     (claude_dir / "projects" / "-repo").mkdir(parents=True)
     (claude_dir / "projects" / "-repo" / "s1.jsonl").write_text("{}\n")
     repo = tmp_path / "repo"
-    (repo / "plugins" / "compost" / "skills" / "build").mkdir(parents=True)
-    (repo / "plugins" / "compost" / "skills" / "build" / "SKILL.md").write_text("---\nname: build\n---\n")
+    (repo / "plugins" / "compost" / "skills" / "implement").mkdir(parents=True)
+    (repo / "plugins" / "compost" / "skills" / "implement" / "SKILL.md").write_text("---\nname: implement\n---\n")
+    (repo / "plugins" / "compost" / ".claude-plugin").mkdir()
+    (repo / "plugins" / "compost" / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "compost"}))
 
     def log(*hits: dict, name: str = "2026-09-29-s.jsonl") -> None:
         path = claude_dir / "skill-drift" / name
@@ -58,7 +60,7 @@ def found(machine, **kwargs) -> dict:
 @pytest.mark.parametrize(
     ("hits", "expected"),
     [
-        ([hit(session="s1"), hit(session="s2", turn="t9")], [("compost:build", "deviated", 2)]),
+        ([hit(session="s1"), hit(session="s2", turn="t9")], [("compost:implement", "deviated", 2)]),
         ([hit(session="s1"), hit(session="s1", turn="t2")], []),
         ([hit(session="s1"), hit(session="s2", kind="missing_guidance")], []),
     ],
@@ -79,7 +81,7 @@ def test_min_sessions_is_adjustable_and_a_missing_log_is_empty(machine):
 
 @pytest.mark.parametrize(
     "skill",
-    ["stick-shift:build", "compost:pause", "grill-me", "never-installed:thing"],
+    ["stick-shift:ship", "compost:pause", "grill-me", "never-installed:thing"],
     ids=["plugin-disabled", "skill-override-off", "personal-skill-removed", "plugin-not-installed"],
 )
 def test_hits_on_retired_skills_are_counted_and_left_out(machine, skill):
@@ -102,20 +104,20 @@ def test_summary_lists_the_open_hits_patterns_counts(machine):
         hit(skill="plugin-dev:hook-development", session="s5", turn="t1", prompt="write a hook"),
         hit(skill="plugin-dev:hook-development", session="s5", turn="t2", at=900, prompt="write a hook"),
         hit(skill="plugin-dev:hook-development", session="s6", kind="corrected", at=800, prompt="no, async"),
-        hit(skill="stick-shift:build", session="s4"),
+        hit(skill="stick-shift:ship", session="s4"),
     )
-    skill_drift.mark(claude_dir, ["s3:t1:compost:build:deviated"])
+    skill_drift.mark(claude_dir, ["s3:t1:compost:implement:deviated"])
     assert skill_drift.summary(claude_dir) == (
         "plugin-dev:hook-development  corrected×1 session  deviated×1 session\n"
         '  latest: deviated p=0.90 on "write a hook"\n'
-        "compost:build  deviated×2 sessions (pattern)\n"
+        "compost:implement  deviated×2 sessions (pattern)\n"
         '  latest: deviated p=0.80 on "build issue #13"\n'
         "grilling  missing_guidance×1 session\n"
         '  latest: missing_guidance p=0.61 on "grill me on the plan"\n'
         "skill-drift: 1 hits on retired skills left out"
     )
     assert [(p["skill"], p["sessions"]) for p in found(machine, min_sessions=1)["patterns"]] == [
-        ("compost:build", 2),
+        ("compost:implement", 2),
         ("grilling", 1),
         ("plugin-dev:hook-development", 1),
         ("plugin-dev:hook-development", 1),
@@ -136,7 +138,7 @@ def test_a_hit_the_mod_writes_reads_back_whole(machine):
 @pytest.mark.parametrize(
     ("skill", "owner", "file"),
     [
-        ("compost:build", "repo", "plugins/compost/skills/build/SKILL.md"),
+        ("compost:implement", "repo", "plugins/compost/skills/implement/SKILL.md"),
         ("grilling", "personal", "skills/grilling/SKILL.md"),
         ("plugin-dev:hook-development", "third-party", None),
     ],
@@ -152,15 +154,48 @@ def test_each_pattern_names_the_skills_owner_and_file(machine, skill, owner, fil
 
 @pytest.mark.parametrize(
     ("skill", "expected"),
-    [("compost:build", ("repo", "plugin/skills/build/SKILL.md")), ("other:build", ("third-party", None))],
+    [("compost:implement", ("repo", "plugin/skills/implement/SKILL.md")), ("other:implement", ("third-party", None))],
     ids=["its-own-plugin", "same-skill-name-in-another-plugin"],
 )
 def test_a_one_plugin_repo_owns_only_its_own_plugins_skills(tmp_path, skill, expected):
-    (tmp_path / "plugin" / "skills" / "build").mkdir(parents=True)
-    (tmp_path / "plugin" / "skills" / "build" / "SKILL.md").write_text("---\nname: build\n---\n")
+    (tmp_path / "plugin" / "skills" / "implement").mkdir(parents=True)
+    (tmp_path / "plugin" / "skills" / "implement" / "SKILL.md").write_text("---\nname: implement\n---\n")
     (tmp_path / "plugin" / ".claude-plugin").mkdir()
     (tmp_path / "plugin" / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "compost"}))
     assert skill_drift.owner(skill, tmp_path / "home", tmp_path) == expected
+
+
+GONE = {"skill": "compost:build", "prompt": "build issue #12"}
+
+
+@pytest.fixture
+def without_build(machine, claude_home, tmp_path):
+    """The machine after compost dropped its build skill: the install ships implement and no build."""
+    installed = tmp_path / "cache" / "compost"
+    (installed / "skills" / "implement").mkdir(parents=True)
+    (installed / "skills" / "implement" / "SKILL.md").write_text("---\nname: implement\n---\n")
+    claude_home.install({"id": "compost@oliphant", "scope": "user", "enabled": True, "installPath": str(installed)})
+    return machine
+
+
+def test_ac29_a_hit_on_a_skill_its_plugin_dropped_is_listed_as_gone(without_build, tmp_path):
+    claude_dir, _, log = without_build
+    log(hit(**GONE, session="s1"), hit(**GONE, session="s2"), hit(session="s1"), hit(session="s2"))
+    elsewhere = tmp_path / "elsewhere"
+    assert [(p["skill"], p["owner"], p["file"]) for p in skill_drift.patterns(claude_dir, elsewhere)["patterns"]] == [
+        ("compost:build", "gone", None),
+        ("compost:implement", "third-party", None),
+    ]
+    assert [line for line in skill_drift.summary(claude_dir).splitlines() if "×" in line] == [
+        "compost:build (no longer a skill)  deviated×2 sessions (pattern)",
+        "compost:implement  deviated×2 sessions (pattern)",
+    ]
+
+
+def test_ac29_a_skill_the_plugins_own_checkout_dropped_is_gone_before_the_install_catches_up(machine):
+    machine[2](hit(**GONE, session="s1"), hit(**GONE, session="s2"))
+    (pattern,) = found(machine)["patterns"]
+    assert (pattern["skill"], pattern["owner"], pattern["file"]) == ("compost:build", "gone", None)
 
 
 def test_only_the_latest_skill_version_counts_and_earlier_hits_are_reported(machine):
@@ -180,14 +215,14 @@ def test_only_the_latest_skill_version_counts_and_earlier_hits_are_reported(mach
 def test_marked_hits_leave_later_runs(machine):
     claude_dir, _, log = machine
     log(hit(session="s1"), hit(session="s2"), hit(session="s3"))
-    assert skill_drift.mark(claude_dir, ["s1:t1:compost:build:deviated"]) == 1
+    assert skill_drift.mark(claude_dir, ["s1:t1:compost:implement:deviated"]) == 1
     assert found(machine)["patterns"][0]["sessions"] == 2
-    skill_drift.mark(claude_dir, ["s2:t1:compost:build:deviated", "s1:t1:compost:build:deviated"])
+    skill_drift.mark(claude_dir, ["s2:t1:compost:implement:deviated", "s1:t1:compost:implement:deviated"])
     assert found(machine)["patterns"] == []
     reviewed = claude_dir / "skill-drift" / "reviewed.json"
     assert json.loads(reviewed.read_text()) == [
-        "s1:t1:compost:build:deviated",
-        "s2:t1:compost:build:deviated",
+        "s1:t1:compost:implement:deviated",
+        "s2:t1:compost:implement:deviated",
     ]
     assert reviewed.stat().st_mode & 0o777 == 0o644
 
@@ -197,8 +232,8 @@ def test_hits_carry_their_id_evidence_and_transcript(machine):
     claude_dir = machine[0]
     hits = found(machine)["patterns"][0]["hits"]
     assert [(h["id"], h["transcript"]) for h in hits] == [
-        ("s1:t1:compost:build:deviated", str(claude_dir / "projects" / "-repo" / "s1.jsonl")),
-        ("s2:t1:compost:build:deviated", None),
+        ("s1:t1:compost:implement:deviated", str(claude_dir / "projects" / "-repo" / "s1.jsonl")),
+        ("s2:t1:compost:implement:deviated", None),
     ]
     assert hits[0]["evidence"].startswith("USER: build issue #12")
 
@@ -216,7 +251,7 @@ def test_unreadable_lines_are_counted_not_dropped_silently(machine, bad):
     report = found(machine)
     assert (len(report["patterns"]), report["unreadable"]) == (1, 2)
     assert skill_drift.summary(claude_dir).splitlines()[::2] == [
-        "compost:build  deviated×2 sessions (pattern)",
+        "compost:implement  deviated×2 sessions (pattern)",
         "skill-drift: 2 unreadable log lines left out",
     ]
 
@@ -226,10 +261,10 @@ def test_cli_prints_patterns_and_marks_reviews(machine, capsys, monkeypatch):
     log(hit(session="s1"), hit(session="s2"))
     monkeypatch.chdir(repo)
     assert skill_drift.main(["--claude-dir", str(claude_dir), "patterns"]) == 0
-    assert json.loads(capsys.readouterr().out)["patterns"][0]["file"] == "plugins/compost/skills/build/SKILL.md"
+    assert json.loads(capsys.readouterr().out)["patterns"][0]["file"] == "plugins/compost/skills/implement/SKILL.md"
     assert skill_drift.main(["--claude-dir", str(claude_dir), "summary"]) == 0
-    assert capsys.readouterr().out.startswith("compost:build  deviated×2 sessions (pattern)\n")
-    assert skill_drift.main(["--claude-dir", str(claude_dir), "mark", "s1:t1:compost:build:deviated"]) == 0
+    assert capsys.readouterr().out.startswith("compost:implement  deviated×2 sessions (pattern)\n")
+    assert skill_drift.main(["--claude-dir", str(claude_dir), "mark", "s1:t1:compost:implement:deviated"]) == 0
     assert capsys.readouterr().out == "1 hits reviewed in all\n"
 
 
@@ -246,7 +281,7 @@ def test_skill_drift_runs_without_pile(machine, monkeypatch):
     fresh = importlib.import_module("skill_drift")
     claude_dir, repo, log = machine
     log(hit(session="s1"), hit(session="s2"))
-    assert [p["skill"] for p in fresh.patterns(claude_dir, repo)["patterns"]] == ["compost:build"]
+    assert [p["skill"] for p in fresh.patterns(claude_dir, repo)["patterns"]] == ["compost:implement"]
 
 
 def test_personal_skill_hits_need_no_claude_cli(machine, monkeypatch):

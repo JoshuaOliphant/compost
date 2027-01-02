@@ -60,7 +60,7 @@ the fact the change is safe because of.
    first: hand `test-value` the missing lines ([jev](references/jev.md)).
    Blocks in `exclude` are the proposed exclusions for the third case below; the rest need a
    test. Exit 3 means Jev is unavailable: sort them yourself. For each missing line:
-   - It is behavior: go back to `compost:build` and fit a test in.
+   - It is behavior: go back to the [build steps](../implement/references/build-steps.md) and fit a test in.
    - It is dead: delete it.
    - Covering it would take a test that proves nothing (asserting a constant, re-testing the
      framework, a `__main__` guard): stop and bring the user the file and line numbers, with a
@@ -74,7 +74,7 @@ the fact the change is safe because of.
    command over the lines this branch changed ([mutation testing](references/mutation.md)). A
    line that runs is not a line a test checks: each surviving mutant is a change to the code that
    no test noticed. Sort every survivor, and every timeout, by the reference's Triage:
-   unprotected behavior goes back to `compost:build`; an equivalent one gets its reason in the
+   unprotected behavior goes back to the build steps; an equivalent one gets its reason in the
    report; one in a recorded exclusion stays, and a new exclusion is proposed exactly like a
    coverage one, under the same unattended rule. There is no score to reach; a survivor left
    unsorted fails the step, and so does a run that mutated nothing on lines the tool covers. With a
@@ -83,7 +83,7 @@ the fact the change is safe because of.
 
 5. **Map every acceptance criterion to a passing test.** Build a table from this run's results:
    AC-N, the test's node id, and pass or fail. Find the tests in the AC table
-   `compost:build` posted on the issue (AC-N to node id); it is the only one, so edit it, never
+   the build posted on the issue (AC-N to node id); it is the only one, so edit it, never
    post a second. A criterion with no test is unmet, with no judgment call. So is one
    whose test was skipped, deselected, or marked xfail in this run, because a test that did not
    run proves nothing; one that can't run is `unreachable` or `could_not_boot`
@@ -95,7 +95,7 @@ the fact the change is safe because of.
    to a unit test is unmet, and verify fails naming the AC-N.
 
    A green command proves only what it checks. When no line of its output covers an AC-N, extend
-   the repo before claiming anything: a test first (load `compost:build` to fit it in), and a new
+   the repo before claiming anything: a test first (by the build steps), and a new
    check in the command only for what a test can't say. Then run the command again.
 
    When this issue replaces an earlier issue's behaviour on purpose and removes or rewrites the
@@ -179,6 +179,6 @@ the fact the change is safe because of.
 ## Next moves
 
 - `compost:review` when verify said "done".
-- `compost:build` when an AC is unmet (an `unreachable` or `could_not_boot` one goes to the user), or a coverage gap or a surviving mutant is real behavior.
+- The [build steps](../implement/references/build-steps.md) when an AC is unmet (an `unreachable` or `could_not_boot` one goes to the user), or a coverage gap or a surviving mutant is real behavior.
 - `compost:diagnose` when a gate fails and the cause is not plain.
 - `compost:finish` when review findings are addressed and this run is on the final commit.

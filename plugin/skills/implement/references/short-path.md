@@ -1,0 +1,32 @@
+# The short path
+
+How `compost:implement` takes one issue with its own criteria and no sub-issues, or a small change
+nobody filed. "The next ticket" is the most urgent open issue that is ready for an agent and not
+blocked. Everything happens in this session. Step numbers are implement's own.
+
+1. **Say who is there.** When the user typed the request and didn't say to work without them, print
+   this line in your first message after implement loads, as plain text at the start of a line:
+
+   ```text
+   Attended short path: the user asked for this and can answer.
+   ```
+
+   The Stop hook reads it, and then you may ask them a question ([the stop guard](stop-guard.md)). Leave
+   it out of a scheduled or headless run, and when the ask was to finish while they're away: there you
+   decide, post the ruling, and stop only for step 9's list.
+2. **Orient** by step 1, for what this issue has. Print the Stops block when it has a Run contract. A
+   missing contract, parent or checklist is no gap: write none and ask for none. An architectural issue
+   still needs its approval.
+3. **Branch** by step 3, named for the issue or the change. A change to an open pull request goes on
+   that pull request's branch. Work that is already in this checkout, uncommitted, gets its branch here:
+   a new worktree wouldn't have it.
+4. **Build** by the [build steps](build-steps.md), then load `compost:verify`.
+5. **Review** by step 6, once, over the whole branch, with the merge-base with the default branch as
+   its base. It stands in for step 10's review too. With no issue, pass the user's request, word for
+   word, as the spec.
+6. **Finish.** Commit the version bump step 5 describes when the repo wants one, before verify runs for
+   the last time. Record progress by step 7: tick a parent's checklist only when the issue has one. Then
+   push and load `compost:finish`. With no issue, the AC table, the rulings and the review's comment go
+   on the pull request it opens.
+
+Steps 8 and 9 hold all the way. Work that turns out to hold more than one issue goes to `compost:slice`.

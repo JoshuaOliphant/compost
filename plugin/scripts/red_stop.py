@@ -20,7 +20,7 @@ from casetools.backfill import default_ref
 from claude_config import config_dir, session_transcript
 from gate_record import Result
 from tracker import known_session
-from transcript import loads, typed, unattended
+from transcript import attended_short_path, loads, typed, unattended
 
 STATES = Path.home() / ".cache" / "compost" / "red-stop"
 RUNS = ("compost:implement", "compost:sift")
@@ -221,6 +221,10 @@ def check(hook: dict, entries: list[dict], state: State) -> Verdict | None:
     asked first, so an ordinary session pays only for reading its own transcript."""
     start = run_start(entries)
     if start is None or not unattended(entries[start + 1 :]) or workers_running(hook):
+        return None
+    # Once the run was sent back the line comes too late: a run can't print its way out of a red gate.
+    sent_back = state.run == start and state.sent_back
+    if attended_short_path(entries, start) and not sent_back:
         return None
     place = None
     try:

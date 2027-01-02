@@ -2,6 +2,25 @@
 
 All notable changes to the compost plugin. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `plugin.json` versions.
 
+## [0.95.0] - 2027-01-01
+
+`compost:build` is gone, and `compost:implement` takes its requests: "build issue 12", "work on this issue", "pick up the next ticket", "fix this and add tests" and "write the tests for this change" (OLI-752, part two). Typing `/compost:build` no longer does anything; type `/compost:implement`.
+
+### Added
+
+- `compost:implement` has a short path for one issue, or a small change with no issue. It builds, verifies, reviews and finishes in the same session, starts no worker, and asks for no parent issue, checklist or run contract the issue doesn't have. With no issue, the review compares the change with your request word for word, and its outcome goes on the pull request.
+- When you typed the request and are there to answer, the short path prints a line that the Stop hook reads, so neither the stop guard nor the red stop sends that session back. Without the line, or when nobody typed the request, the run counts as unattended, as before. A run the red stop already sent back can't print its way out.
+- `compost:skill-drift` and `/drift` still list a hit on a skill its plugin no longer ships, marked as gone.
+
+### Changed
+
+- Build's eleven steps are now `references/build-steps.md` in `compost:implement`, with its three pages beside them. A parallel lane's worker reads them from the full path in its brief, and doesn't load implement.
+- The skill-drift mod judges only skills that were loaded, so it no longer judges the build steps one by one.
+
+### Removed
+
+- The `compost:build` skill, with no stand-in. It was a second way in that left verify and review for the agent to remember.
+
 ## [0.94.2] - 2027-01-01
 
 ### Changed

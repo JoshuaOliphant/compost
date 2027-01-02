@@ -131,7 +131,7 @@ compost; setup's proving run is the check.
 
 Every surviving mutant lands in one of three places:
 
-- **Unprotected behavior.** A test should have failed. Go back to `compost:build` and fit a case
+- **Unprotected behavior.** A test should have failed. Go back to the [build steps](../../implement/references/build-steps.md) and fit a case
   in, as it does for a coverage gap. Killing it with a test that asserts nothing about behavior
   (a constant, a log line's wording) is padding, the same as for coverage.
 - **Equivalent.** The mutant cannot change what the program does, such as `x <= 0` against
@@ -146,7 +146,7 @@ matters; the gate is that no survivor is left unsorted.
 ## Lines the tool does not reach
 
 Lines the tool does not cover, outside its recorded paths or in another language, have only
-`compost:build`'s walk by hand: name them in the report. With no tool recorded, step 4 is skipped
+the build steps' walk by hand: name them in the report. With no tool recorded, step 4 is skipped
 for the same reason. Where a tool is recorded, check that the walk did its job on those lines: it
 must have mutated every line the diff adds, including wiring (args passed, stdout/stderr hookups,
 which signal is sent), not only the branch logic. A mutant that fails to build is not a kill; it

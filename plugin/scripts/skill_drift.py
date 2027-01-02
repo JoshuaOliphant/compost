@@ -100,6 +100,7 @@ def mark(claude_dir: Path, ids: list[str]) -> int:
 
 
 def owner(skill: str, claude_dir: Path, repo: Path) -> tuple[str, str | None]:
+    """Who fixes the skill and the file to fix; `gone` when `repo` holds its plugin and the plugin has no such skill."""
     if ":" not in skill:
         return "personal", str((claude_dir / "skills" / skill / "SKILL.md").resolve())
     plugin, name = skill.split(":", 1)
@@ -107,6 +108,8 @@ def owner(skill: str, claude_dir: Path, repo: Path) -> tuple[str, str | None]:
         in_repo = root / "skills" / name / "SKILL.md"
         if in_repo.exists() and plugin_name(root) in (plugin, None):
             return "repo", str(in_repo.relative_to(repo))
+        if root.is_dir() and plugin_name(root) == plugin and not claude_config.ships(root, name):
+            return "gone", None
     return "third-party", None
 
 
@@ -126,6 +129,7 @@ class Group:
     kind: str
     hits: list[Hit]
     earlier_versions: int
+    gone: bool = False
 
 
 def group_hits(hits: list[Hit], active: set[str], done: set[str], min_sessions: int) -> tuple[list[Group], dict]:
@@ -162,6 +166,8 @@ def open_groups(claude_dir: Path, min_sessions: int) -> tuple[Log, list[Group], 
     config = claude_config.read(claude_dir)
     active = {hit.skill for hit in log.hits if config.skill_active(hit.skill)}
     groups, retired = group_hits(log.hits, active, reviewed(claude_dir), min_sessions)
+    for group in groups:
+        group.gone = config.skill_gone(group.skill)
     return log, groups, retired
 
 
@@ -169,7 +175,7 @@ def patterns(claude_dir: Path, repo: Path, min_sessions: int = MIN_SESSIONS) -> 
     log, groups, retired = open_groups(claude_dir, min_sessions)
     found = []
     for group in groups:
-        who, file = owner(group.skill, claude_dir, repo)
+        who, file = ("gone", None) if group.gone else owner(group.skill, claude_dir, repo)
         found.append(
             Pattern(
                 skill=group.skill,
@@ -202,7 +208,8 @@ def summary(claude_dir: Path) -> str:
             counts.append(
                 f"{group.kind}×{sessions} session{plural}" + (" (pattern)" if sessions >= MIN_SESSIONS else "")
             )
-        lines.append(f"{skill}  " + "  ".join(counts))
+        gone = " (no longer a skill)" if kinds[0].gone else ""
+        lines.append(f"{skill}{gone}  " + "  ".join(counts))
         latest = max((hit for group in kinds for hit in group.hits), key=lambda hit: hit.at)
         lines.append(f'  latest: {latest.kind} p={latest.p:.2f} on "{latest.prompt[:90]}"')
     if not lines:

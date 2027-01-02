@@ -49,7 +49,7 @@ place, never deleted.
 
 **Telemetry**: the traces, logs, and metrics a repo's running code emits, read through the stack
 `docs/agents/observability.md` records. `compost:diagnose` and `compost:verify` query it;
-`compost:build` adds to it at new boundaries.
+`compost:implement`'s build steps add to it at new boundaries.
 _Avoid_: observability data, monitoring.
 
 **Hit**: one Jev judgment that a turn showed skill drift of one kind, above that kind's threshold,

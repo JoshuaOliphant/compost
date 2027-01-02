@@ -1,6 +1,6 @@
-# Jev calls in build
+# Jev calls in the build steps
 
-Two judgments in build go to Jev first: where each acceptance criterion's test belongs, and whether
+Two judgments in the [build steps](build-steps.md) go to Jev first: where each acceptance criterion's test belongs, and whether
 a test you added re-covers one that already exists. Jev is a typed model that answers in a second
 or two for a fraction of a cent. Run:
 
@@ -22,7 +22,7 @@ is unavailable (no key, or the API failed): do the step by hand as the step desc
 picks among tests the code lists and checks pairs the code chose; you still write every test, and
 the raw probabilities sit beside each decision so you can overrule it out loud.
 
-## find-test (step 4, and diagnose step 4)
+## find-test (step 4, and `compost:diagnose` step 4)
 
 Input: the repo root (node ids come back relative to it) and one criterion per AC-N, with its
 Given/When/Then. Tests are found by reading the source, so no test runner is needed:
@@ -38,7 +38,7 @@ Given/When/Then. Tests are found by reading the source, so no test runner is nee
 Kotest and Spek specs (DSL, no `@Test`) are not read. A testify suite method comes back as
 `file::TestX`, which matches but is not a `go test -run` id (that is `TestSuite/TestX`). Any other
 stack (Ruby, Elixir, C#, shell) gives `no tests found`: skip the Jev test tools for it
-and say so in one line, as build step 4 says. A Go subtest (`t.Run("case", ...)`) or a table row
+and say so in one line, as step 4 says. A Go subtest (`t.Run("case", ...)`) or a table row
 is not its own node; pass the enclosing function and name the case in the AC table. Two
 tests that read as one id in a file (same-named methods on two Go suites or `@Nested` classes)
 come back as `name` and `name#2`.

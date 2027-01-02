@@ -122,7 +122,7 @@ def test_passages_split_on_blank_lines_and_list_items_and_keep_code_fences_whole
     assert [(unit["line"], unit["heading"]) for unit in units] == [(7, "Steps"), (8, "Steps"), (10, "Steps")]
     assert units[2]["text"].splitlines()[1:3] == ["   # not a heading", ""]
     assert units[0]["user_in_the_loop"] == meta.USER_IN_THE_LOOP["skills/spec/"]
-    assert meta.passage("skills/build/SKILL.md", 1, "", "text")["user_in_the_loop"] is None
+    assert meta.passage("skills/verify/SKILL.md", 1, "", "text")["user_in_the_loop"] is None
 
 
 def test_gather_passages_lints_skills_canon_agents_and_readme_by_default(plugin):
@@ -151,7 +151,7 @@ def linting(scores: dict[str, dict[str, float]]):
 
 
 def unit(text: str) -> dict:
-    return meta.passage("skills/build/SKILL.md", 3, "Steps", text)
+    return meta.passage("skills/verify/SKILL.md", 3, "Steps", text)
 
 
 @pytest.mark.parametrize(
@@ -185,13 +185,19 @@ def test_rulings_lint_lists_flags_strongest_first_with_a_short_excerpt(monkeypat
     result = asyncio.run(meta.rulings_lint(jev, {"passages": [unit(weak), unit(strong)]}))
     assert result["flags"]["size_rule"] == [
         {
-            "file": "skills/build/SKILL.md",
+            "file": "skills/verify/SKILL.md",
             "line": 3,
             "heading": "Steps",
             "excerpt": "Keep every t",
             "probability": 0.95,
         },
-        {"file": "skills/build/SKILL.md", "line": 3, "heading": "Steps", "excerpt": "Size each ta", "probability": 0.6},
+        {
+            "file": "skills/verify/SKILL.md",
+            "line": 3,
+            "heading": "Steps",
+            "excerpt": "Size each ta",
+            "probability": 0.6,
+        },
     ]
 
 

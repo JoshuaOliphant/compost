@@ -10,11 +10,13 @@ import red_stop
 import stop_hook
 from conftest import PLUGIN_ROOT, commit, run_git
 from test_stop_guard import (
+    ASKED,
     LOADS_FINISH,
     LOADS_IMPLEMENT,
     LOADS_PAUSE,
     NOTIFIED,
     queued,
+    SHORT_PATH,
     SLASH_IMPLEMENT,
     judging,
     refuse,
@@ -201,6 +203,8 @@ WORKING = {"id": "t1", "status": "running"}
         ([said("m0", "Type <command-name>/compost:implement</command-name> to start."), DONE], {}),
         ([{**LOADS_IMPLEMENT, "isSidechain": True}, DONE], {}),
         ([LOADS_IMPLEMENT, user("Stop here."), LOADS_PAUSE, NOTIFIED, DONE], {}),
+        ([ASKED, LOADS_IMPLEMENT, SHORT_PATH, DONE], {}),
+        ([ASKED, LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, DONE], {}),
         ([LOADS_IMPLEMENT, DONE], {"cwd": "/"}),
         ([LOADS_IMPLEMENT, DONE], {"cwd": None}),
     ],
@@ -216,6 +220,8 @@ WORKING = {"id": "t1", "status": "running"}
         "only wrote the command",
         "loaded in a subagent's own transcript",
         "paused after the user sent a message",
+        "a short path whose user is there",
+        "a short path whose user is there, after a notification",
         "outside a git repository",
         "no working directory",
     ],
@@ -257,6 +263,24 @@ def test_what_arrives_while_it_works_and_nobody_typed_is_no_message(start, entry
     run = start()
     run.write("LINT")
     assert run.stop(LOADS_IMPLEMENT, entry, DONE)["decision"] == "block"
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [[ASKED, LOADED_NOW, DONE], [NOTIFIED, LOADED_NOW, SHORT_PATH, DONE]],
+    ids=["no line", "nobody typed the request"],
+)
+def test_ac26_a_short_path_with_nobody_there_is_held_like_any_run(start, entries):
+    run = start()
+    run.write("LINT")
+    assert run.stop(*entries)["decision"] == "block"
+
+
+def test_a_run_already_sent_back_cannot_print_its_way_out(start):
+    run = start()
+    run.write("LINT")
+    assert run.stop(ASKED, LOADED_NOW, DONE)["decision"] == "block"
+    assert run.stop(ASKED, LOADED_NOW, DONE, SHORT_PATH, DONE, continuing=True)["decision"] == "block"
 
 
 def test_a_dev_server_left_in_the_background_is_not_a_worker(start):

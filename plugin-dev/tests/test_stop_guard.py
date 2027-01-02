@@ -454,3 +454,67 @@ def test_the_contract_stops_implement_printed_reach_jev_and_the_reason(transcrip
     assert allowed.count("merging to the repository's default branch") == 1
     assert verdict == {"decision": "block", "reason": stop_guard.reason(["picking the payment provider"])}
     assert "picking the payment provider" in verdict["reason"]
+
+
+ASKED = user("build issue 12")
+SHORT_PATH = said("m1", "Attended short path: the user asked for this and can answer.\n\nReading the issue.")
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [SLASH_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m0", "Reading the issue."), SHORT_PATH, NOTIFIED, WAITS],
+        [NOTIFIED, queued("fix this and add tests"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [user("spec this"), user("now build it"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+    ],
+    ids=[
+        "asked in words",
+        "typed as a command",
+        "a notification came in later",
+        "asked while the agent worked",
+        "asked after earlier work",
+    ],
+)
+def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entries):
+    client = StubClient(lambda state, questions: {})
+    assert stop_hook.decide({"transcript_path": transcript(*entries)}, lambda: client) is None
+    assert client.calls == []
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        [ASKED, LOADS_IMPLEMENT, WAITS],
+        [NOTIFIED, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, NOTIFIED, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LOADS_IMPLEMENT, WAITS],
+        [ASKED, SHORT_PATH, LOADS_IMPLEMENT, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m1", "**Attended short path:** the user asked for this."), WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("s1", "Attended short path: yes.", isSidechain=True), WAITS],
+        [ASKED, LOADS_IMPLEMENT, user("Attended short path: as the page says.", isMeta=True), WAITS],
+    ],
+    ids=[
+        "no line",
+        "nobody typed the request",
+        "no request at all",
+        "a notification led to the load",
+        "implement loaded again since the line",
+        "line from before the load",
+        "line in bold",
+        "a subagent's line",
+        "the line in a page Claude Code loaded",
+    ],
+)
+def test_ac26_without_the_line_or_a_request_the_user_typed_the_run_is_unattended(transcript, entries):
+    path = transcript(*entries)
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1))["decision"] == "block"
+
+
+def test_ac26_the_line_the_short_path_tells_the_agent_to_print_is_the_one_the_hook_reads(transcript):
+    page = (Path(stop_hook.__file__).parents[1] / "skills/implement/references/short-path.md").read_text()
+    line = page.split("```text\n", 1)[1].split("```", 1)[0].strip()
+    path = transcript(ASKED, LOADS_IMPLEMENT, said("m1", line), WAITS)
+    assert stop_hook.decide({"transcript_path": path}, judging(0.9, 0.1)) is None

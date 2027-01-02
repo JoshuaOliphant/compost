@@ -81,7 +81,7 @@ environment. If what is left can't show the bug, say so.
    that red by mutating code or a fixture, diff against a pristine copy to prove the mutation landed.
    To find the neighbours, ask Jev first: run `find-test` with the repo and the bug as a criterion,
    "Given <the minimal repro>, When <the call>, Then <the correct result>"
-   ([jev](../build/references/jev.md), which lists the languages it reads). For another language, or
+   ([jev](../implement/references/jev.md), which lists the languages it reads). For another language, or
    on exit 3 or exit 2 with `no tests found`, say so in one line and grep the suite for the code under
    the fix. If no seam reaches the bug, that is the finding: note it and hand it to `compost:deepen`.
 

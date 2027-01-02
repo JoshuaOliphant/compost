@@ -24,5 +24,5 @@ for, since git can copy a note to a rewritten commit. `stamp.py show <rev>` and 
 
 Verify says "done", and stamps, when every gate is green and every criterion is either met or
 `unreachable` / `could_not_boot` with its question or evidence already put to the user (unattended:
-posted as a ruling and listed under Risk). Those rows never go back to `compost:build`; the user's
+posted as a ruling and listed under Risk). Those rows never go back to the build steps; the user's
 answer decides what happens to them. Any other unmet criterion means no stamp and no "done".

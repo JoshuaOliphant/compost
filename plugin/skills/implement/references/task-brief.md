@@ -9,6 +9,8 @@ paste only what must not drift: the acceptance criteria, the Interfaces block, a
 Never paste the history of earlier issues; name the commits instead.
 
 Size it to the issue. A one-file change gets the same fields collapsed into a paragraph.
+`<compost's folder>` is the full path that implement's SKILL.md gives; write it out in every brief, because a
+worker has no other way to find the build steps or the scripts they run.
 
 ## Template
 
@@ -44,8 +46,11 @@ Produces: <what later issues rely on; keep these names and signatures exactly>
 <links to ruling comments on this issue or its neighbours, or "none">
 
 ## How to work
-1. Load compost:build and follow it: fit tests into the existing suite, see each new or changed
-   test fail before the code makes it pass, and replace old code rather than deprecating it.
+1. Read <compost's folder>/skills/implement/references/build-steps.md before you write any code, and
+   follow it: fit tests into the existing suite, see each new or changed test fail before the code
+   makes it pass, and replace old code rather than deprecating it. Where it, or a page it links,
+   says ${CLAUDE_PLUGIN_ROOT}, put <compost's folder>. Don't load compost:implement: it runs the whole
+   set of issues, and you build one.
 2. Load compost:verify and run it in your worktree before you report.
 3. Commit with the issue number in each message ("... (#<n>)"). Do not push, merge, or rebase.
 4. Do not spawn subagents, and never a reviewer. Review runs after you report.
