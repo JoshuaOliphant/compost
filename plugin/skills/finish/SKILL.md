@@ -94,9 +94,9 @@ yours to do without asking.
    Risk calls the change a one-way or two-way door with its blast radius, names whatever is
    unproven, deferred, or excluded from coverage, carries verify's Flaky list, and lists every
    gate change `compost:verify` found (an edit the branch makes to its own checks) with its
-   ruling. Read the comments of every issue in the work for one headed `## Red stop record`, and state
+   ruling. Read the comments of every issue in the work for one headed `## Red stop record`, or with no issue take the record this run kept, and state
    each under Risk: how many times the run was sent back, whether it gave up, and the gates that were
-   failing. List there too every change a ruling says a lock refused, for the user to make. End the body with a `Closes` line for the issue (none when there is no issue), or for
+   failing. List there too every change a ruling says a lock refused, for the user to make. End the body with a `Closes` line for the one issue of a short path, whatever its parent (none when there is no issue), or for
    the parent and every sub-issue (`Closes #12, closes #13, closes #14`), keeping any the PR
    already has; leave out `ready-for-human` sub-issues and any another session holds
    (`compost:implement` step 2's taken), and the parent while any of those is open. Use the
@@ -195,6 +195,7 @@ yours to do without asking.
    finish the rest, and end the report with the list and the question.
    With nothing listed, use the harness's exit tool (such as `ExitWorktree` with remove) if it
    created the worktree; otherwise `cd "$main_root"` and `git worktree remove "$worktree_path"`.
+   When `worktree_path` is `main_root` there is no worktree to remove: `git switch <target>` there instead.
    A refusal means the same files: ask, never `--force`.
    Then delete the branch with `git branch -D "$branch"` (the ancestry check already proved it
    merged, which `-d` can't see when the local target is stale) and delete the remote branch (`git push origin --delete "$branch"`).
@@ -209,8 +210,8 @@ yours to do without asking.
 
 9. **Capture what was learned.** If the work turned up a gotcha, a non-obvious root cause, or a
    verdict reached from measurement, and the compound-knowledge plugin is installed, use
-   `compound-knowledge:compound-capture` to record it. When no `compost:implement` run worked this
-   parent, tick the issue in its parent's checklist; otherwise implement already did.
+   `compound-knowledge:compound-capture` to record it. Tick the issue in its parent's
+   checklist once it has merged, unless a `compost:implement` run on the whole parent already did.
 
 ## Next moves
 

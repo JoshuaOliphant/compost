@@ -210,7 +210,7 @@ def summary(claude_dir: Path) -> str:
             counts.append(
                 f"{group.kind}×{sessions} session{plural}" + (" (pattern)" if sessions >= MIN_SESSIONS else "")
             )
-        gone = " (no longer a skill)" if kinds[0].gone else ""
+        gone = " (no longer in the installed plugin)" if kinds[0].gone else ""
         lines.append(f"{skill}{gone}  " + "  ".join(counts))
         latest = max((hit for group in kinds for hit in group.hits), key=lambda hit: hit.at)
         lines.append(f'  latest: {latest.kind} p={latest.p:.2f} on "{latest.prompt[:90]}"')

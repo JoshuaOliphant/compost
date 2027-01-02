@@ -156,8 +156,8 @@ transcripts and responses go. Teardown removes instances and scratch state, neve
 
 Threshold: <n>% line coverage. It is a gate, not a target to pad: when reaching it would take tests
 that prove nothing, bring the uncovered lines to the user with a proposed exclusion or a lower
-threshold. When running unattended (under `compost:implement` unless its short path says the user is there, or as a
-worker), post the proposal
+threshold. With nobody there to answer (a scheduled or headless run, a worker, or
+`compost:implement` unless its short path says the user is there), post the proposal
 as a ruling comment on the issue, list it in the PR's Risk section, and continue; the user
 decides at `compost:finish`.
 

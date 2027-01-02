@@ -16,8 +16,8 @@ A file whose change can alter what a page renders:
 
 Tests, stories, and build config alone don't count. With no Frontend section, list the UI files the
 diff touches (`git diff --name-only <base>...HEAD`). Any match is an undeclared frontend change:
-say so in the report and prove it like declared frontend work. Running unattended (under `compost:implement` unless its short path says the user is there,
-or as a worker), post it on the issue as a ruling: which files, why they are
+say so in the report and prove it like declared frontend work. With nobody there to answer (a scheduled or headless run, a worker, or
+`compost:implement` unless its short path says the user is there), post it on the issue as a ruling: which files, why they are
 UI, and that verify applied the e2e and screenshot rules to them.
 
 ## The e2e tests

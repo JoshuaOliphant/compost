@@ -48,7 +48,7 @@ seeing. Pick the smallest view that makes the key point clear.>
 - <Coverage exclusions proposed and why the lines earn no test.>
 - <"verify stamp not on the remote", when step 5's check found the notes push missing.>
 - Red stop: <per issue with a `## Red stop record` comment: "sent back <n> times on <gates>", and "gave up with
-  <gates> failing" when it did, green since or not; left out when no issue has one.>
+  <gates> failing" when it did, green since or not; left out when no issue, and no run without an issue, has one.>
 - Locked files: <each change a ruling says the run wanted and a lock refused: the file, the change, and why; left out
   when there is none.>
 - Gate drift: <each `gate_drift.py` gate change as kind, path, detail, with its ruling, and any base gate
@@ -61,7 +61,7 @@ Closes #<parent>, closes #<sub-issue>, closes #<sub-issue>
 verify and review covered, for the reader and for the ready check. Nobody writes or edits it by hand.
 
 The `Closes` line names the parent issue and every sub-issue, so the merge closes all of them;
-work with no parent closes its one issue, and work with no issue has no such line.
+a short path closes its one issue and never that issue's parent, and work with no issue has no such line.
 Keep it when editing a body `compost:implement` already wrote.
 
 Leave a section empty with "None." rather than deleting it, so a reviewer knows it was

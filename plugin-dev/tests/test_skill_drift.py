@@ -187,7 +187,7 @@ def test_ac29_a_hit_on_a_skill_its_plugin_dropped_is_listed_as_gone(without_buil
         ("compost:implement", "third-party", None),
     ]
     assert [line for line in skill_drift.summary(claude_dir).splitlines() if "×" in line] == [
-        "compost:build (no longer a skill)  deviated×2 sessions (pattern)",
+        "compost:build (no longer in the installed plugin)  deviated×2 sessions (pattern)",
         "compost:implement  deviated×2 sessions (pattern)",
     ]
 

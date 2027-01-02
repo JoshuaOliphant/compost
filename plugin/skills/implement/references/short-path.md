@@ -15,21 +15,23 @@ blocked. Everything happens in this session. Step numbers are implement's own.
    it out of a scheduled or headless run, and when the ask was to finish while they're away: there you
    decide, post the ruling, and stop only for step 9's list. When they later say to go on without them,
    print `Unattended short path:` the same way, which takes the first line back.
-2. **Orient** by step 1, for what this issue has. Print the Stops block when it has a Run contract. A
-   missing contract, parent or checklist is no gap: write none and ask for none. An architectural issue
-   still needs its approval.
+2. **Orient** by step 1, for what this issue has. Print the Stops block when it or its parent has a Run
+   contract. A missing contract, parent or checklist is no gap: write none and ask for none. An
+   architectural issue still needs its approval. Tag each comment you post as step 2 says.
 3. **Branch** by step 3, named for the issue or the change. A change to an open pull request goes on
-   that pull request's branch. Work that is already in this checkout, uncommitted, gets its branch here:
-   a new worktree wouldn't have it.
-4. **Build** by the [build steps](build-steps.md), then load `compost:verify`.
-5. **Review** by step 6, once, over the whole branch, with the merge-base with the default branch as
-   its base. For a change to an open pull request the base is that pull request's head before you began. It
-   stands in for step 10's review too. With no issue, pass the user's request, word for
-   word, as the spec.
-6. **Finish.** Commit the version bump step 5 describes when the repo wants one, before verify runs for
-   the last time. Record progress by step 7: tick a parent's checklist only when the issue has one, and
-   leave the issue open, since the pull request closes it when it merges. Then push and load
-   `compost:finish`. With no issue, the AC table, the rulings, a red stop record and the review's comment
-   go on the pull request it opens.
+   that pull request's branch. Work that is already in this checkout, uncommitted, gets its branch here,
+   from HEAD: a new worktree wouldn't have it. Commit it as it stands before anything else, because it is
+   the user's only copy and the build steps undo code to see a test fail.
+4. **Build** by the [build steps](build-steps.md). Commit the version bump step 5 describes when the repo
+   wants one. Then load `compost:verify`.
+5. **Review** by step 6, its rounds of fixes included, over the whole branch, with the merge-base with the
+   default branch as the base. This stands in for step 10's review. With no issue, pass the user's request,
+   word for word, as the spec. For a change to an open pull request, the base is that pull request's head
+   before you began, and the request is the spec even when the pull request has an issue. Commits that were
+   there before and that no round has read get their own round, against that pull request's issue or Goal.
+6. **Finish.** Comment on the issue as step 7 says, and leave the issue open and its parent's checklist
+   alone: the pull request closes the issue when it merges, and `compost:finish` ticks it then. Push and
+   load `compost:finish`. With no issue, the AC table, the rulings, a red stop record and the review's
+   comment go on the pull request it opens.
 
 Steps 8 and 9 hold all the way. Work that turns out to hold more than one issue goes to `compost:slice`.

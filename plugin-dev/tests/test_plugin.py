@@ -1547,25 +1547,35 @@ def test_ac26_ac27_the_short_path_goes_to_the_end_and_asks_for_nothing_the_issue
     assert "needs no frontier, claims, lanes, workers or parent checklist, and no issue filed just to have one" in skill
     assert "(references/short-path.md) now and follow it" in skill
     path = page_text("implement/references/short-path.md")
-    order = ["(build-steps.md)", "load `compost:verify`", "**Review** by step 6, once", "load `compost:finish`"]
+    order = ["(build-steps.md)", "load `compost:verify`", "**Review** by step 6", "load `compost:finish`"]
     assert [path.index(part) for part in order] == sorted(path.index(part) for part in order)
     for phrase in (
         "When the user typed the request and didn't say to work without them",
         "A missing contract, parent or checklist is no gap: write none and ask for none.",
         "With no issue, pass the user's request, word for word, as the spec.",
         "With no issue, the AC table, the rulings, a red stop record and the review's comment go on the pull request it opens.",
-        "leave the issue open, since the pull request closes it when it merges",
-        "For a change to an open pull request the base is that pull request's head before you began.",
+        "leave the issue open and its parent's checklist alone",
+        "Commit it as it stands before anything else",
+        "the base is that pull request's head before you began, and the request is the spec",
     ):
         assert phrase in path, f"the short path lacks {phrase!r}"
     assert "With no issue, pass the user's request word for word as `spec`." in step_text(
         "review", "Run the review workflow."
     )
     assert "If implement already put you on the branch for this work" in step_text(BUILD_STEPS, "Isolate the work.")
+    close = step_text("finish", "Open or update the pull request.")
+    assert (
+        "a `Closes` line for the one issue of a short path, whatever its parent (none when there is no issue)" in close
+    )
+    assert "with no issue take the record this run kept" in close
+    assert (
+        "Tick the issue in its parent's checklist once it has merged, unless a `compost:implement` run on the whole parent"
+        in step_text("finish", "Capture what was learned.")
+    )
     assert "On the short path there is no such gap" in page_text("implement/references/run-contract.md")
 
 
-UNATTENDED = "under `compost:implement` unless its short path says the user is there"
+UNATTENDED = "`compost:implement` unless its short path says the user is there"
 
 
 @pytest.mark.parametrize(

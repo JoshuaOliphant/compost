@@ -52,7 +52,8 @@ Produces: <what later issues rely on; keep these names and signatures exactly>
    says ${CLAUDE_PLUGIN_ROOT}, put <compost's folder>. Don't load compost:implement: it runs the whole
    set of issues, and you build one.
 2. Load compost:verify and run it in your worktree before you report.
-3. Commit with the issue number in each message ("... (#<n>)"). Do not push, merge, or rebase.
+3. Commit with the issue number in each message ("... (#<n>)"). Do not push, merge, or rebase, and leave
+   version numbers and the changelog alone: the run bumps them once.
 4. Do not spawn subagents, and never a reviewer. Review runs after you report.
 5. When something is ambiguous, pick the reading a careful colleague would pick, post it as a
    ruling comment on the issue (Ruling / Why / Cost if wrong), and keep going.
