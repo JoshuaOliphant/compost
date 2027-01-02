@@ -6,6 +6,7 @@ from pathlib import Path
 
 from typesafe_sdk import Choice, Noul
 
+from claude_config import frontmatter
 from jevtools.registry import BadInput, listed, require, tool
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -35,13 +36,6 @@ def allowed_stops(contract_stops: list[str]) -> list[str]:
 
 
 USER_ONLY = re.compile(r"""^disable-model-invocation:\s*["']?true["']?(\s+#.*)?\s*$""", re.MULTILINE | re.IGNORECASE)
-
-
-def frontmatter(text: str) -> str:
-    """The YAML block between a file's opening `---` and the next one, or "" without one."""
-    text = text.removeprefix("\ufeff").replace("\r\n", "\n")
-    match = re.match(r"---\n(.*?)\n---\s*$", text, re.DOTALL | re.MULTILINE)
-    return match.group(1) if match else ""
 
 
 def skill_descriptions(root: Path = PLUGIN_ROOT, *, model_invoked: bool = False) -> dict[str, str]:

@@ -20,10 +20,10 @@ from casetools.backfill import default_ref
 from claude_config import config_dir, session_transcript
 from gate_record import Result
 from tracker import known_session
-from transcript import IMPLEMENT, attended_short_path, loads, typed, unattended
+from transcript import IMPLEMENT, SIFT, attended_short_path, loads, typed, unattended
 
 STATES = Path.home() / ".cache" / "compost" / "red-stop"
-RUNS = (IMPLEMENT, "compost:sift")
+RUNS = (IMPLEMENT, SIFT)
 SEND_BACKS = 3
 # The background tasks that are workers of a run. A shell or a monitor is not one: a dev server left running would
 # otherwise keep the red stop from ever checking.

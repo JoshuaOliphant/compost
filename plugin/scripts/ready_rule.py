@@ -339,8 +339,11 @@ def round_words(one: Round) -> str:
     counts = [(outcome, sum(finding.outcome == outcome for finding in one.findings)) for outcome in OUTCOMES]
     found = ", ".join(f"{count} {outcome}" for outcome, count in counts if count) or "none"
     axes = "".join(f" {axis} {one.axes[axis]}." for axis in AXES if one.axes[axis] != COMPLETED)
+    where = (
+        f"[Its comment]({one.comment})" if one.comment.startswith("http") else "Its comment was given in the session"
+    )
     read = f"{REVIEWED}{one.round} ({one.path}) read up to {one.head[:7]}"
-    return f"{read}. Findings: {found}.{axes} [Its comment]({one.comment})."
+    return f"{read}. Findings: {found}.{axes} {where}."
 
 
 def after_words(after: After) -> str:

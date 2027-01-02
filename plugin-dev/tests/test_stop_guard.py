@@ -173,6 +173,23 @@ SLASH_FINISH = {
         "content": "<command-message>compost:finish</command-message>\n<command-name>/compost:finish</command-name>"
     },
 }
+LOADS_SIFT = {
+    "type": "assistant",
+    "message": {"id": "s0", "content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "compost:sift"}}]},
+}
+READS_ISSUES = {
+    "type": "assistant",
+    "message": {
+        "id": "f0",
+        "content": [
+            {
+                "type": "tool_use",
+                "name": "Bash",
+                "input": {"command": "uv run /x/compost/scripts/frontier.py issues 12 --tracker github"},
+            }
+        ],
+    },
+}
 NOTIFIED = {
     "type": "user",
     "message": {"content": "<task-notification>\n<status>completed</status>\n</task-notification>"},
@@ -474,7 +491,7 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
     [
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [SLASH_IMPLEMENT, SHORT_PATH, WAITS],
-        [ASKED, LOADS_IMPLEMENT, said("m1", "Reading the issue."), SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [NOTIFIED, queued("fix this and add tests"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [user("spec this"), user("now build it"), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
         [user("build issue 12", **HEADLESS, origin={"kind": "human"}), LOADS_IMPLEMENT, SHORT_PATH, WAITS],
@@ -491,6 +508,8 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         [FROM_AN_APP, LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, user("I'm back."), WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), LEFT, user("Pause here."), LOADS_PAUSE, NOTIFIED, WAITS],
+        [user("sift"), LOADS_SIFT, LOADS_IMPLEMENT, user("Now 13."), LOADS_IMPLEMENT, SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, {**READS_ISSUES, "isSidechain": True}, NOTIFIED, WAITS],
     ],
     ids=[
         "asked in words",
@@ -512,6 +531,8 @@ SHORT_PATH = said("m1", "Attended short path: the user asked for this and can an
         "sent mid-turn through an app that says who sent it",
         "came back, with no new line",
         "came back and asked for a pause",
+        "one issue asked for after a batch",
+        "a subagent read a parent's issues",
     ],
 )
 def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entries):
@@ -549,6 +570,19 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("finish it", **HEADLESS), LOADS_PAUSE, WAITS],
         [ASKED, LOADS_IMPLEMENT, LEFT, said("m3", "Attended short path: no."), WAITS],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Finish it without me."), LEFT, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m1", "Reading the issue."), SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m1", "The page says:\n\n```text\nAttended short path: yes.\n```"), WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m1", "```text\nAttended short path: yes.\n```"), WAITS],
+        [ASKED, LOADS_IMPLEMENT, said("m1", "Attended short path: yes.\nUnattended short path: no."), WAITS],
+        [user("sift the backlog"), LOADS_SIFT, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [user("sift the backlog"), LOADS_SIFT, LOADS_IMPLEMENT, user("All well?"), SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, LOADS_SIFT, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, READS_ISSUES, WAITS],
+        [ASKED, LOADS_IMPLEMENT, READS_ISSUES, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, READS_ISSUES, LOADS_IMPLEMENT, SHORT_PATH, WAITS],
+        [ASKED, LOADS_IMPLEMENT, READS_ISSUES, user("All well?"), SHORT_PATH, NOTIFIED, WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("<wake>go on</wake>", **HEADLESS), WAITS],
+        [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("<wake>go on</wake>", **HEADLESS), LOADS_PAUSE, WAITS],
     ],
     ids=[
         "no line",
@@ -575,8 +609,21 @@ def test_ac26_a_short_path_whose_user_is_there_may_wait_on_them(transcript, entr
         "the user left, then a pause",
         "a notification came before the line",
         "a script went on, then a pause",
-        "both lines in one message",
+        "the line after the one that they left",
         "the user left",
+        "other words first in the same message",
+        "the line quoted after other words",
+        "the line quoted first",
+        "both lines in one message",
+        "a batch of small findings",
+        "a batch, and the user wrote while it ran",
+        "a batch started after the line",
+        "a parent's issues read after the line",
+        "a parent's issues read before the line",
+        "a parent's issues read, then the line after loading implement again",
+        "a parent's issues read, and the user wrote while it ran",
+        "a script's message that is all tags",
+        "a script's message that is all tags, then a pause",
     ],
 )
 def test_ac26_without_the_line_or_a_request_the_user_typed_the_run_is_unattended(transcript, entries):
@@ -592,11 +639,27 @@ def test_ac26_once_the_user_left_no_order_of_events_lets_the_run_go_before_they_
         "question": said("q", "Which library?"),
         "notification": NOTIFIED,
         "script": user("go on", **HEADLESS),
+        "batch": READS_ISSUES,
     }
     for left in (LEFT, events["script"]):
         for names in itertools.product(events, repeat=4):
             entries = [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("I'm off."), left, *(events[name] for name in names)]
             assert stop_guard.unattended_run(entries), f"let go after {names}"
+
+
+def test_ac26_no_order_of_events_lets_a_batch_go_unless_the_user_asks_for_something_new():
+    events = {
+        "pause": LOADS_PAUSE,
+        "attended": said("a", "Attended short path: yes."),
+        "question": said("q", "Which library?"),
+        "notification": NOTIFIED,
+        "wrote": user("All well?"),
+        "batch": READS_ISSUES,
+        "sift": LOADS_SIFT,
+    }
+    for names in itertools.product(events, repeat=5):
+        entries = [ASKED, LOADS_IMPLEMENT, READS_ISSUES, *(events[name] for name in names)]
+        assert not stop_guard.attended_short_path(entries), f"attended after {names}"
 
 
 def test_ac26_the_line_the_short_path_tells_the_agent_to_print_is_the_one_the_hook_reads(transcript):

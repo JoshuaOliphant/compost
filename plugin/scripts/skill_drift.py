@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import cast
 
 import claude_config
+from claude_config import release
 
 MIN_SESSIONS = 2
 REVIEWED = "reviewed.json"
@@ -99,8 +100,9 @@ def mark(claude_dir: Path, ids: list[str]) -> int:
     return len(done)
 
 
-def owner(skill: str, claude_dir: Path, repo: Path) -> tuple[str, str | None]:
-    """Who fixes the skill and the file to fix; `gone` when `repo` holds its plugin and the plugin has no such skill."""
+def owner(skill: str, claude_dir: Path, repo: Path, installed: tuple[int, ...] = ()) -> tuple[str, str | None]:
+    """Who fixes the skill and the file to fix; `gone` when `repo` holds its plugin and the plugin has no such skill.
+    `installed` is the version of an install that still ships it: a checkout older than that may not have it yet."""
     if ":" not in skill:
         return "personal", str((claude_dir / "skills" / skill / "SKILL.md").resolve())
     plugin, name = skill.split(":", 1)
@@ -110,13 +112,17 @@ def owner(skill: str, claude_dir: Path, repo: Path) -> tuple[str, str | None]:
             if page and (plugin_name(root) or page.name == "SKILL.md"):
                 return "repo", str(page.relative_to(repo))
             if plugin_name(root):
-                return "gone", None
+                return ("third-party" if release(manifest(root).get("version", "")) < installed else "gone"), None
     return "third-party", None
 
 
 def plugin_name(root: Path) -> str | None:
-    manifest = root / ".claude-plugin" / "plugin.json"
-    return json.loads(manifest.read_text()).get("name") if manifest.exists() else None
+    return manifest(root).get("name")
+
+
+def manifest(root: Path) -> dict:
+    page = root / ".claude-plugin" / "plugin.json"
+    return json.loads(page.read_text()) if page.exists() else {}
 
 
 def transcript(claude_dir: Path, session: str) -> str | None:
@@ -131,6 +137,7 @@ class Group:
     hits: list[Hit]
     earlier_versions: int
     gone: bool = False
+    installed: tuple[int, ...] = ()  # the version of the install that ships the skill
 
 
 def group_hits(hits: list[Hit], active: set[str], done: set[str], min_sessions: int) -> tuple[list[Group], dict]:
@@ -169,6 +176,7 @@ def open_groups(claude_dir: Path, min_sessions: int) -> tuple[Log, list[Group], 
     groups, retired = group_hits(log.hits, active, reviewed(claude_dir), min_sessions)
     for group in groups:
         group.gone = config.skill_gone(group.skill)
+        group.installed = config.shipping_version(group.skill)
     return log, groups, retired
 
 
@@ -176,7 +184,7 @@ def patterns(claude_dir: Path, repo: Path, min_sessions: int = MIN_SESSIONS) -> 
     log, groups, retired = open_groups(claude_dir, min_sessions)
     found = []
     for group in groups:
-        who, file = owner(group.skill, claude_dir, repo)
+        who, file = owner(group.skill, claude_dir, repo, group.installed)
         if group.gone and who == "third-party":
             who = "gone"
         found.append(

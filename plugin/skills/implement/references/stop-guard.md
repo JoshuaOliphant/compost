@@ -10,13 +10,15 @@ message during the run and hasn't left since; a pause you start on your own leav
 list (resuming loads implement again, which starts a new run). A turn answering a message the
 user typed may wait on them. So may a [short path](short-path.md) whose user is there: a line of your
 own that starts `Attended short path:` turns the guard and the red stop off for that run, until a line
-that starts `Unattended short path:` turns them back on. It counts only in your first words after
+that starts `Unattended short path:` turns them back on. It counts only when it opens your first words after
 implement loads, when the prompt that led to the load was the user's, or after the user writes again.
 Print it again when you load implement again by yourself while they are there. After the second line only a
 new message of theirs opens it. Once the red stop has sent the run back, the line no longer turns
 the red stop off. A `claude -p` or Agent SDK message with no record of a person sending it is not the
-user's, and one that comes later takes the line back. The hook can't tell a scheduled task whose app
-sends the prompt as if you typed it, or a run of many issues, so never print it there. When `compost:finish` loads mid-run (the user asked for the PR
+user's, and one that comes later takes the line back. The line never counts in a run of
+several issues: once `compost:sift` loads or `frontier.py issues` runs, both hooks stay on until the user asks for
+something new and implement loads for it. The hook can't tell a scheduled task whose app
+sends the prompt as if they typed it, so never print it there. When `compost:finish` loads mid-run (the user asked for the PR
 early), load `compost:implement` again before you go on, or the rest of the run is unguarded. The
 hook sends a stop back once and lets the next one through, so it is a nudge, not a gate: keeping
 to the list is still on you. A send-back from the [red stop](red-stop.md) doesn't use up that one nudge.

@@ -11,10 +11,13 @@ import stop_hook
 from conftest import PLUGIN_ROOT, commit, run_git
 from test_stop_guard import (
     ASKED,
+    HEADLESS,
     LOADS_FINISH,
     LOADS_IMPLEMENT,
     LOADS_PAUSE,
+    LOADS_SIFT,
     NOTIFIED,
+    READS_ISSUES,
     queued,
     SHORT_PATH,
     SLASH_IMPLEMENT,
@@ -27,10 +30,6 @@ from test_stop_guard import (
 LOADED_NOW = {**LOADS_IMPLEMENT, "timestamp": "2026-12-24T02:00:00.123Z"}
 DONE = said("m1", "All issues landed and the pull request is up.")
 WAITS = said("m2", "Which library do you prefer?")
-LOADS_SIFT = {
-    "type": "assistant",
-    "message": {"id": "s0", "content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "compost:sift"}}]},
-}
 EARLIER, LOADED, LATER = "2026-12-24T01:00:00Z", "2026-12-24T02:00:00.123Z", "2026-12-24T03:00:00+00:00"
 SESSION = "11111111-2222-3333-4444-555555555555"
 ON = "## Limits\n\nRed stop: on\n"
@@ -272,8 +271,17 @@ def test_what_arrives_while_it_works_and_nobody_typed_is_no_message(start, entry
         [NOTIFIED, LOADED_NOW, SHORT_PATH, DONE],
         [ASKED, LOADED_NOW, SHORT_PATH, LOADS_IMPLEMENT, DONE],
         [ASKED, LOADS_IMPLEMENT, SHORT_PATH, user("Now sift the backlog."), LOADS_SIFT, DONE],
+        [user("sift the backlog"), LOADS_SIFT, LOADED_NOW, SHORT_PATH, NOTIFIED, DONE],
+        [ASKED, LOADED_NOW, SHORT_PATH, READS_ISSUES, NOTIFIED, DONE],
     ],
-    ids=["no line", "nobody typed the request", "implement loaded again since the line", "a sift run after it"],
+    ids=[
+        "no line",
+        "nobody typed the request",
+        "implement loaded again since the line",
+        "a sift run after it",
+        "the line in a sift run",
+        "the line in a run on a parent's issues",
+    ],
 )
 def test_ac26_a_short_path_with_nobody_there_is_held_like_any_run(start, entries):
     run = start()
@@ -286,6 +294,14 @@ def test_a_run_already_sent_back_cannot_print_its_way_out(start):
     run.write("LINT")
     assert run.stop(ASKED, LOADED_NOW, DONE)["decision"] == "block"
     assert run.stop(ASKED, LOADED_NOW, DONE, SHORT_PATH, DONE, continuing=True)["decision"] == "block"
+
+
+def test_ac26_a_script_that_goes_on_after_a_send_back_opens_no_way_out(start):
+    run = start()
+    run.write("LINT")
+    assert run.stop(ASKED, LOADED_NOW, DONE)["decision"] == "block"
+    script = user("go on", **HEADLESS)
+    assert run.stop(ASKED, LOADED_NOW, DONE, script, LOADED_NOW, SHORT_PATH, DONE)["decision"] == "block"
 
 
 def test_ac26_a_send_back_holds_only_the_run_it_was_for(start):

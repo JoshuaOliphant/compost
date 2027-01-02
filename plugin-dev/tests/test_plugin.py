@@ -1552,8 +1552,10 @@ def test_ac26_ac27_the_short_path_goes_to_the_end_and_asks_for_nothing_the_issue
     for phrase in (
         "When the user typed the request and didn't say to work without them",
         "A missing contract, parent or checklist is no gap: write none and ask for none.",
-        "With no issue, pass the user's request, word for word, as the spec.",
-        "With no issue, the AC table, the rulings, a red stop record and the review's comment go on the pull request it opens.",
+        "With no issue, pass the user's request, word for word, as the spec, and under it each AC-N you gave it",
+        "start it from `origin/<target>`: the integration branch the issue's parent names, else the default branch",
+        "`git branch -r --list 'origin/*' --contains <commit>`",
+        "With no issue, the AC table, the rulings, a red stop record and the review's comment go on the pull request it opens, or in your report when none will open",
         "leave the issue open and its parent's checklist alone",
         "Never take a file that may hold a secret",
         "the base is that pull request's head before you began, and the request is the spec",

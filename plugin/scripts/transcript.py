@@ -12,9 +12,13 @@ COMMAND = re.compile(r"<command-name>/[^<]+</command-name>")
 UNTYPED = ("isSidechain", "isMeta", "isCompactSummary", "isVisibleInTranscriptOnly")
 IMPLEMENT = "compost:implement"
 PAUSE = "compost:pause"
+SIFT = "compost:sift"
+# What implement step 2 runs on a parent, and a short path never does.
+READS_ISSUES = re.compile(r"frontier\.py[\"']?\s+issues\b")
 # The lines implement's short path prints when the user is there to answer, and when they leave
-# (references/short-path.md). The latest one holds.
-SHORT_PATH = re.compile(r"^(Attended|Unattended) short path:", re.MULTILINE)
+# (references/short-path.md). The first opens a message; the second counts wherever a line starts with it.
+ATTENDED = "Attended short path:"
+UNATTENDED = re.compile(r"^Unattended short path:", re.MULTILINE)
 
 
 def read(path: str | None) -> str | None:
@@ -106,9 +110,8 @@ def unattended(since: list[dict], ended_by: str | None = None) -> bool:
     for entry in since:
         if prompt(entry):
             answering = present(entry)
-        if typed(entry):
-            there = present(entry)
-        if "Unattended" in short_path_lines(entry):
+            there = present(entry) or (there and not (typed(entry) or headless(entry)))
+        if says_they_left(entry):
             there = False
         if (ended_by and loads(entry, ended_by)) or (there and loads(entry, PAUSE)):
             return False
@@ -123,34 +126,45 @@ def implement_loads(transcript: list[dict]) -> list[int]:
 def attended_short_path(transcript: list[dict], since: int = 0) -> bool:
     """Whether the latest implement load, at or after entry `since`, started a short path whose user is there.
 
-    The agent says so in its first words after the load, when the prompt that led to the load was the user's, or in its
-    first words after a later message of the user's. Anywhere else the line counts for nothing, so a run can't talk its
-    way past a hook that held it. A reload the agent makes keeps the chance only while the user is there or it hasn't
-    spoken since they wrote. Once the agent says they left, or a message comes in through `claude -p`, which has nobody
-    to be there, only a new message of the user's opens it again."""
+    The agent says so with the line that opens its first words after the load, when the prompt that led to the load was
+    the user's, or its first words after a later message of the user's. Anywhere else the line counts for nothing, so a
+    run can't talk its way past a hook that held it, and quoting the line says nothing. A reload the agent makes keeps
+    the chance only while the user is there or it hasn't spoken since they wrote. Once the agent says they left, or a
+    message comes in through `claude -p`, which has nobody to be there, only a new message of the user's opens it again.
+    A run that takes more than one issue has no short path, so there the line never counts, until the user asks for
+    something new and implement loads for it."""
     latest = -1
-    wrote = may_say = here = False  # the user wrote since the last load; the next words may say so; they did
-    speaking: list[str | None] = []
+    wrote = may_say = here = batch = False  # the user wrote since the last load; the next words may say so; they did
     for index, entry in enumerate(transcript):
         if prompt(entry):
-            wrote = may_say = present(entry)
-            here, speaking = here and (wrote or not typed(entry)), []
+            wrote = present(entry)
+            may_say = wrote and not batch
+            here = here and (wrote or not (typed(entry) or headless(entry)))
+        if takes_many(entry):
+            batch, wrote, may_say, here = True, False, False, False
         if loads(entry, IMPLEMENT):
-            may_say = wrote or here or (may_say and not speaking)
-            latest, wrote, here, speaking = index, False, False, []
-        if not said(entry):
-            continue
-        speaking = speaking or [entry["message"].get("id")]
-        may_say = may_say and speaking == [entry["message"].get("id")]
-        for line in short_path_lines(entry):
-            here = line == "Attended" and (here or may_say)
-            may_say, wrote = may_say and here, wrote and here
+            batch = batch and not wrote
+            may_say = wrote or here or may_say
+            latest, wrote, here = index, False, False
+        if words := "\n".join(said(entry)):
+            if says_they_left(entry):
+                wrote = here = False
+            elif words.startswith(ATTENDED):
+                here = here or may_say
+            may_say = False
     return here and latest >= since
 
 
-def short_path_lines(entry: dict) -> list[str]:
-    """Which of the two short path lines an entry prints, in order."""
-    return SHORT_PATH.findall("\n".join(said(entry)))
+def says_they_left(entry: dict) -> bool:
+    return bool(UNATTENDED.search("\n".join(said(entry))))
+
+
+def takes_many(entry: dict) -> bool:
+    """Whether this entry makes the run one of several issues: sift loads, or a command reads a parent's sub-issues."""
+    return loads(entry, SIFT) or any(
+        block.get("type") == "tool_use" and READS_ISSUES.search(str((block.get("input") or {}).get("command")))
+        for block in ([] if entry.get("isSidechain") else blocks(entry))
+    )
 
 
 def present(entry: dict) -> bool:

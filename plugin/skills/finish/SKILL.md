@@ -35,12 +35,12 @@ yours to do without asking.
    ```bash
    worktree_path=$(git rev-parse --show-toplevel)
    branch=$(git branch --show-current)          # empty on a detached HEAD
-   head=$branch  # its name on the remote: the open PR's head branch, when this work updates one
+   head=<name>  # on the remote: the open PR's head branch when this updates one, else $branch or the name below
    main_root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')  # the main checkout
    ```
 
    A detached HEAD means the harness manages this workspace. Push it as a named branch
-   (`git push origin HEAD:refs/heads/<issue>-<slug>`) and leave the workspace in place.
+   (`head=<issue>-<slug>`) and leave the workspace in place.
 
 3. **Name the merge target.** It is the branch this work forked from. Take it from the issue: a
    parent issue may name an integration branch for its sub-issues. Otherwise it is the default
@@ -104,7 +104,7 @@ yours to do without asking.
    [PR body template](references/pr-body.md) and the **Pull requests** commands in
    `docs/agents/issue-tracker.md` (create as a draft, edit the body). Use those, not the forge CLI's
    porcelain: `gh pr create` goes through GraphQL, which Claude Code cloud sessions block. With a
-   local tracker, post the same body on the issue file instead, and skip the forge reading below.
+   local tracker, put the same body on the issue file (in your report, with no issue), and skip the forge reading below.
 
    Every push after step 1 moves the latest commit, so run step 1's `ready.py write` on the final body, last
    thing before you post it, whichever forge it goes to. When it doesn't say `Ready:`, the pull request stays

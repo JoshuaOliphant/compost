@@ -199,6 +199,29 @@ def test_ac29_a_skill_the_plugins_own_checkout_dropped_is_gone_before_the_instal
 
 
 @pytest.mark.parametrize(
+    ("checkout", "installed", "owner"),
+    [("0.9.2", "0.10.0", "third-party"), ("0.10.0", "0.10.0", "gone"), ("0.11.0", "0.10.0", "gone")],
+    ids=["the checkout is older", "the same version", "the checkout is newer"],
+)
+def test_ac29_a_skill_the_install_ships_is_gone_only_when_the_checkout_is_not_behind_it(
+    without_build, claude_home, tmp_path, checkout, installed, owner
+):
+    _, repo, log = without_build
+    plugin = tmp_path / "cache" / "compost"
+    (plugin / "skills" / "new").mkdir()
+    (plugin / "skills" / "new" / "SKILL.md").write_text("---\nname: new\n---\n")
+    claude_home.install(
+        {"id": "compost@oliphant", "enabled": True, "installPath": str(plugin), "version": installed},
+    )
+    (repo / "plugins" / "compost" / ".claude-plugin" / "plugin.json").write_text(
+        json.dumps({"name": "compost", "version": checkout})
+    )
+    log(hit(skill="compost:new", session="s1"), hit(skill="compost:new", session="s2"))
+    (pattern,) = found(without_build)["patterns"]
+    assert (pattern["owner"], pattern["file"]) == (owner, None)
+
+
+@pytest.mark.parametrize(
     "page",
     ["skills/new/SKILL.md", "skills/brand-new/SKILL.md", "commands/new.md"],
     ids=["its own folder", "a folder of another name", "a command"],
