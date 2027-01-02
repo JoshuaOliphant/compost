@@ -17,7 +17,8 @@ blocked. Everything happens in this session. Step numbers are implement's own.
    run, and when the ask was to finish while they're away: there you decide, post the ruling, and stop
    only for step 9's list. When they later say to go on without them, or the issue turns out to have
    sub-issues, print `Unattended short path:` the same way, which takes the first line back.
-2. **Orient** by step 1, for what this issue has. Print the Stops block when it or its parent has a Run
+2. **Orient** by step 1, for what this issue has. Only read here: whatever step 1 would set up or write
+   waits for the worktree step 3 makes, so the user's checkout stays as it is. Print the Stops block when it or its parent has a Run
    contract. A missing contract, parent or checklist is no gap: write none and ask for none. An
    architectural issue still needs its approval. Tag each comment you post as step 2 says.
 3. **Branch** by step 3, always in a worktree of your own, and leave the user's checkout as it is: their
