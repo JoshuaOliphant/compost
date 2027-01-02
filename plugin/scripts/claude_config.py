@@ -266,12 +266,10 @@ def shipped(root: Path, skill: str) -> Path | None:
     folder's name or its own; a command in a folder by `folder:name`. A command the manifest spells out has the
     manifest for its page. A plugin that is one skill at its root has whatever it is asked about, since nothing there
     gives the skill's name for sure."""
-    name = skill.split(":")[-1]
     pages = sorted(root.rglob("SKILL.md"))
-    found = [page for page in pages if page.parent.name == name]
-    found += [page for page in pages if own_name(page) == name]
-    command = [page for page in [command_page(root, skill)] if page]
-    found = command + found if ":" in skill else found + command
+    found = [page for page in pages if page.parent.name == skill]
+    found += [page for page in pages if own_name(page) == skill]
+    found += filter(None, [command_page(root, skill)])
     return next(iter(found + [page for page in pages if page.parent == root]), None)
 
 

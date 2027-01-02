@@ -371,6 +371,7 @@ def test_a_command_in_a_folder_is_not_the_skill_that_shares_its_last_name(tmp_pa
         (tmp_path / page).parent.mkdir(parents=True)
         (tmp_path / page).write_text("")
     assert claude_config.shipped(tmp_path, "front:ship") == tmp_path / "commands/front/ship.md"
+    assert claude_config.shipped(tmp_path, "back:ship") is None
     assert claude_config.shipped(tmp_path, "ship") == tmp_path / "skills/ship/SKILL.md"
 
 
